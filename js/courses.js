@@ -1,14 +1,16 @@
 // Courses: GPX import, course list in Setup, and the course ride screen.
-import { parseGpx, buildCourse, CourseRun, STEP_M } from './course.js?v=1796505209';
-import { drawProfile, gradeColor } from './chart.js?v=1796505209';
-import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, lapsFromSamples, summarize } from './rides.js?v=1796505209';
-import { loadProfile, distanceText, KM_PER_MI } from './profile.js?v=1796505209';
-import { formatTime } from './workouts.js?v=1796505209';
-import { listRepoCourses, loadRepoCourse } from './repo-courses.js?v=1796505209';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796505209';
+import { parseGpx, buildCourse, CourseRun, STEP_M } from './course.js?v=1796506770';
+import { drawProfile, gradeColor } from './chart.js?v=1796506770';
+import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, lapsFromSamples, summarize } from './rides.js?v=1796506770';
+import { loadProfile, distanceText, KM_PER_MI } from './profile.js?v=1796506770';
+import { formatTime } from './workouts.js?v=1796506770';
+import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796506770';
+import { createCourseView, hasCoordinates } from './courseview.js?v=1796506770';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796506770';
 
 const $ = (id) => document.getElementById(id);
 const OPTS_KEY = 'intentio.courseOptions';
+const VIEW_KEY = 'intentio.courseView';
 
 // A made-up rolling course so there's something to try before importing.
 function sampleCourse() {
@@ -32,6 +34,9 @@ function elevText(m, units) {
 export function setupCourses(deps) {
   let selected = null;
   let run = null, course = null, timer = null, startedAt = 0, lastSent = null, idleSince = null, autoPaused = false;
+  let view = null, viewMode = 'profile';
+  const viewPrefs = (() => { try { return { view: 'map', base: 'satellite', ...JSON.parse(localStorage.getItem(VIEW_KEY)) }; } catch { return { view: 'map', base: 'satellite' }; } })();
+  const saveViewPrefs = () => localStorage.setItem(VIEW_KEY, JSON.stringify(viewPrefs));
   const opts = { difficulty: 0.5, mode: 'sim', effort: 0.7, ...(JSON.parse(localStorage.getItem(OPTS_KEY) || '{}')) };
   const saveOpts = () => localStorage.setItem(OPTS_KEY, JSON.stringify(opts));
 
@@ -58,7 +63,7 @@ export function setupCourses(deps) {
     try { courses = await listCourses(); } catch { /* storage unavailable */ }
     const loaded = new Map(courses.filter((c) => c.repo).map((c) => [c.id, c]));
     // Library entries from the repo: show processed details once loaded.
-    const library = repoItems.map((item) => loaded.get(`repo-${item.sha}`) ?? { id: `repo-${item.sha}`, name: item.name, repo: true, pending: item });
+    const library = repoItems.map((item) => loaded.get(repoCourseId(item)) ?? { id: repoCourseId(item), name: item.name, repo: true, pending: item });
     const own = courses.filter((c) => !c.repo);
     const all = [...library, ...own, sampleCourse()];
     const list = $('course-list');
@@ -157,6 +162,64 @@ export function setupCourses(deps) {
     }
   }
 
+  // ---- Course views: Profile / Map / 3D ----
+  function mapMsg(text) {
+    $('cp-map-msg').innerHTML = '';
+    if (text) { const span = document.createElement('span'); span.textContent = text; $('cp-map-msg').append(span); }
+  }
+
+  function setView(mode, { remember = true } = {}) {
+    const canMap = hasCoordinates(course);
+    if (mode !== 'profile' && !canMap) mode = 'profile';
+    if (remember) { viewPrefs.view = mode; saveViewPrefs(); }
+    viewMode = mode;
+    for (const b of document.querySelectorAll('#cp-views button')) {
+      b.classList.toggle('on', b.dataset.view === mode);
+      if (b.dataset.view !== 'profile') b.disabled = !canMap;
+    }
+    const onMap = mode !== 'profile';
+    document.body.classList.toggle('cp-mapview', onMap);
+    $('cp-map-wrap').hidden = !onMap;
+    $('cp-base').hidden = !onMap;
+    $('cp-base').textContent = viewPrefs.base === 'satellite' ? 'Street' : 'Satellite';
+    if (!onMap) { if (run) render(); return; }
+    if (view) { view.setMode(mode); view.resize(); if (run) render(); return; }
+    if (!navigator.onLine) { fallBack('No internet connection, so the map is off. Showing the elevation profile.'); return; }
+    mapMsg('Loading map…');
+    const v = createCourseView($('cp-map'), course, {
+      mode, base: viewPrefs.base,
+      onError: () => { if (view === v) mapMsg('Some map tiles did not load. Check the connection.'); },
+    });
+    view = v;
+    if (run) render();
+    v.ready.then(() => { if (view === v) mapMsg(''); }).catch((err) => {
+      if (view !== v) return;
+      console.warn('Map failed', err);
+      fallBack("The map couldn't start on this device, so here's the elevation profile.");
+    });
+  }
+
+  const stateNote = () => /map|profile/i.test($('cp-state').textContent);
+
+  function fallBack(text) {
+    destroyView();
+    setView('profile', { remember: false });
+    $('cp-state').textContent = text;
+    setTimeout(() => { if (run && $('cp-state').textContent === text) $('cp-state').textContent = ''; }, 6000);
+  }
+
+  function destroyView() {
+    view?.destroy(); view = null; mapMsg('');
+  }
+
+  for (const b of document.querySelectorAll('#cp-views button')) b.addEventListener('click', () => setView(b.dataset.view));
+  $('cp-base').addEventListener('click', () => {
+    viewPrefs.base = viewPrefs.base === 'satellite' ? 'street' : 'satellite';
+    saveViewPrefs();
+    view?.setBase(viewPrefs.base);
+    $('cp-base').textContent = viewPrefs.base === 'satellite' ? 'Street' : 'Satellite';
+  });
+
   function render() {
     const units = loadProfile().units;
     const g = run.effectiveGrade;
@@ -167,10 +230,19 @@ export function setupCourses(deps) {
     $('cp-done').textContent = distanceText(run.distance / 1000, units);
     $('cp-left').textContent = distanceText(run.remaining / 1000, units);
     $('cp-climbed').textContent = `${elevText(run.climbed, units)} / ${elevText(course.gain, units)}`;
+    if (viewMode !== 'profile') {
+      $('cp-o-grade').textContent = `${g.toFixed(1)}%`;
+      $('cp-o-grade').style.color = gradeColor(g);
+      $('cp-o-done').textContent = $('cp-done').textContent;
+      $('cp-o-left').textContent = $('cp-left').textContent;
+      $('cp-o-climbed').textContent = elevText(run.climbed, units);
+      view?.update(run.distance, deps.reading().speed);
+    }
     $('cp-time').textContent = formatTime(run.samples.length);
     $('cp-difficulty').textContent = `${Math.round(run.difficulty * 100)}%`;
     $('cp-pause').textContent = run.paused ? 'Resume' : 'Pause';
-    $('cp-state').textContent = run.paused ? 'Paused' : autoPaused ? 'Paused: start pedaling to continue' : '';
+    const st = run.paused ? 'Paused' : autoPaused ? 'Paused: start pedaling to continue' : '';
+    if (st || !stateNote()) $('cp-state').textContent = st;
     const ahead = units === 'mi' ? KM_PER_MI * 1000 : 2000;
     drawProfile($('cp-profile'), course, { position: run.distance });
     drawProfile($('cp-ahead'), course, { from: Math.max(0, run.distance - ahead * 0.15), to: Math.min(course.distance, run.distance - ahead * 0.15 + ahead), position: run.distance });
@@ -195,6 +267,7 @@ export function setupCourses(deps) {
     deps.onRunChange(true);
     deps.keepScreenOn();
     sendToTrainer();
+    setView(hasCoordinates(course) ? viewPrefs.view : 'profile', { remember: false });
     render();
     let last = performance.now();
     timer = setInterval(() => {
@@ -240,6 +313,8 @@ export function setupCourses(deps) {
   function close() {
     clearInterval(timer); timer = null;
     run = null;
+    destroyView();
+    document.body.classList.remove('cp-mapview');
     $('course-player').hidden = true;
     $('courses').hidden = false;
     deps.onRunChange(false);
@@ -251,7 +326,7 @@ export function setupCourses(deps) {
   $('cp-easier').addEventListener('click', () => { run.adjustDifficulty(-0.1); sendToTrainer(); render(); });
   $('cp-harder').addEventListener('click', () => { run.adjustDifficulty(0.1); sendToTrainer(); render(); });
   $('cp-end').addEventListener('click', () => { if (run.samples.length < 60) { deps.trainer.off(); close(); } else finish(); });
-  window.addEventListener('resize', () => (run ? render() : null));
+  window.addEventListener('resize', () => { if (run) { render(); view?.resize(); } });
 
   renderOptions();
   renderList();

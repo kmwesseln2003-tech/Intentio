@@ -1,7 +1,10 @@
 // Course library: GPX files committed to the repo's courses/ folder, served by
 // GitHub Pages next to the app. The folder is listed through GitHub's public API.
-import { parseGpx, buildCourse } from './course.js?v=1796505209';
-import { saveCourse, getCourse } from './rides.js?v=1796505209';
+import { parseGpx, buildCourse } from './course.js?v=1796506770';
+import { saveCourse, getCourse } from './rides.js?v=1796506770';
+
+// Bump the prefix when the processed-course format changes, so cached copies are rebuilt.
+export const repoCourseId = (item) => `repo2-${item.sha}`;
 
 export const REPO = { owner: 'kmwesseln2003-tech', repo: 'Intentio', branch: 'claude/project-thread-y0i9rb' };
 const LIST_KEY = 'intentio.repoCourses';
@@ -25,7 +28,7 @@ export async function listRepoCourses({ force = false } = {}) {
 
 // Load (and cache by file version) the processed course for a library entry.
 export async function loadRepoCourse(item) {
-  const id = `repo-${item.sha}`;
+  const id = repoCourseId(item);
   const cached = await getCourse(id).catch(() => null);
   if (cached) return cached;
   const res = await fetch(`${item.file.split('/').map(encodeURIComponent).join('/')}`);

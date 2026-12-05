@@ -1,5 +1,5 @@
 // Draws the workout profile (target blocks), progress, and actual power on a canvas.
-import { totalDuration } from './workouts.js?v=1796505209';
+import { totalDuration } from './workouts.js?v=1796506770';
 
 export function zoneColor(fraction) {
   if (fraction === null) return '#4b5563';
@@ -160,7 +160,7 @@ export function drawProfile(canvas, course, { from = 0, to = course.distance, po
     const k = Math.min(i1, i + stride);
     const d0 = i * course.step, d1 = k * course.step;
     // colour by grade over at least 50 m so the shading isn't noisy
-    const mid = Math.round((i + k) / 2), half = Math.max(3, Math.ceil((k - i) / 2));
+    const mid = Math.round((i + k) / 2), half = Math.max(3, (k - i) * 2);
     const a = Math.max(0, mid - half), b = Math.min(course.ele.length - 1, mid + half);
     const grade = ((course.ele[b] - course.ele[a]) / ((b - a) * course.step || 1)) * 100;
     ctx.fillStyle = gradeColor(grade);

@@ -41,14 +41,16 @@ export function buildCourse({ name, points }, { smoothM = 100 } = {}) {
   const total = cum[cum.length - 1];
   if (total < 100) throw new Error('Course is shorter than 100 m');
 
-  // linear resample
-  const raw = [];
+  // linear resample (elevation, and the position for maps)
+  const raw = [], lat = [], lon = [];
   let j = 0;
   for (let d = 0; d <= total; d += STEP_M) {
     while (j < cum.length - 2 && cum[j + 1] < d) j++;
     const span = cum[j + 1] - cum[j] || 1;
     const t = Math.min(1, Math.max(0, (d - cum[j]) / span));
     raw.push(pts[j].ele + (pts[j + 1].ele - pts[j].ele) * t);
+    lat.push(Math.round((pts[j].lat + (pts[j + 1].lat - pts[j].lat) * t) * 1e6) / 1e6);
+    lon.push(Math.round((pts[j].lon + (pts[j + 1].lon - pts[j].lon) * t) * 1e6) / 1e6);
   }
 
   // centred moving average
@@ -59,7 +61,7 @@ export function buildCourse({ name, points }, { smoothM = 100 } = {}) {
     return Math.round((s / n) * 10) / 10;
   });
 
-  return { name, step: STEP_M, ele, distance: Math.round(total), gain: Math.round(gainOf(ele)) };
+  return { name, step: STEP_M, ele, lat, lon, distance: Math.round(total), gain: Math.round(gainOf(ele)) };
 }
 
 function gainOf(ele, from = 0, to = ele.length - 1) {
@@ -130,4 +132,25 @@ export class CourseRun {
   adjustDifficulty(delta) {
     this.difficulty = Math.max(0, Math.min(1, Math.round((this.difficulty + delta) * 100) / 100));
   }
+}
+
+// Position at distance d: { lat, lon }, or null for courses without coordinates.
+export function positionAt(course, d) {
+  if (!course.lat) return null;
+  const x = Math.min(Math.max(0, d), course.distance) / course.step;
+  const i = Math.min(course.lat.length - 1, Math.floor(x));
+  const k = Math.min(course.lat.length - 1, i + 1);
+  const t = x - i;
+  return { lat: course.lat[i] + (course.lat[k] - course.lat[i]) * t, lon: course.lon[i] + (course.lon[k] - course.lon[i]) * t };
+}
+
+// Compass heading (degrees) of the road around distance d, looking `ahead` m.
+export function headingAt(course, d, ahead = 60) {
+  const a = positionAt(course, Math.max(0, d - ahead / 3));
+  const b = positionAt(course, Math.min(course.distance, d + ahead));
+  if (!a || !b) return 0;
+  const toRad = (v) => (v * Math.PI) / 180;
+  const y = Math.sin(toRad(b.lon - a.lon)) * Math.cos(toRad(b.lat));
+  const x = Math.cos(toRad(a.lat)) * Math.sin(toRad(b.lat)) - Math.sin(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.cos(toRad(b.lon - a.lon));
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
 }

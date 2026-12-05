@@ -1,13 +1,13 @@
 // Offline support: keep the app's own files cached. Serve from cache right
 // away and refresh the cache in the background, so a new version shows up
 // on the next launch even without bumping VERSION.
-const VERSION = 'intentio-1796505209';
+const VERSION = 'intentio-1796506770';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'js/app.js', 'js/builder.js', 'js/chart.js', 'js/control.js', 'js/devices.js', 'js/fit.js',
   'js/history.js', 'js/library.js', 'js/parsers.js', 'js/player.js', 'js/profile.js',
-  'js/rides.js', 'js/workouts.js', 'js/zones.js', 'js/course.js', 'js/courses.js', 'js/detail.js', 'js/repo-courses.js',
+  'js/rides.js', 'js/workouts.js', 'js/zones.js', 'js/course.js', 'js/courses.js', 'js/detail.js', 'js/repo-courses.js', 'js/courseview.js',
 ];
 
 self.addEventListener('install', (e) => {

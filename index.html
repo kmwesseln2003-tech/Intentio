@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f1115">
   <title>Intentio</title>
-  <link rel="stylesheet" href="style.css?v=1796505209">
+  <link rel="stylesheet" href="style.css?v=1796506770">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -21,7 +21,7 @@
     </nav>
     <span class="conn" id="conn-trainer" title="Trainer">● Trainer</span>
     <span class="conn" id="conn-hr" title="Heart rate">● HR</span>
-    <span id="version" class="muted small-text">v05209</span>
+    <span id="version" class="muted small-text">v06770</span>
     <span id="offline" class="muted small-text" hidden>Works offline</span>
   </header>
 
@@ -85,7 +85,27 @@
       <div><span class="device-title" id="cp-name"></span> <span class="muted" id="cp-time"></span></div>
       <span id="cp-state" class="warn-text"></span>
     </div>
-    <div class="course-top">
+    <div class="cp-viewbar">
+      <div class="seg" id="cp-views" role="group" aria-label="Course view">
+        <button data-view="profile">Profile</button>
+        <button data-view="map">Map</button>
+        <button data-view="3d">3D</button>
+      </div>
+      <button id="cp-base" class="secondary small" hidden>Street</button>
+    </div>
+    <div class="cp-map-wrap" id="cp-map-wrap" hidden>
+      <div id="cp-map" class="cp-map"></div>
+      <div class="cp-overlay">
+        <div class="cp-o-grade" id="cp-o-grade">0.0%</div>
+        <div class="cp-o-figs">
+          <div><span class="stat-k">Done</span><span id="cp-o-done"></span></div>
+          <div><span class="stat-k">To go</span><span id="cp-o-left"></span></div>
+          <div><span class="stat-k">Climbed</span><span id="cp-o-climbed"></span></div>
+        </div>
+      </div>
+      <div class="cp-map-msg muted small-text" id="cp-map-msg"></div>
+    </div>
+    <div class="course-top" id="cp-top">
       <div>
         <div class="cp-grade" id="cp-grade">0.0%</div>
         <div class="muted" id="cp-grade-label"></div>
@@ -96,8 +116,10 @@
         <div><span class="stat-k">Climbed</span><span class="stat-v" id="cp-climbed"></span></div>
       </div>
     </div>
-    <div class="muted small-text" id="cp-ahead-label">Next 2 km</div>
-    <canvas id="cp-ahead" class="cp-ahead"></canvas>
+    <div class="cp-ahead-box" id="cp-ahead-box">
+      <div class="muted small-text" id="cp-ahead-label">Next 2 km</div>
+      <canvas id="cp-ahead" class="cp-ahead"></canvas>
+    </div>
     <div class="muted small-text">Whole course</div>
     <canvas id="cp-profile" class="cp-profile"></canvas>
     <div class="player-controls">
@@ -275,6 +297,6 @@
   </section>
   </div>
 
-  <script type="module" src="js/app.js?v=1796505209"></script>
+  <script type="module" src="js/app.js?v=1796506770"></script>
 </body>
 </html>

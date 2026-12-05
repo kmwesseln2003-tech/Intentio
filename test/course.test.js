@@ -59,3 +59,22 @@ test('course run moves with speed and scales grade by difficulty', () => {
   erg.tick(1, { speed: 30 });
   assert.ok(erg.target > 200, `erg target ${erg.target}`);
 });
+
+import fs from 'node:fs';
+import { positionAt, headingAt } from '../js/course.js';
+test('positions and heading along the course', () => {
+  const c = buildCourse(parseGpx(gpx()));
+  assert.equal(c.lat.length, c.ele.length);
+  const p = positionAt(c, 1000);
+  assert.ok(Math.abs(p.lat - 45.009) < 0.0002 && Math.abs(p.lon + 75) < 1e-6);
+  assert.ok(Math.abs(headingAt(c, 500)) < 1 || Math.abs(headingAt(c, 500) - 360) < 1, 'heading north');
+});
+
+test('real Ironman 70.3 GPX files load', () => {
+  for (const f of fs.readdirSync('courses').filter((n) => n.endsWith('.gpx'))) {
+    const c = buildCourse(parseGpx(fs.readFileSync(`courses/${f}`, 'utf8')));
+    assert.ok(c.distance > 85000 && c.distance < 95000, `${f}: ${c.distance} m`);
+    assert.ok(c.gain > 100 && c.gain < 2000, `${f}: gain ${c.gain}`);
+    console.log(`  ${c.name}: ${(c.distance / 1000).toFixed(1)} km, ${c.gain} m climbing`);
+  }
+});

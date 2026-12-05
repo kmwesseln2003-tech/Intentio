@@ -62,6 +62,15 @@ over 100 m, then the grade at your position drives the trainer:
 The Ride tab shows the grade, distance done and to go, climbing, the next 2 km (or mile) and the whole
 course. Rides save with altitude and total ascent in the .fit, with auto laps every 10 km or 5 mi.
 
+**Course views.** While riding a course, switch between **Profile**, **Map** and **3D** (the choice is
+remembered). Map shows the route from above with the ridden part in orange and a moving dot; 3D is a
+chase cam over real terrain that turns with the road. Both have the grade, distance and climbing on top,
+and a Satellite/Street switch. No account or API key is needed: imagery comes from Esri World Imagery /
+World Street Map and terrain from AWS Terrain Tiles, drawn with [MapLibre GL](https://maplibre.org/)
+(vendored in `vendor/maplibre`, BSD-3). The map needs an internet connection; without one, or for
+courses without coordinates (the built-in sample, or GPX imported before this feature: import again),
+the ride uses the elevation profile.
+
 ### Offline
 
 The app caches itself, so once it has loaded it opens without a connection in browsers that support
