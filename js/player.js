@@ -1,11 +1,11 @@
 // Workout picker and player screen.
-import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796502709';
-import { LIBRARY } from './library.js?v=1796502709';
-import { drawWorkout } from './chart.js?v=1796502709';
-import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796502709';
-import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796502709';
-import { loadProfile, saveProfile } from './profile.js?v=1796502709';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796502709';
+import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796502971';
+import { LIBRARY } from './library.js?v=1796502971';
+import { drawWorkout } from './chart.js?v=1796502971';
+import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796502971';
+import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796502971';
+import { loadProfile, saveProfile } from './profile.js?v=1796502971';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796502971';
 
 const $ = (id) => document.getElementById(id);
 const CUSTOM_KEY = 'intentio.workouts';

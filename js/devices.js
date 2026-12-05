@@ -2,12 +2,12 @@
 import {
   parseHeartRate, parseIndoorBikeData, parseCyclingPower,
   RevolutionTracker, wheelRpmToKmh,
-} from './parsers.js?v=1796502709';
+} from './parsers.js?v=1796502971';
 import {
   ftmsRequestControl, ftmsStart, ftmsFlatRoad, ftmsSetTargetPower, parseFtmsResponse,
   parsePowerRange, FTMS_OP, WAHOO_CONTROL_UUID, wahooUnlock, wahooSetErg,
   ftmsSpinDown, parseSpinDownResponse, parseMachineStatus, parseFeatures,
-} from './control.js?v=1796502709';
+} from './control.js?v=1796502971';
 
 // Full 128-bit UUID strings: the most widely accepted form (some browsers
 // reject the short numeric form).
@@ -118,7 +118,8 @@ export class Trainer extends BleDevice {
 
   async request() {
     await this.pick({
-      filters: [{ services: [FTMS] }, { services: [CYCLING_POWER] }],
+      filters: [{ services: [FTMS] }, { services: [CYCLING_POWER] }, ...['KICKR', 'Wahoo', 'Tacx', 'Elite', 'Saris', 'Wattbike']
+        .map((namePrefix) => ({ namePrefix }))],
       optionalServices: [FTMS, CYCLING_POWER, BATTERY],
     });
   }
@@ -265,8 +266,10 @@ export class Trainer extends BleDevice {
 export class HeartRateMonitor extends BleDevice {
   async request() {
     await this.pick({
-      filters: [{ services: [HEART_RATE] }],
-      optionalServices: [BATTERY],
+      // Name filters too: Bluefy doesn't always match straps by service.
+      filters: [{ services: [HEART_RATE] }, ...['Polar', 'HRM', 'TICKR', 'Garmin', 'Wahoo', 'COOSPO', 'Magene', 'Suunto', 'Decathlon', 'Coros']
+        .map((namePrefix) => ({ namePrefix }))],
+      optionalServices: [HEART_RATE, BATTERY],
     });
   }
 
