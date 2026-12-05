@@ -48,3 +48,10 @@ test('imported .zwo intervals can be edited', () => {
   assert.equal(r[1].power, 100);
   assert.equal(totalDuration(fromJson(rowsToDef('Z', '', r))), 390);
 });
+
+test('heart rate steps round trip through the builder', () => {
+  const def = rowsToDef('HR', '', [{ type: 'hr', duration: '20:00', zone: '2', label: '' }]);
+  assert.deepEqual(def.steps[0], { seconds: 1200, hrZone: 2 });
+  assert.equal(fromJson(def).intervals[0].hrZone, 2);
+  assert.deepEqual(defToRows(def)[0], { type: 'hr', duration: '20:00', zone: 2, label: '' });
+});

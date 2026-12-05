@@ -48,3 +48,22 @@ test('clamp target to trainer range and step', () => {
   assert.equal(clampTarget(1800, range), 1500);
   assert.equal(clampTarget(203, { min: 0, max: 2000, step: 5 }), 205);
 });
+
+import { ftmsSpinDown, parseSpinDownResponse, parseMachineStatus, parseFeatures } from '../js/control.js';
+
+test('spin down command and response', () => {
+  assert.deepEqual(bytes(ftmsSpinDown()), [0x13, 0x01]);
+  // success, low 30.00 km/h, high 36.00 km/h
+  assert.deepEqual(parseSpinDownResponse(view(0x80, 0x13, 0x01, 0xb8, 0x0b, 0x10, 0x0e)),
+    { opCode: 0x13, ok: true, result: 'success', lowKmh: 30, highKmh: 36 });
+  assert.equal(parseSpinDownResponse(view(0x80, 0x13, 0x02)).ok, false);
+  assert.equal(parseSpinDownResponse(view(0x80, 0x05, 0x01)), null);
+});
+
+test('machine status and features', () => {
+  assert.deepEqual(parseMachineStatus(view(0x14, 0x04)), { spinDown: 'stop-pedaling' });
+  assert.deepEqual(parseMachineStatus(view(0x14, 0x02)), { spinDown: 'success' });
+  // target features: power (bit 3) + simulation (bit 13) + spin down (bit 15)
+  const t = (1 << 3) | (1 << 13) | (1 << 15);
+  assert.deepEqual(parseFeatures(view(0, 0, 0, 0, t & 0xff, (t >> 8) & 0xff, 0, 0)), { power: true, simulation: true, spinDown: true });
+});

@@ -15,9 +15,12 @@
 //     { "repeat": 3, "steps": [
 //         { "minutes": 10, "power": 90 },
 //         { "minutes": 5, "power": 55, "label": "Recover" } ] },
-//     { "seconds": 30, "free": true }                                 // ERG off
+//     { "seconds": 30, "free": true },                                // ERG off
+//     { "minutes": 30, "hrZone": 2 }                                  // hold heart rate in zone 2
 //   ]
 // }
+
+import { hrZoneRanges, HrTargetController, HR_ZONE_POWER_GUESS, HR_ZONES } from './zones.js';
 
 const pct = (v) => (v > 3 ? v / 100 : v); // accept 90 or 0.9
 
@@ -29,6 +32,13 @@ export function fromJson(obj) {
       const duration = (s.seconds ?? 0) + (s.minutes ?? 0) * 60 + (s.duration ?? 0);
       if (!(duration > 0)) throw new Error('Every step needs a length (minutes or seconds)');
       if (s.free) { out.push({ duration, from: null, to: null, label: s.label ?? 'Free ride' }); continue; }
+      if (s.hrZone !== undefined) {
+        const z = Math.round(Number(s.hrZone));
+        if (!(z >= 1 && z <= 5)) throw new Error('Heart rate zone must be 1 to 5');
+        const g = HR_ZONE_POWER_GUESS[z];
+        out.push({ duration, from: g, to: g, hrZone: z, label: s.label ?? `HR zone ${z} (${HR_ZONES[z - 1].name})` });
+        continue;
+      }
       const from = pct(s.power ?? s.from);
       const to = pct(s.power ?? s.to ?? s.from);
       if (!(from >= 0) || !(to >= 0)) throw new Error('Every step needs a power (% of FTP)');
@@ -143,29 +153,98 @@ export function targetWatts(fraction, ftp, intensity = 1) {
   return fraction === null ? null : Math.round(fraction * ftp * intensity);
 }
 
-// Runs a workout against a clock. Call tick(seconds) regularly; it does nothing
-// while paused. Records one sample per tick for saving the ride later.
+// Runs a workout against a clock. Call tick(seconds, reading) regularly; it
+// does nothing while paused. Records one sample per tick for saving the ride.
+//
+// Smarter ERG lives here too:
+// - HR intervals: a controller nudges power to keep heart rate in the zone.
+// - Resume ramp: after a pause, power comes back over RAMP_SECONDS, from 60%.
+// - Low cadence: if cadence drops below LOW_CADENCE for 3 s (the ERG "spiral"),
+//   the target halves until you spin back above RECOVER_CADENCE, then ramps back.
+export const RAMP_SECONDS = 15;
+export const LOW_CADENCE = 50;
+export const RECOVER_CADENCE = 70;
+
 export class WorkoutRun {
-  constructor(workout, { ftp }) {
+  constructor(workout, { ftp, profile = {} }) {
     this.workout = workout;
     this.ftp = ftp;
+    this.profile = profile;
     this.intensity = 1;
     this.elapsed = 0;
     this.paused = false;
     this.samples = [];
     this.total = totalDuration(workout);
+    this.rampLeft = 0;
+    this.lowCadenceFor = 0;
+    this.recoverFor = 0;
+    this.lowCadence = false;
+    this.hr = null; // { index, controller }
   }
 
   get position() { return positionAt(this.workout, this.elapsed); }
   get done() { return this.elapsed >= this.total; }
-  get target() { return targetWatts(this.position.fraction, this.ftp, this.intensity); }
+
+  // Power the workout asks for right now, before smoothing.
+  get baseTarget() {
+    const p = this.position;
+    if (p.done) return null;
+    if (p.interval.hrZone && this.hr?.index === p.index) return Math.round(this.hr.controller.watts * this.intensity);
+    return targetWatts(p.fraction, this.ftp, this.intensity);
+  }
+
+  // What to send to the trainer.
+  get target() {
+    const base = this.baseTarget;
+    if (base === null) return null;
+    if (this.lowCadence) return Math.round(base * 0.5);
+    if (this.rampLeft > 0) return Math.round(base * (1 - 0.4 * (this.rampLeft / RAMP_SECONDS)));
+    return base;
+  }
+
+  // Bpm range for the current HR interval, if any.
+  get hrRange() {
+    const iv = this.position.interval;
+    if (!iv?.hrZone) return null;
+    return hrZoneRanges(this.profile)?.[iv.hrZone - 1] ?? null;
+  }
+
+  pause() { this.paused = true; }
+  resume() { this.paused = false; this.rampLeft = RAMP_SECONDS; }
 
   tick(dt, reading = {}) {
     if (this.paused || this.done) return;
+    this.updateHr(dt, reading.heartRate);
+    this.updateCadence(dt, reading.cadence);
     const iv = this.position.index;
     const target = this.target;
     this.elapsed = Math.min(this.total, this.elapsed + dt);
+    if (this.rampLeft > 0) this.rampLeft = Math.max(0, this.rampLeft - dt);
     this.samples.push({ t: this.elapsed, iv, target, ...reading });
+  }
+
+  updateHr(dt, heartRate) {
+    const p = this.position;
+    if (!p.interval?.hrZone) { this.hr = null; return; }
+    const range = this.hrRange;
+    if (!range) return; // no zones set: hold the guessed power
+    if (this.hr?.index !== p.index) {
+      // Carry power over from a previous HR interval in the same zone.
+      const start = this.hr?.zone === p.interval.hrZone ? this.hr.controller.watts : Math.round(p.interval.from * this.ftp);
+      this.hr = { index: p.index, zone: p.interval.hrZone, controller: new HrTargetController({ low: range.low, high: range.high, startWatts: start }) };
+    }
+    this.hr.controller.update(heartRate, dt);
+  }
+
+  updateCadence(dt, cadence) {
+    if (cadence === undefined || this.baseTarget === null) { this.lowCadence = false; return; }
+    if (!this.lowCadence) {
+      this.lowCadenceFor = cadence < LOW_CADENCE ? this.lowCadenceFor + dt : 0;
+      if (this.lowCadenceFor >= 3) { this.lowCadence = true; this.recoverFor = 0; }
+    } else {
+      this.recoverFor = cadence > RECOVER_CADENCE ? this.recoverFor + dt : 0;
+      if (this.recoverFor >= 2) { this.lowCadence = false; this.lowCadenceFor = 0; this.rampLeft = RAMP_SECONDS; }
+    }
   }
 
   skip() {

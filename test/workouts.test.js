@@ -109,3 +109,48 @@ test('formatTime', () => {
   assert.equal(formatTime(605), '10:05');
   assert.equal(formatTime(3725), '1:02:05');
 });
+
+import { RAMP_SECONDS } from '../js/workouts.js';
+
+test('HR zone steps load with a power guess', () => {
+  const w = fromJson({ steps: [{ minutes: 10, hrZone: 2 }] });
+  assert.deepEqual(w.intervals[0], { duration: 600, from: 0.65, to: 0.65, hrZone: 2, label: 'HR zone 2 (Endurance)' });
+  assert.throws(() => fromJson({ steps: [{ minutes: 1, hrZone: 7 }] }), /zone/);
+});
+
+test('HR interval adjusts power toward the zone', () => {
+  const w = fromJson({ steps: [{ minutes: 10, hrZone: 2 }] });
+  const r = new WorkoutRun(w, { ftp: 200, profile: { lthr: 160 } }); // zone 2 = 130-143
+  assert.equal(r.target, 130, 'starts at 65% FTP');
+  for (let i = 0; i < 60; i++) r.tick(1, { heartRate: 120, cadence: 90 });
+  assert.ok(r.target > 130, `rises when HR is low: ${r.target}`);
+  assert.deepEqual([r.hrRange.low, r.hrRange.high], [130, 144]);
+});
+
+test('HR interval without zones holds the guessed power', () => {
+  const r = new WorkoutRun(fromJson({ steps: [{ minutes: 10, hrZone: 3 }] }), { ftp: 200 });
+  for (let i = 0; i < 60; i++) r.tick(1, { heartRate: 120 });
+  assert.equal(r.target, 156);
+  assert.equal(r.hrRange, null);
+});
+
+test('resume ramps power back in', () => {
+  const r = new WorkoutRun(fromJson({ steps: [{ minutes: 10, power: 100 }] }), { ftp: 200 });
+  r.tick(1);
+  r.pause(); r.resume();
+  assert.equal(r.target, 120, 'starts at 60%');
+  for (let i = 0; i < RAMP_SECONDS / 2; i++) r.tick(1);
+  assert.ok(r.target > 120 && r.target < 200);
+  for (let i = 0; i < RAMP_SECONDS; i++) r.tick(1);
+  assert.equal(r.target, 200);
+});
+
+test('low cadence halves the target, then ramps back', () => {
+  const r = new WorkoutRun(fromJson({ steps: [{ minutes: 10, power: 100 }] }), { ftp: 200 });
+  for (let i = 0; i < 3; i++) r.tick(1, { cadence: 40 });
+  assert.equal(r.lowCadence, true);
+  assert.equal(r.target, 100);
+  r.tick(1, { cadence: 80 }); r.tick(1, { cadence: 80 });
+  assert.equal(r.lowCadence, false);
+  assert.ok(r.target > 100 && r.target < 200, 'ramping back');
+});

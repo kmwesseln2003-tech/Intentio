@@ -35,7 +35,27 @@ The page must be served over HTTPS (or `localhost`) for Bluetooth to work.
    (on iPad this opens the share sheet: choose *Save to Files*), then upload it at
    Garmin Connect → Import Data, or to Strava. Rides are stored in this browser only, so export the ones you want to keep.
 
-**New workout** opens the builder: add Steady, Ramp, Intervals (repeats of on/off) and Free ride steps,
+### Heart rate
+
+Set **Threshold HR** (or just **Max HR**, and Intentio estimates threshold as 88% of it) next to FTP.
+The heart rate tile then shows your zone, rides record time in each zone, and Ride history shows
+aerobic efficiency (watts per heartbeat) and drift for rides of 30+ minutes, plus the trend over recent rides.
+**Heart rate** steps (in the builder, or `{ "minutes": 45, "hrZone": 2 }` in JSON) let ERG steer power
+in small steps to keep your heart rate in that zone.
+
+### Smarter ERG
+
+- If cadence drops under 50 rpm for 3 s, the target halves until you're back above 70 rpm, then eases back in.
+- After a pause (or auto-pause), power ramps back from 60% over 15 s.
+- **Calibrate** runs a spin-down on trainers that support it over FTMS (the button only appears if yours does).
+
+### Offline
+
+The app caches itself, so once it has loaded it opens without a connection in browsers that support
+service workers (shown as "Works offline" in the header). On iPad, keep using it in Bluefy: a Home Screen
+icon added from Safari opens without Bluetooth.
+
+**New workout** opens the builder: add Steady, Ramp, Intervals (repeats of on/off), Heart rate and Free ride steps,
 with a live preview. Imported and built workouts can be edited later.
 
 ### Writing your own workout (.json)

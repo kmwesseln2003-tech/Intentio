@@ -2,6 +2,8 @@
 import { listRides, getRide, deleteRide, fitFilename } from './rides.js';
 import { encodeFit } from './fit.js';
 import { formatTime } from './workouts.js';
+import { renderZoneBar } from './player.js';
+import { efTrend } from './zones.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -31,18 +33,24 @@ export async function renderHistory() {
   const list = $('ride-list');
   list.innerHTML = '';
   $('ride-empty').hidden = rides.length > 0;
+  const trend = efTrend(rides.map((r) => ({ at: r.startedAt, ...r.summary.hrEfficiency })).filter((r) => r.ef));
+  $('hr-progress').textContent = trend
+    ? `Aerobic efficiency (watts per heartbeat): ${trend.before.toFixed(2)} → ${trend.after.toFixed(2)} (${trend.pct > 0 ? '+' : ''}${trend.pct}%) over your last ${trend.count} rides of 30+ min. Rising means fitter.`
+    : 'Ride 30+ minutes with heart rate a few times to see your aerobic efficiency trend.';
   for (const ride of rides) {
     const s = ride.summary;
     const li = document.createElement('li');
     li.className = 'ride';
-    li.innerHTML = `<div><div class="ride-name"></div><div class="ride-meta"></div></div>
+    li.innerHTML = `<div class="ride-info"><div class="ride-name"></div><div class="ride-meta"></div><div class="zone-bar"></div></div>
       <div class="ride-actions"><button class="fit">Export .fit</button><button class="secondary del">Delete</button></div>`;
     li.querySelector('.ride-name').textContent = ride.name;
     const when = new Date(ride.startedAt).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     li.querySelector('.ride-meta').textContent = [
       when, formatTime(s.duration), s.avgPower && `${s.avgPower} W avg`, s.normalizedPower && `NP ${s.normalizedPower}`,
       s.avgHeartRate && `${s.avgHeartRate} bpm`, s.tss && `TSS ${s.tss}`,
+      s.hrEfficiency && `EF ${s.hrEfficiency.ef.toFixed(2)}`, s.hrEfficiency && `drift ${s.hrEfficiency.decoupling}%`,
     ].filter(Boolean).join(' · ');
+    renderZoneBar(li.querySelector('.zone-bar'), s.timeInZones);
     li.querySelector('.fit').addEventListener('click', async (e) => {
       try { await exportFit(ride); } catch (err) { e.target.textContent = 'Export failed'; console.error(err); }
     });

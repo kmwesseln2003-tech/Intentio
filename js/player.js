@@ -4,9 +4,10 @@ import { LIBRARY } from './library.js';
 import { drawWorkout } from './chart.js';
 import { saveRide, lapsFromSamples, summarize } from './rides.js';
 import { setupBuilder, defToRows, intervalsToRows } from './builder.js';
+import { loadProfile, saveProfile } from './profile.js';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js';
 
 const $ = (id) => document.getElementById(id);
-const FTP_KEY = 'intentio.ftp';
 const CUSTOM_KEY = 'intentio.workouts';
 
 const load = (key, fallback) => {
@@ -27,13 +28,23 @@ export function setupPlayer(deps) {
   let distance = 0;
   let startedAt = 0;
 
-  $('ftp').value = load(FTP_KEY, 200);
-  $('ftp').addEventListener('change', () => {
-    const v = Math.round(Number($('ftp').value));
-    if (v >= 50 && v <= 600) save(FTP_KEY, v); else $('ftp').value = load(FTP_KEY, 200);
-    renderList();
-  });
-  const ftp = () => Number($('ftp').value) || 200;
+  function renderProfile() {
+    const p = loadProfile();
+    $('ftp').value = p.ftp;
+    $('lthr').value = p.lthr ?? '';
+    $('maxhr').value = p.maxHr ?? '';
+    const z = hrZoneRanges(p);
+    $('zones-text').textContent = z
+      ? 'HR zones: ' + z.map((r) => `Z${r.zone} ${r.high === null ? `${r.low}+` : r.low === 0 ? `<${r.high}` : `${r.low}–${r.high - 1}`}`).join(' · ')
+        + (p.lthr ? '' : ' (estimated from max HR)')
+      : 'Set threshold HR or max HR to see heart rate zones.';
+    deps.onProfile?.(p);
+  }
+  for (const [id, key] of [['ftp', 'ftp'], ['lthr', 'lthr'], ['maxhr', 'maxHr']]) {
+    $(id).addEventListener('change', () => { saveProfile({ [key]: $(id).value }); renderProfile(); renderList(); });
+  }
+  renderProfile();
+  const ftp = () => loadProfile().ftp;
 
   // ---- picker ----
   function allWorkouts() {
@@ -139,7 +150,7 @@ export function setupPlayer(deps) {
   function start() {
     if (!selected) return;
     try { audio = audio ?? new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch { /* no sound */ }
-    run = new WorkoutRun(selected.workout, { ftp: ftp() });
+    run = new WorkoutRun(selected.workout, { ftp: ftp(), profile: loadProfile() });
     lastTarget = undefined; idleSince = null; autoPaused = false;
     distance = 0; startedAt = Date.now();
     $('workout-picker').hidden = true;
@@ -163,7 +174,9 @@ export function setupPlayer(deps) {
     // Auto-pause when you stop pedaling (only if we know cadence/power).
     const pedaling = r.cadence === undefined ? true : (r.cadence > 0 || (r.power ?? 0) > 0);
     if (!pedaling) idleSince ??= performance.now(); else idleSince = null;
+    const wasAutoPaused = autoPaused;
     autoPaused = idleSince !== null && performance.now() - idleSince > 3000;
+    if (wasAutoPaused && !autoPaused) run.resume(); // ease power back in
 
     const before = run.position.index;
     if (!autoPaused && !run.paused) {
@@ -180,7 +193,7 @@ export function setupPlayer(deps) {
   }
 
   function applyTarget() {
-    const target = run.paused || run.done ? null : run.target;
+    const target = run.paused || run.done || autoPaused ? null : run.target;
     if (target === lastTarget) return;
     lastTarget = target;
     if (target === null) deps.erg.off(); else deps.erg.set(target);
@@ -191,7 +204,11 @@ export function setupPlayer(deps) {
     const next = run.workout.intervals[p.index + 1];
     $('iv-label').textContent = p.done ? 'Done!' : p.interval.label;
     $('iv-remaining').textContent = formatTime(p.remaining);
-    $('iv-target').textContent = run.target === null ? 'Free ride' : `${run.target} W`;
+    const hr = run.hrRange;
+    $('iv-target').textContent = run.target === null ? 'Free ride'
+      : hr ? `HR ${hr.low}–${hr.high === null ? '' : hr.high - 1}` : `${run.target} W`;
+    $('iv-sub').textContent = hr ? `ERG ${run.target} W, adjusting to your heart rate`
+      : p.interval?.hrZone ? 'Set threshold or max HR to steer by heart rate' : '';
     $('iv-next').textContent = next
       ? `Next: ${next.label}, ${formatTime(next.duration)} @ ${next.from === null ? 'free ride' : `${targetWatts(next.from, run.ftp, run.intensity)} W`}`
       : 'Last interval';
@@ -199,7 +216,10 @@ export function setupPlayer(deps) {
     $('intensity').textContent = `${Math.round(run.intensity * 100)}%`;
     $('pause').textContent = run.paused ? 'Resume' : 'Pause';
     $('pause').classList.toggle('secondary', !run.paused);
-    $('player-state').textContent = run.paused ? 'Paused' : autoPaused ? 'Paused: start pedaling to continue' : '';
+    $('player-state').textContent = run.paused ? 'Paused'
+      : autoPaused ? 'Paused: start pedaling to continue'
+      : run.lowCadence ? 'Cadence low: target eased. Spin above 70 rpm'
+      : run.rampLeft > 0 ? 'Easing back in…' : '';
     $('power-target').textContent = run.target === null ? '' : `/ ${run.target}`;
     drawWorkout($('player-chart'), run.workout, { elapsed: run.elapsed, samples: run.samples, ftp: run.ftp, intensity: run.intensity });
   }
@@ -213,6 +233,9 @@ export function setupPlayer(deps) {
     deps.onRunChange(false);
     const samples = run.samples;
     const sum = summarize(samples, run.ftp);
+    sum.timeInZones = hrZoneRanges(run.profile) ? timeInZones(samples, run.profile) : null;
+    sum.hrEfficiency = hrEfficiency(samples);
+    renderZoneBar($('summary-zones'), sum.timeInZones);
     $('summary-text').textContent = [
       `Time ${formatTime(sum.duration)}`,
       sum.avgPower ? `avg ${sum.avgPower} W` : null,
@@ -241,6 +264,7 @@ export function setupPlayer(deps) {
   }
 
   function close() {
+    $('summary-zones').innerHTML = '';
     clearInterval(timer); timer = null;
     if (run && !run.done) deps.erg.off();
     run = null;
@@ -254,7 +278,7 @@ export function setupPlayer(deps) {
   }
 
   $('start-workout').addEventListener('click', start);
-  $('pause').addEventListener('click', () => { run.paused = !run.paused; applyTarget(); render(); });
+  $('pause').addEventListener('click', () => { if (run.paused) run.resume(); else run.pause(); applyTarget(); render(); });
   $('skip').addEventListener('click', () => { run.skip(); applyTarget(); render(); if (run.done) finish(); });
   $('back').addEventListener('click', () => { run.back(); applyTarget(); render(); });
   $('int-down').addEventListener('click', () => { run.adjustIntensity(-0.05); applyTarget(); render(); });
@@ -267,4 +291,21 @@ export function setupPlayer(deps) {
   window.addEventListener('resize', () => (run ? render() : renderList()));
 
   renderList();
+}
+
+// Stacked bar of time in each HR zone.
+export function renderZoneBar(el, tiz) {
+  el.innerHTML = '';
+  if (!tiz) return;
+  const total = tiz.reduce((a, b) => a + b, 0);
+  if (!total) return;
+  tiz.forEach((sec, i) => {
+    if (!sec) return;
+    const seg = document.createElement('span');
+    seg.className = `z z${i + 1}`;
+    seg.style.flex = String(sec);
+    seg.title = `Z${i + 1}: ${formatTime(sec)}`;
+    if (sec / total > 0.08) seg.textContent = `Z${i + 1} ${Math.round((sec / total) * 100)}%`;
+    el.appendChild(seg);
+  });
 }

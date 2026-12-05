@@ -1,0 +1,27 @@
+// Rider settings kept in this browser: FTP, threshold HR, max HR.
+import { DEFAULT_PROFILE } from './zones.js';
+
+const KEY = 'intentio.profile';
+const LIMITS = { ftp: [50, 600], lthr: [100, 220], maxHr: [120, 230] };
+
+export function loadProfile() {
+  let p = {};
+  try { p = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { /* ignore */ }
+  if (p.ftp === undefined) {
+    const old = Number(localStorage.getItem('intentio.ftp'));
+    if (old) p.ftp = old;
+  }
+  return { ...DEFAULT_PROFILE, ...p };
+}
+
+// Returns the cleaned profile; out-of-range values are dropped (null = not set).
+export function saveProfile(values) {
+  const p = { ...loadProfile() };
+  for (const [k, [lo, hi]] of Object.entries(LIMITS)) {
+    if (!(k in values)) continue;
+    const v = values[k] === '' || values[k] === null ? null : Math.round(Number(values[k]));
+    p[k] = v === null ? (k === 'ftp' ? p.ftp : null) : v >= lo && v <= hi ? v : p[k];
+  }
+  localStorage.setItem(KEY, JSON.stringify(p));
+  return p;
+}

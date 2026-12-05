@@ -22,6 +22,7 @@ export function rowsToDef(name, description, rows) {
       case 'steady': return { seconds: parseDuration(r.duration), power: n(r.power), ...(r.label ? { label: r.label } : {}) };
       case 'ramp': return { seconds: parseDuration(r.duration), from: n(r.from), to: n(r.to), ...(r.label ? { label: r.label } : {}) };
       case 'free': return { seconds: parseDuration(r.duration), free: true, label: r.label || 'Free ride' };
+      case 'hr': return { seconds: parseDuration(r.duration), hrZone: n(r.zone), ...(r.label ? { label: r.label } : {}) };
       case 'intervals': return {
         repeat: Math.max(1, Math.round(n(r.repeat))),
         steps: [
@@ -44,6 +45,7 @@ export function defToRows(def) {
       return { type: 'intervals', repeat: s.repeat, onDuration: dur(sec(on)), onPower: pctOf(on.power), offDuration: dur(sec(off ?? { seconds: 0 })), offPower: pctOf(off?.power ?? 50), label: on.label === 'On' ? '' : on.label ?? '' };
     }
     if (s.free) return { type: 'free', duration: dur(seconds), label: s.label ?? '' };
+    if (s.hrZone !== undefined) return { type: 'hr', duration: dur(seconds), zone: s.hrZone, label: s.label ?? '' };
     if (s.power !== undefined) return { type: 'steady', duration: dur(seconds), power: pctOf(s.power), label: s.label ?? '' };
     return { type: 'ramp', duration: dur(seconds), from: pctOf(s.from), to: pctOf(s.to), label: s.label ?? '' };
   });
@@ -53,6 +55,7 @@ export function defToRows(def) {
 export function intervalsToRows(intervals) {
   return intervals.map((iv) => {
     if (iv.from === null) return { type: 'free', duration: dur(iv.duration), label: iv.label };
+    if (iv.hrZone) return { type: 'hr', duration: dur(iv.duration), zone: iv.hrZone, label: iv.label };
     if (iv.from === iv.to) return { type: 'steady', duration: dur(iv.duration), power: pctOf(iv.from), label: iv.label };
     return { type: 'ramp', duration: dur(iv.duration), from: pctOf(iv.from), to: pctOf(iv.to), label: iv.label };
   });
@@ -65,6 +68,7 @@ const NEW_ROW = {
   ramp: () => ({ type: 'ramp', duration: '10:00', from: 45, to: 75, label: 'Warm up' }),
   intervals: () => ({ type: 'intervals', repeat: 4, onDuration: '4:00', onPower: 105, offDuration: '4:00', offPower: 55, label: '' }),
   free: () => ({ type: 'free', duration: '5:00', label: '' }),
+  hr: () => ({ type: 'hr', duration: '20:00', zone: 2, label: '' }),
 };
 
 const FIELDS = {
@@ -72,8 +76,9 @@ const FIELDS = {
   ramp: [['duration', 'Time', 'text', 'mm:ss'], ['from', 'From %', 'number'], ['to', 'To %', 'number']],
   intervals: [['repeat', 'Repeats', 'number'], ['onDuration', 'On', 'text', 'mm:ss'], ['onPower', 'On %', 'number'], ['offDuration', 'Off', 'text', 'mm:ss'], ['offPower', 'Off %', 'number']],
   free: [['duration', 'Time', 'text', 'mm:ss']],
+  hr: [['duration', 'Time', 'text', 'mm:ss'], ['zone', 'HR zone 1–5', 'number']],
 };
-const TYPE_NAMES = { steady: 'Steady', ramp: 'Ramp', intervals: 'Intervals', free: 'Free ride' };
+const TYPE_NAMES = { steady: 'Steady', ramp: 'Ramp', intervals: 'Intervals', free: 'Free ride', hr: 'Heart rate' };
 
 // UI. onSave(def, id) is called with the JSON definition; onClose() when leaving.
 export function setupBuilder({ getFtp, onSave, onClose }) {

@@ -6,12 +6,15 @@ import {
 import {
   ftmsRequestControl, ftmsStart, ftmsFlatRoad, ftmsSetTargetPower, parseFtmsResponse,
   parsePowerRange, FTMS_OP, WAHOO_CONTROL_UUID, wahooUnlock, wahooSetErg,
+  ftmsSpinDown, parseSpinDownResponse, parseMachineStatus, parseFeatures,
 } from './control.js';
 
 const FTMS = 0x1826;
 const INDOOR_BIKE_DATA = 0x2ad2;
 const FTMS_CONTROL_POINT = 0x2ad9;
 const SUPPORTED_POWER_RANGE = 0x2ad8;
+const FTMS_FEATURE = 0x2acc;
+const FTMS_STATUS = 0x2ada;
 const CYCLING_POWER = 0x1818;
 const CYCLING_POWER_MEASUREMENT = 0x2a63;
 const HEART_RATE = 0x180d;
@@ -129,7 +132,7 @@ export class Trainer extends BleDevice {
     } catch {
       try { await this.setupWahooControl(server); } catch { /* no control available */ }
     }
-    this.onControl({ available: !!this.control, protocol: this.control, range: this.powerRange });
+    this.onControl({ available: !!this.control, protocol: this.control, range: this.powerRange, spinDown: this.canSpinDown });
     // After a reconnect, put the trainer back on the target it had.
     if (this.control && this.target !== null) this.setTargetPower(this.target);
   }
@@ -142,7 +145,20 @@ export class Trainer extends BleDevice {
       this.powerRange = parsePowerRange(await range.readValue());
     } catch { /* keep defaults */ }
     // Indications must be on before the trainer will accept commands.
+    try {
+      this.features = parseFeatures(await (await svc.getCharacteristic(FTMS_FEATURE)).readValue());
+    } catch { this.features = {}; }
+    try {
+      const status = await svc.getCharacteristic(FTMS_STATUS);
+      status.addEventListener('characteristicvaluechanged', (e) => {
+        const st = parseMachineStatus(e.target.value);
+        if (st.spinDown) this.onSpinDown?.(st.spinDown);
+      });
+      await status.startNotifications();
+    } catch { /* status is optional */ }
     cp.addEventListener('characteristicvaluechanged', (e) => {
+      const spin = parseSpinDownResponse(e.target.value);
+      if (spin) { this.onSpinDownResponse?.(spin); return; }
       const r = parseFtmsResponse(e.target.value);
       if (r && !r.ok && r.opCode === FTMS_OP.SET_TARGET_POWER) {
         this.onControl({ available: true, error: `Trainer refused target: ${r.result}` });
@@ -162,6 +178,24 @@ export class Trainer extends BleDevice {
     this.cp = cp;
     await this.write(wahooUnlock());
     this.control = 'Wahoo';
+  }
+
+  get canSpinDown() { return this.control === 'FTMS' && !!this.features?.spinDown; }
+
+  // Spin-down calibration. onUpdate gets { phase, lowKmh?, highKmh?, message? } with
+  // phase: 'speed-up' -> 'stop-pedaling' -> 'done' (or 'error').
+  async spinDown(onUpdate) {
+    if (!this.canSpinDown) { onUpdate({ phase: 'error', message: 'This trainer does not support spin-down over FTMS. Use the Wahoo app to calibrate.' }); return; }
+    this.onSpinDownResponse = (r) => {
+      if (!r.ok) onUpdate({ phase: 'error', message: `Trainer refused: ${r.result}` });
+      else onUpdate({ phase: 'speed-up', lowKmh: r.lowKmh, highKmh: r.highKmh });
+    };
+    this.onSpinDown = (status) => {
+      if (status === 'stop-pedaling') onUpdate({ phase: 'stop-pedaling' });
+      else if (status === 'success') { onUpdate({ phase: 'done' }); this.onSpinDown = null; }
+      else if (status === 'error') { onUpdate({ phase: 'error', message: 'Spin-down failed. Try again, and stop pedaling when asked.' }); this.onSpinDown = null; }
+    };
+    await this.write(ftmsSpinDown(true));
   }
 
   // GATT allows one operation at a time, so commands go through a queue.

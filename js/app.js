@@ -2,6 +2,11 @@ import { Trainer, HeartRateMonitor, bluetoothAvailable } from './devices.js';
 import { clampTarget } from './control.js';
 import { setupPlayer } from './player.js';
 import { renderHistory, exportFit } from './history.js';
+import { hrZone, HR_ZONES } from './zones.js';
+import { loadProfile } from './profile.js';
+
+let profile = loadProfile();
+let lowCadenceSince = null;
 
 const $ = (id) => document.getElementById(id);
 const demo = new URLSearchParams(location.search).has('demo');
@@ -12,7 +17,13 @@ function show(data) {
   if (data.power !== undefined) $('power').textContent = Math.round(data.power);
   if (data.cadence !== undefined) $('cadence').textContent = Math.round(data.cadence);
   if (data.speed !== undefined) $('speed').textContent = data.speed.toFixed(1);
-  if (data.heartRate !== undefined && data.heartRate > 0) $('heartRate').textContent = data.heartRate;
+  if (data.heartRate !== undefined && data.heartRate > 0) {
+    $('heartRate').textContent = data.heartRate;
+    const z = hrZone(data.heartRate, profile);
+    $('hr-tile').dataset.zone = z ?? '';
+    $('hr-zone').textContent = z ? `· Z${z} ${HR_ZONES[z - 1].name}` : '';
+  }
+  if (data.cadence !== undefined) checkManualCadence(data.cadence);
 }
 
 function statusHandler(kind) {
@@ -57,6 +68,7 @@ function wire(kind, device) {
 
 let wakeLock = null;
 async function keepScreenOn() {
+  try { navigator.bluetooth?.setScreenDimEnabled?.(false); } catch { /* Bluefy only */ }
   try {
     if ('wakeLock' in navigator && !wakeLock) {
       wakeLock = await navigator.wakeLock.request('screen');
@@ -83,8 +95,18 @@ function renderErg() {
   $('power-target').textContent = erg.on ? `/ ${$('erg-target').value}` : '';
 }
 
-function onControl({ available, protocol, range, error }) {
+// Manual ERG: warn when cadence sags, before the trainer bogs you down.
+function checkManualCadence(cadence) {
+  if (!erg.on || document.body.classList.contains('running')) { lowCadenceSince = null; return; }
+  if (cadence < 50) lowCadenceSince ??= Date.now(); else lowCadenceSince = null;
+  const low = lowCadenceSince !== null && Date.now() - lowCadenceSince > 3000;
+  $('erg-status').textContent = low ? 'Cadence low: spin up or shift to an easier gear' : `Holding ${$('erg-target').value} W`;
+  $('erg-status').className = `device-status ${low ? 'error' : 'connected'}`;
+}
+
+function onControl({ available, protocol, range, error, spinDown }) {
   if (range) erg.range = range;
+  if (spinDown !== undefined) $('calibrate').hidden = !spinDown;
   if (error) { $('erg-status').textContent = error; $('erg-status').className = 'device-status error'; return; }
   if (available === false) {
     setErgEnabled(false);
@@ -132,22 +154,43 @@ function onTrainerStatus(state, detail) {
   statusHandler('trainer')(state, detail);
   if (state === 'disconnected') {
     setErgEnabled(false);
+    $('calibrate').hidden = true;
     $('erg-status').textContent = 'Connect the trainer to use ERG';
     $('erg-status').className = 'device-status';
   }
   if (state === 'reconnecting') $('erg-status').textContent = 'Waiting for trainer…';
 }
 
+// Spin-down calibration (FTMS trainers that support it).
+$('calibrate').addEventListener('click', () => {
+  const t = erg.trainer;
+  if (erg.on) { erg.on = false; renderErg(); t.ergOff(); }
+  const say = (text, cls = 'connecting') => { $('erg-status').textContent = text; $('erg-status').className = `device-status ${cls}`; };
+  say('Starting calibration…');
+  $('calibrate').disabled = true;
+  t.spinDown(({ phase, lowKmh, highKmh, message }) => {
+    if (phase === 'speed-up') say(`Calibrating: pedal up to ${Math.round(highKmh)} km/h${lowKmh ? ` (at least ${Math.round(lowKmh)})` : ''}, then stop when told.`);
+    if (phase === 'stop-pedaling') say('Stop pedaling now and let the flywheel coast to a stop…', 'reconnecting');
+    if (phase === 'done') { say('Calibration done.', 'connected'); $('calibrate').disabled = false; }
+    if (phase === 'error') { say(message, 'error'); $('calibrate').disabled = false; }
+  }).catch((err) => { say(`Calibration failed: ${err.message}`, 'error'); $('calibrate').disabled = false; });
+});
+
 // Fake devices for trying the screen without a bike or Bluetooth.
 class DemoDevice {
   constructor(kind, onData, onStatus, onControl) { Object.assign(this, { kind, onData, onStatus, onControl, target: null }); }
   setTargetPower(w) { this.target = w; }
+  async spinDown(onUpdate) {
+    onUpdate({ phase: 'speed-up', lowKmh: 30, highKmh: 36 });
+    setTimeout(() => onUpdate({ phase: 'stop-pedaling' }), 3000);
+    setTimeout(() => onUpdate({ phase: 'done' }), 6000);
+  }
   ergOff() { this.target = null; }
   async request() {
     const name = this.kind === 'trainer' ? 'Demo KICKR CORE' : 'Demo Polar H10';
     this.onStatus('connected', name);
     this.protocol = this.kind === 'trainer' ? 'demo' : undefined;
-    if (this.kind === 'trainer') this.onControl({ available: true, protocol: 'demo' });
+    if (this.kind === 'trainer') this.onControl({ available: true, protocol: 'demo', spinDown: true });
     const t0 = Date.now();
     this.timer = setInterval(() => {
       const t = (Date.now() - t0) / 1000;
@@ -193,6 +236,7 @@ setupPlayer({
     renderErg();
   },
   keepScreenOn,
+  onProfile: (p) => { profile = p; },
   onRideSaved: (ride) => {
     renderHistory();
     $('summary-fit').hidden = false;
@@ -201,3 +245,10 @@ setupPlayer({
 });
 $('close-summary').addEventListener('click', () => ($('summary-fit').hidden = true));
 renderHistory();
+
+// Offline: cache the app so it opens without a connection.
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready)
+    .then(() => { $('offline').hidden = false; })
+    .catch(() => { /* not supported in this browser */ });
+}

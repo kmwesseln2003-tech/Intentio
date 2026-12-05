@@ -9,6 +9,7 @@ export const FTMS_OP = {
   START_RESUME: 0x07,
   STOP_PAUSE: 0x08,
   SET_SIMULATION: 0x11,
+  SPIN_DOWN: 0x13,
   RESPONSE: 0x80,
 };
 
@@ -47,6 +48,37 @@ export function ftmsFlatRoad({ grade = 0, crr = 0.004, cw = 0.51 } = {}) {
   buf.setUint8(5, Math.round(crr * 10000));
   buf.setUint8(6, Math.round(cw * 100));
   return new Uint8Array(buf.buffer);
+}
+
+// Spin down calibration: start (0x01) or ignore (0x02).
+export function ftmsSpinDown(start = true) {
+  return Uint8Array.of(FTMS_OP.SPIN_DOWN, start ? 0x01 : 0x02);
+}
+
+// Successful spin-down response carries the speed range to reach (km/h).
+export function parseSpinDownResponse(view) {
+  const r = parseFtmsResponse(view);
+  if (!r || r.opCode !== FTMS_OP.SPIN_DOWN) return null;
+  if (!r.ok || view.byteLength < 7) return r;
+  return { ...r, lowKmh: view.getUint16(3, true) / 100, highKmh: view.getUint16(5, true) / 100 };
+}
+
+// Fitness Machine Status (0x2ADA). We only care about spin-down progress.
+const SPIN_STATUS = { 0x01: 'requested', 0x02: 'success', 0x03: 'error', 0x04: 'stop-pedaling' };
+export function parseMachineStatus(view) {
+  const op = view.getUint8(0);
+  if (op === 0x14 && view.byteLength >= 2) return { spinDown: SPIN_STATUS[view.getUint8(1)] ?? 'unknown' };
+  return { op };
+}
+
+// Fitness Machine Feature (0x2ACC): uint32 machine features, uint32 target setting features.
+export function parseFeatures(view) {
+  const target = view.byteLength >= 8 ? view.getUint32(4, true) : 0;
+  return {
+    power: !!(target & (1 << 3)),
+    simulation: !!(target & (1 << 13)),
+    spinDown: !!(target & (1 << 15)),
+  };
 }
 
 // Response indication: [0x80, requestOpCode, resultCode, ...]

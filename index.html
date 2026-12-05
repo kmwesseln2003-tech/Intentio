@@ -7,17 +7,22 @@
   <meta name="theme-color" content="#0f1115">
   <title>Intentio</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
 </head>
 <body>
   <header>
     <h1>Intentio</h1>
     <span id="mode" class="muted"></span>
+    <span id="offline" class="muted small-text" hidden>Works offline</span>
   </header>
 
   <div id="no-bluetooth" class="banner" hidden>
     This browser can't use Bluetooth. Use Chrome on a computer or Android,
     or the <strong>Bluefy</strong> browser on iPad/iPhone.
     <a href="?demo">Try demo mode</a> to see the screen with fake data.
+    (A Home Screen icon added from Safari opens without Bluetooth, so on iPad open Intentio in Bluefy.)
   </div>
 
   <section class="devices">
@@ -40,7 +45,7 @@
   <main class="metrics">
     <div class="metric power"><div class="value" id="power">--</div><div class="label">watts <span id="power-target"></span></div></div>
     <div class="metric"><div class="value" id="cadence">--</div><div class="label">rpm</div></div>
-    <div class="metric hr"><div class="value" id="heartRate">--</div><div class="label">bpm</div></div>
+    <div class="metric hr" id="hr-tile"><div class="value" id="heartRate">--</div><div class="label">bpm <span id="hr-zone"></span></div></div>
     <div class="metric"><div class="value" id="speed">--</div><div class="label">km/h</div></div>
   </main>
 
@@ -50,7 +55,10 @@
         <div class="device-title">ERG mode</div>
         <div class="device-status" id="erg-status">Connect the trainer to use ERG</div>
       </div>
-      <button id="erg-toggle" class="secondary" disabled>Turn on</button>
+      <span class="row-gap">
+        <button id="calibrate" class="secondary" hidden>Calibrate</button>
+        <button id="erg-toggle" class="secondary" disabled>Turn on</button>
+      </span>
     </div>
     <div class="erg-controls">
       <button class="step" data-step="-25" disabled>−25</button>
@@ -67,8 +75,13 @@
   <section class="panel" id="workout-picker">
     <div class="picker-head">
       <div class="device-title">Workouts</div>
-      <label class="ftp">FTP <input id="ftp" type="number" inputmode="numeric" min="50" max="600"> W</label>
+      <div class="settings">
+        <label class="ftp">FTP <input id="ftp" type="number" inputmode="numeric" min="50" max="600"> W</label>
+        <label class="ftp">Threshold HR <input id="lthr" type="number" inputmode="numeric" min="100" max="220" placeholder="–"></label>
+        <label class="ftp">Max HR <input id="maxhr" type="number" inputmode="numeric" min="120" max="230" placeholder="–"></label>
+      </div>
     </div>
+    <div id="zones-text" class="muted small-text"></div>
     <ul id="workout-list" class="workout-list"></ul>
     <div class="picker-actions">
       <span class="row-gap">
@@ -96,6 +109,7 @@
       <button class="secondary" data-add-step="steady">+ Steady</button>
       <button class="secondary" data-add-step="ramp">+ Ramp</button>
       <button class="secondary" data-add-step="intervals">+ Intervals</button>
+      <button class="secondary" data-add-step="hr">+ Heart rate</button>
       <button class="secondary" data-add-step="free">+ Free ride</button>
     </div>
     <div id="builder-error" class="error-text"></div>
@@ -110,6 +124,7 @@
       <div class="device-title">Ride history</div>
       <a class="muted small-link" href="https://connect.garmin.com/modern/import-data" target="_blank" rel="noopener">Garmin Connect import page ↗</a>
     </div>
+    <div id="hr-progress" class="muted small-text"></div>
     <ul id="ride-list" class="ride-list"></ul>
     <div id="ride-empty" class="muted">No rides yet. Finish a workout and it will show up here.</div>
   </section>
@@ -123,6 +138,7 @@
       <div class="iv-label" id="iv-label"></div>
       <div class="iv-remaining" id="iv-remaining"></div>
       <div class="iv-target" id="iv-target"></div>
+      <div class="muted iv-sub" id="iv-sub"></div>
       <div class="muted" id="iv-next"></div>
     </div>
     <canvas id="player-chart" class="player-chart"></canvas>
@@ -140,6 +156,7 @@
     <div id="summary" class="summary" hidden>
       <div class="device-title">Workout complete</div>
       <div id="summary-text"></div>
+      <div id="summary-zones" class="zone-bar"></div>
       <div id="summary-saved" class="muted"></div>
       <div class="summary-actions">
         <button id="summary-fit" class="secondary" hidden>Export .fit</button>

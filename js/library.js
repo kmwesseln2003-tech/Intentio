@@ -20,6 +20,16 @@ export const LIBRARY = [
     ],
   },
   {
+    id: 'hr-z2-60',
+    name: 'Zone 2 by heart rate (60)',
+    description: 'ERG steers power to keep your heart rate in zone 2. Set threshold or max HR first.',
+    steps: [
+      { minutes: 10, from: 45, to: 65, label: 'Warm up' },
+      { minutes: 45, hrZone: 2 },
+      { minutes: 5, from: 60, to: 40, label: 'Cool down' },
+    ],
+  },
+  {
     id: 'sweet-spot-3x10',
     name: 'Sweet spot 3×10',
     description: 'Three 10-minute blocks at 90% FTP with 5 minutes easy between.',
