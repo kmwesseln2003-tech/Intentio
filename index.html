@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f1115">
   <title>Intentio</title>
-  <link rel="stylesheet" href="style.css?v=1796505070">
+  <link rel="stylesheet" href="style.css?v=1796505209">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -21,7 +21,7 @@
     </nav>
     <span class="conn" id="conn-trainer" title="Trainer">● Trainer</span>
     <span class="conn" id="conn-hr" title="Heart rate">● HR</span>
-    <span id="version" class="muted small-text">v05070</span>
+    <span id="version" class="muted small-text">v05209</span>
     <span id="offline" class="muted small-text" hidden>Works offline</span>
   </header>
 
@@ -229,7 +229,10 @@
       <label class="ftp" id="course-effort-wrap">Effort <input id="course-effort" type="number" inputmode="numeric" min="40" max="120"> % FTP</label>
     </div>
     <div class="picker-actions">
-      <button id="import-gpx-btn" class="secondary">Import .gpx</button>
+      <span class="row-gap">
+        <button id="import-gpx-btn" class="secondary">Import .gpx</button>
+        <button id="refresh-library" class="secondary">Check library</button>
+      </span>
       <input id="import-gpx" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
       <button id="start-course" disabled>Pick a course</button>
     </div>
@@ -272,6 +275,6 @@
   </section>
   </div>
 
-  <script type="module" src="js/app.js?v=1796505070"></script>
+  <script type="module" src="js/app.js?v=1796505209"></script>
 </body>
 </html>

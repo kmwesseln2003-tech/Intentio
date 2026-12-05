@@ -1,10 +1,11 @@
 // Courses: GPX import, course list in Setup, and the course ride screen.
-import { parseGpx, buildCourse, CourseRun, STEP_M } from './course.js?v=1796505070';
-import { drawProfile, gradeColor } from './chart.js?v=1796505070';
-import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, lapsFromSamples, summarize } from './rides.js?v=1796505070';
-import { loadProfile, distanceText, KM_PER_MI } from './profile.js?v=1796505070';
-import { formatTime } from './workouts.js?v=1796505070';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796505070';
+import { parseGpx, buildCourse, CourseRun, STEP_M } from './course.js?v=1796505209';
+import { drawProfile, gradeColor } from './chart.js?v=1796505209';
+import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, lapsFromSamples, summarize } from './rides.js?v=1796505209';
+import { loadProfile, distanceText, KM_PER_MI } from './profile.js?v=1796505209';
+import { formatTime } from './workouts.js?v=1796505209';
+import { listRepoCourses, loadRepoCourse } from './repo-courses.js?v=1796505209';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796505209';
 
 const $ = (id) => document.getElementById(id);
 const OPTS_KEY = 'intentio.courseOptions';
@@ -55,7 +56,11 @@ export function setupCourses(deps) {
     const units = loadProfile().units;
     let courses = [];
     try { courses = await listCourses(); } catch { /* storage unavailable */ }
-    const all = [...courses, sampleCourse()];
+    const loaded = new Map(courses.filter((c) => c.repo).map((c) => [c.id, c]));
+    // Library entries from the repo: show processed details once loaded.
+    const library = repoItems.map((item) => loaded.get(`repo-${item.sha}`) ?? { id: `repo-${item.sha}`, name: item.name, repo: true, pending: item });
+    const own = courses.filter((c) => !c.repo);
+    const all = [...library, ...own, sampleCourse()];
     const list = $('course-list');
     list.innerHTML = '';
     for (const c of all) {
@@ -63,8 +68,9 @@ export function setupCourses(deps) {
       li.className = 'workout-item' + (selected?.id === c.id ? ' selected' : '');
       li.innerHTML = `<div class="wi-head"><span class="wi-name"></span></div><canvas class="wi-chart"></canvas><div class="wi-desc"></div>`;
       li.querySelector('.wi-name').textContent = c.name;
-      li.querySelector('.wi-desc').textContent = `${distanceText(c.distance / 1000, units)} · ${elevText(c.gain, units)} of climbing`;
-      if (!c.sample) {
+      li.querySelector('.wi-desc').textContent = c.pending ? 'Library · loading…'
+        : `${c.repo ? 'Library · ' : ''}${distanceText(c.distance / 1000, units)} · ${elevText(c.gain, units)} of climbing`;
+      if (!c.sample && !c.repo) {
         const del = document.createElement('button');
         del.className = 'link'; del.textContent = 'Remove';
         del.addEventListener('click', async (e) => {
@@ -77,11 +83,40 @@ export function setupCourses(deps) {
       }
       li.addEventListener('click', () => { selected = c; renderList(); });
       list.appendChild(li);
-      requestAnimationFrame(() => drawProfile(li.querySelector('canvas'), c));
+      if (!c.pending) requestAnimationFrame(() => drawProfile(li.querySelector('canvas'), c));
     }
-    $('start-course').disabled = !selected;
+    $('start-course').disabled = !selected || !!selected.pending;
+    loadPending(library.filter((c) => c.pending));
     $('start-course').textContent = selected ? `Ride ${selected.name}` : 'Pick a course';
   }
+
+  // Course library from the repo's courses/ folder.
+  let repoItems = [];
+  let loading = false;
+  async function loadPending(pending) {
+    if (loading || !pending.length) return;
+    loading = true;
+    for (const c of pending) {
+      try {
+        const course = await loadRepoCourse(c.pending);
+        if (selected?.id === course.id) selected = course;
+      } catch (err) {
+        $('course-msg').className = 'error-text';
+        $('course-msg').textContent = `Library: ${err.message}`;
+        repoItems = repoItems.filter((i) => i !== c.pending);
+      }
+    }
+    loading = false;
+    renderList();
+  }
+  async function refreshLibrary(force = false) {
+    try { repoItems = await listRepoCourses({ force }); } catch (err) {
+      $('course-msg').className = 'muted';
+      $('course-msg').textContent = `Couldn't check the course library (${err.message}). Your saved courses still work.`;
+    }
+    renderList();
+  }
+  $('refresh-library').addEventListener('click', () => refreshLibrary(true));
 
   $('import-gpx-btn').addEventListener('click', () => $('import-gpx').click());
   $('import-gpx').addEventListener('change', async (e) => {
@@ -220,5 +255,6 @@ export function setupCourses(deps) {
 
   renderOptions();
   renderList();
+  refreshLibrary();
   return { refresh: renderList };
 }
