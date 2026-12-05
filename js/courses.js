@@ -1,12 +1,14 @@
 // Courses: GPX import, course list in Setup, and the course ride screen.
-import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796508309';
-import { drawProfile, gradeColor } from './chart.js?v=1796508309';
-import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, lapsFromSamples, summarize } from './rides.js?v=1796508309';
-import { loadProfile, distanceText, elevText, KM_PER_MI } from './profile.js?v=1796508309';
-import { formatTime } from './workouts.js?v=1796508309';
-import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796508309';
-import { createCourseView, hasCoordinates } from './courseview.js?v=1796508309';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796508309';
+import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796509234';
+import { drawProfile, gradeColor } from './chart.js?v=1796509234';
+import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796509234';
+import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796509234';
+import { formatTime } from './workouts.js?v=1796509234';
+import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796509234';
+import { createCourseView, hasCoordinates } from './courseview.js?v=1796509234';
+import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796509234';
+import { unlock, say, beep } from './audio.js?v=1796509234';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796509234';
 
 const $ = (id) => document.getElementById(id);
 const OPTS_KEY = 'intentio.courseOptions';
@@ -31,9 +33,10 @@ export function setupCourses(deps) {
   let selected = null;
   let run = null, course = null, timer = null, startedAt = 0, lastSent = null, idleSince = null, autoPaused = false;
   let view = null, viewMode = 'profile', full = false;
+  let climbs = [], ghost = null, cued = new Set(), finishEta = null, etaAt = 0;
   const viewPrefs = (() => { try { return { view: 'map', base: 'satellite', ...JSON.parse(localStorage.getItem(VIEW_KEY)) }; } catch { return { view: 'map', base: 'satellite' }; } })();
   const saveViewPrefs = () => localStorage.setItem(VIEW_KEY, JSON.stringify(viewPrefs));
-  const opts = { difficulty: 0.5, mode: 'sim', effort: 0.7, ...(JSON.parse(localStorage.getItem(OPTS_KEY) || '{}')) };
+  const opts = { difficulty: 0.5, mode: 'sim', effort: 0.7, pace: null, ...(JSON.parse(localStorage.getItem(OPTS_KEY) || '{}')) };
   const saveOpts = () => localStorage.setItem(OPTS_KEY, JSON.stringify(opts));
 
   // ---- Setup panel ----
@@ -42,16 +45,40 @@ export function setupCourses(deps) {
     $('course-difficulty-v').textContent = `${Math.round(opts.difficulty * 100)}%`;
     $('course-mode').value = opts.mode;
     $('course-effort').value = Math.round(opts.effort * 100);
-    $('course-effort-wrap').hidden = opts.mode !== 'erg';
+    $('course-effort-wrap').hidden = opts.mode !== 'erg' || !!opts.pace;
+    $('course-pace').value = opts.pace ?? '';
+    const ftpNow = loadProfile().ftp;
+    $('course-pace-if').textContent = opts.pace ? `${Math.round((opts.pace / ftpNow) * 100)}% of FTP${opts.mode === 'erg' ? ', ERG follows the plan' : ''}` : `try ${Math.round(ftpNow * 0.75)} for a 70.3`;
     $('course-difficulty-wrap').hidden = false;
   }
   $('course-difficulty').addEventListener('input', () => { opts.difficulty = Number($('course-difficulty').value) / 100; saveOpts(); renderOptions(); });
   $('course-mode').addEventListener('change', () => { opts.mode = $('course-mode').value; saveOpts(); renderOptions(); });
+  $('course-pace').addEventListener('change', () => {
+    const v = Number($('course-pace').value);
+    opts.pace = v >= 50 && v <= 600 ? Math.round(v) : null;
+    saveOpts(); renderOptions(); renderList();
+  });
+  window.addEventListener('intentio:profile', () => { renderOptions(); renderList(); });
   $('course-effort').addEventListener('change', () => {
     const v = Number($('course-effort').value);
     if (v >= 40 && v <= 120) opts.effort = v / 100;
     saveOpts(); renderOptions();
   });
+
+  // "· 7 climbs · about 3:05 at 180 W" for the course list.
+  const extrasCache = new Map();
+  function courseExtras(c) {
+    if (!c.ele) return '';
+    const p = loadProfile();
+    const watts = opts.pace ?? Math.round(p.ftp * 0.75);
+    const key = `${c.id}|${watts}|${p.weight}|${opts.difficulty}`;
+    if (!extrasCache.has(key)) {
+      const n = detectClimbs(c).length;
+      const t = predictTime(c, watts, { mass: systemMass(p), difficulty: 1 });
+      extrasCache.set(key, ` · ${n} climb${n === 1 ? '' : 's'} · about ${formatTime(Math.round(t / 60) * 60).replace(/:00$/, '')} at ${watts} W`);
+    }
+    return extrasCache.get(key);
+  }
 
   async function renderList() {
     const units = loadProfile().units;
@@ -70,7 +97,7 @@ export function setupCourses(deps) {
       li.innerHTML = `<div class="wi-head"><span class="wi-name"></span></div><canvas class="wi-chart"></canvas><div class="wi-desc"></div>`;
       li.querySelector('.wi-name').textContent = c.name;
       li.querySelector('.wi-desc').textContent = c.pending ? 'Library · loading…'
-        : `${c.repo ? 'Library · ' : ''}${distanceText(c.distance / 1000, units)} · ${elevText(c.gain, units)} of climbing`;
+        : `${c.repo ? 'Library · ' : ''}${distanceText(c.distance / 1000, units)} · ${elevText(c.gain, units)} of climbing${courseExtras(c)}`;
       if (!c.sample && !c.repo) {
         const del = document.createElement('button');
         del.className = 'link'; del.textContent = 'Remove';
@@ -154,7 +181,7 @@ export function setupCourses(deps) {
     } else {
       const g = run.effectiveGrade;
       if (lastSent !== `g${g}`) { deps.trainer.setGrade(g); lastSent = `g${g}`; }
-      deps.onTarget(null);
+      deps.onTarget(run.paceTarget); // colours the watts tile against the pacing plan
     }
   }
 
@@ -257,6 +284,71 @@ export function setupCourses(deps) {
     $('cp-base').textContent = viewPrefs.base === 'satellite' ? 'Street' : 'Satellite';
   });
 
+  // ---- Climbs, pacing, ghost ----
+  const ghostAt = () => (ghost ? ghostDistanceAt(ghost.samples, run.elapsed) : null);
+  const clock = (sec) => formatTime(Math.round(sec));
+
+  function setClimbBanner(el, html, on, fill) {
+    el.hidden = !html;
+    if (!html) return;
+    el.classList.toggle('on', on);
+    el.querySelector('.cp-climb-text').textContent = html;
+    el.querySelector('.cp-climb-bar span').style.width = `${Math.round((fill ?? 0) * 100)}%`;
+  }
+
+  function renderRace(units) {
+    const st = climbStatus(climbs, run.distance);
+    const near = units === 'mi' ? KM_PER_MI * 1000 : 1500; // show the next climb within a mile / 1.5 km
+    const cueAt = units === 'mi' ? KM_PER_MI * 200 : 300;  // spoken heads-up ~0.2 mi / 300 m before
+    let text = '', on = false, fill = 0;
+    if (st?.climb) {
+      const c = st.climb;
+      on = true; fill = st.done;
+      text = `Climb ${st.number} of ${st.total} · ${distanceText(st.toTop / 1000, units)} to the top · ${c.avgGrade.toFixed(1)}% avg`;
+      if (!cued.has(`top${c.index}`) && st.toTop < 50) { cued.add(`top${c.index}`); beep(1320, 200); say('Top of the climb. Recover.'); }
+    } else if (st?.next && st.until < near) {
+      const c = st.next;
+      text = `Climb ${st.number} of ${st.total} in ${distanceText(st.until / 1000, units)}: ${distanceText(c.length / 1000, units)} at ${c.avgGrade.toFixed(1)}%, ${elevText(c.gain, units)} up`;
+      if (!cued.has(`in${c.index}`) && st.until < cueAt) {
+        cued.add(`in${c.index}`);
+        beep(990, 150);
+        const lenWords = units === 'mi' ? `${(c.length / (KM_PER_MI * 1000)).toFixed(1)} miles` : `${(c.length / 1000).toFixed(1)} kilometers`;
+        say(`Climb ${st.number} of ${st.total} coming up: ${lenWords} at ${c.avgGrade.toFixed(0)} percent${run.pace ? `. Hold about ${pacingWatts(run.pace, c.avgGrade * run.difficulty)} watts` : ''}.`);
+      }
+    }
+    setClimbBanner($('cp-climb'), text, on, fill);
+    setClimbBanner($('cp-o-climb'), viewMode !== 'profile' ? text : '', on, fill);
+
+    // Pacing target and predicted finish (refreshed every 5 s; physics model from your pace or current power).
+    const parts = [];
+    const tgt = run.paceTarget;
+    if (tgt) parts.push(`Target ${tgt} W`);
+    const now = performance.now();
+    if (now - etaAt > 5000 || finishEta === null) {
+      etaAt = now;
+      const p = loadProfile();
+      const avg = run.samples.slice(-120).reduce((a, x) => a + (x.power ?? 0), 0) / Math.max(1, Math.min(120, run.samples.length));
+      const watts = run.pace ?? (avg > 50 ? avg : p.ftp * 0.7);
+      finishEta = run.elapsed + predictTime(course, watts, { from: run.distance, difficulty: run.difficulty, mass: systemMass(p) });
+    }
+    parts.push(`Finish ≈ ${clock(finishEta)}`);
+    let ghostText = '';
+    if (ghost) {
+      const gt = ghostTimeAt(ghost.samples, run.distance);
+      if (gt !== null) {
+        const gap = run.elapsed - gt; // + = you're slower
+        ghostText = Math.abs(gap) < 1 ? 'level' : `${clock(Math.abs(gap))} ${gap > 0 ? 'behind' : 'ahead'}`;
+      } else ghostText = 'ahead of your best';
+      parts.push(`Ghost ${ghostText}`);
+    }
+    $('cp-race').hidden = false;
+    $('cp-race').textContent = parts.join(' · ');
+    $('cp-o-target-row').hidden = !tgt; $('cp-o-target').textContent = tgt ? `${tgt} W` : '';
+    $('cp-o-finish-row').hidden = false; $('cp-o-finish').textContent = clock(finishEta);
+    $('cp-o-ghost-row').hidden = !ghost; $('cp-o-ghost').textContent = ghostText;
+    view?.setGhost(ghost ? ghostAt() : null);
+  }
+
   function render() {
     const units = loadProfile().units;
     const g = run.effectiveGrade;
@@ -267,6 +359,7 @@ export function setupCourses(deps) {
     $('cp-done').textContent = distanceText(run.distance / 1000, units);
     $('cp-left').textContent = distanceText(run.remaining / 1000, units);
     $('cp-climbed').textContent = `${elevText(run.climbed, units)} / ${elevText(course.gain, units)}`;
+    renderRace(units);
     if (viewMode !== 'profile') {
       $('cp-o-grade').textContent = `${g.toFixed(1)}%`;
       $('cp-o-grade').style.color = gradeColor(g);
@@ -284,7 +377,7 @@ export function setupCourses(deps) {
         const next = Math.min(stepM * 12, Math.max(stepM * 2, Math.round((mps * 180) / stepM) * stepM));
         const from = Math.max(0, run.distance - next * 0.1);
         const to = Math.min(course.distance, from + next * 1.1);
-        drawProfile($('cp-m-profile'), course, { from, to, position: run.distance });
+        drawProfile($('cp-m-profile'), course, { from, to, position: run.distance, ghost: ghostAt(), climbs });
         $('cp-m-ahead-label').textContent = `Next ${distanceText(next / 1000, units)}${mps > 1 ? ` · about ${Math.round(next / mps / 60)} min` : ''}`;
         syncMetrics();
       }
@@ -295,16 +388,17 @@ export function setupCourses(deps) {
     const st = run.paused ? 'Paused' : autoPaused ? 'Paused: start pedaling to continue' : '';
     if (st || !stateNote()) $('cp-state').textContent = st;
     const ahead = units === 'mi' ? KM_PER_MI * 1000 : 2000;
-    drawProfile($('cp-profile'), course, { position: run.distance });
-    drawProfile($('cp-ahead'), course, { from: Math.max(0, run.distance - ahead * 0.15), to: Math.min(course.distance, run.distance - ahead * 0.15 + ahead), position: run.distance });
+    drawProfile($('cp-profile'), course, { position: run.distance, ghost: ghostAt(), climbs });
+    drawProfile($('cp-ahead'), course, { from: Math.max(0, run.distance - ahead * 0.15), to: Math.min(course.distance, run.distance - ahead * 0.15 + ahead), position: run.distance, ghost: ghostAt(), climbs });
     $('cp-ahead-label').textContent = units === 'mi' ? 'Next mile' : 'Next 2 km';
   }
 
   async function start() {
     if (!selected) return;
+    unlock();
     course = selected.ele ? selected : await getCourse(selected.id);
     const p = loadProfile();
-    run = new CourseRun(course, { difficulty: opts.difficulty, mode: opts.mode, ftp: p.ftp, effort: opts.effort, units: p.units });
+    run = new CourseRun(course, { difficulty: opts.difficulty, mode: opts.mode, ftp: p.ftp, effort: opts.effort, units: p.units, pace: opts.pace });
     if (run.mode === 'sim' && !deps.trainer.canSimulate()) {
       $('course-msg').className = 'error-text';
       $('course-msg').textContent = 'Connect a trainer that supports simulation (FTMS) first, or choose ERG by grade.';
@@ -312,6 +406,9 @@ export function setupCourses(deps) {
       return;
     }
     startedAt = Date.now(); lastSent = null; idleSince = null; autoPaused = false;
+    climbs = detectClimbs(course); cued = new Set(); finishEta = null; etaAt = 0;
+    ghost = null;
+    listRidesFull().then((rides) => { if (run?.course === course) ghost = pickGhost(rides, course); }).catch(() => {});
     $('cp-name').textContent = course.name;
     $('course-player').hidden = false;
     $('courses').hidden = true;

@@ -73,6 +73,26 @@ World Street Map and terrain from AWS Terrain Tiles, drawn with [MapLibre GL](ht
 courses without coordinates (the built-in sample, or GPX imported before this feature: import again),
 the ride uses the elevation profile.
 
+### Racing a course
+
+- **Climbs** are found automatically. A banner counts down to the next one ("Climb 2 of 5 in 0.6 mi: 1.1 mi
+  at 4.5%") and shows progress to the top while you're on it. Orange marks on the profiles show where they are.
+- **Race pace** (Setup → Courses): enter the watts you'd hold on the flat (about 75% of FTP for a 70.3).
+  The plan adds up to 15% on climbs and eases off on descents. The watts tile is coloured against it, ERG mode
+  follows it, and the ride shows a predicted finish time. The course list shows climbs and a predicted time.
+  Set your weight in Setup for better predictions.
+- **Ghost:** your fastest earlier ride of the same course rides along (grey dot on the map and profiles),
+  with the time gap shown.
+- **Audio cues** (Setup → Audio cues): spoken heads-up 10 s before each workout interval and before each
+  climb, plus beeps. Works in Bluefy after you tap Start.
+
+### Progress and backup
+
+The **Progress** tab shows fitness (CTL), fatigue (ATL) and form (TSB) from the TSS of your rides, weekly
+TSS, power bests (5 s to 60 min, all time and last 6 weeks), an FTP estimate from your best 20 minutes,
+FTP history, and the ride history. **Setup → Backup** saves everything (rides, courses you imported,
+workouts, settings) to one file you can keep in Files or iCloud Drive, and restores it on any device.
+
 ### Offline
 
 The app caches itself, so once it has loaded it opens without a connection in browsers that support

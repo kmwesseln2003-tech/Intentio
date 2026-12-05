@@ -1,5 +1,6 @@
 // GPX courses: parsing, elevation smoothing, grade, and riding a course.
 // Pure code, unit tested in Node.
+import { pacingWatts } from './race.js?v=1796509234';
 
 const R = 6371000; // earth radius, m
 function haversine(a, b) {
@@ -100,8 +101,8 @@ export const LAP_M = { km: 10000, mi: 8046.72 }; // auto laps every 10 km or 5 m
 
 // Rides a course: distance from the trainer's speed, grade at that position.
 export class CourseRun {
-  constructor(course, { difficulty = 0.5, mode = 'sim', ftp = 200, effort = 0.7, units = 'km' } = {}) {
-    Object.assign(this, { course, difficulty, mode, ftp, effort, units });
+  constructor(course, { difficulty = 0.5, mode = 'sim', ftp = 200, effort = 0.7, units = 'km', pace = null } = {}) {
+    Object.assign(this, { course, difficulty, mode, ftp, effort, units, pace });
     this.distance = 0;
     this.elapsed = 0;
     this.paused = false;
@@ -115,7 +116,13 @@ export class CourseRun {
   get remaining() { return Math.max(0, this.course.distance - this.distance); }
   get climbed() { return gainUpTo(this.course, this.distance); }
   get altitude() { return elevationAt(this.course, this.distance); }
-  get target() { return this.mode === 'erg' ? ergWattsForGrade(this.effectiveGrade, this.ftp * this.effort) : null; }
+  // Race pacing: watts to aim for here (null when pacing is off).
+  get paceTarget() { return this.pace ? pacingWatts(this.pace, this.effectiveGrade) : null; }
+  // ERG target: the pacing plan if set, else the effort-by-grade rule.
+  get target() {
+    if (this.mode !== 'erg') return null;
+    return this.paceTarget ?? ergWattsForGrade(this.effectiveGrade, this.ftp * this.effort);
+  }
 
   tick(dt, reading = {}) {
     if (this.paused || this.done) return;
@@ -123,7 +130,7 @@ export class CourseRun {
     this.distance = Math.min(this.course.distance, this.distance + (speed / 3.6) * dt);
     this.elapsed += dt;
     this.samples.push({
-      t: this.elapsed, iv: Math.floor(this.distance / this.lapM), target: this.target ?? undefined,
+      t: this.elapsed, iv: Math.floor(this.distance / this.lapM), target: this.target ?? this.paceTarget ?? undefined,
       grade: this.effectiveGrade, altitude: Math.round(this.altitude * 10) / 10,
       ...reading, distance: this.distance,
     });

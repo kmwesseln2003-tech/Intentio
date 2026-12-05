@@ -144,7 +144,7 @@ body.building #workout-picker, body.building #history, body.running #builder { d
 .conn.connected { color: var(--ok); }
 .conn.connecting, .conn.reconnecting { color: var(--warn); }
 .tab { display: flex; flex-direction: column; gap: 16px; }
-body[data-tab="ride"] #tab-setup, body[data-tab="setup"] #tab-ride { display: none; }
+body:not([data-tab="setup"]) #tab-setup, body:not([data-tab="ride"]) #tab-ride, body:not([data-tab="progress"]) #tab-progress { display: none !important; }
 .ride-side { display: flex; flex-direction: column; gap: 16px; }
 body.running #live { display: none; }
 .live-chart { width: 100%; height: clamp(140px, 30vh, 320px); }
@@ -254,3 +254,38 @@ body.cp-full { overflow: hidden; }
 body.cp-full .cp-overlay { top: max(10px, env(safe-area-inset-top)); }
 body.cp-full .cp-map-wrap .maplibregl-ctrl-bottom-right { bottom: clamp(70px, 12vh, 110px); }
 .cp-rider { width: 18px; height: 18px; border-radius: 50%; background: #f97316; border: 3px solid #fff; box-shadow: 0 0 0 8px rgba(249, 115, 22, 0.3), 0 2px 6px rgba(0, 0, 0, 0.5); }
+
+/* Climb banner, race line */
+.cp-climb { background: #1b1f27; border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; }
+.cp-climb.on { background: #3b2412; }
+.cp-climb-text { font-weight: 600; font-variant-numeric: tabular-nums; }
+.cp-climb-bar { height: 6px; background: rgba(255, 255, 255, 0.12); border-radius: 3px; margin-top: 6px; overflow: hidden; }
+.cp-climb-bar span { display: block; height: 100%; width: 0; background: #f97316; }
+.cp-climb:not(.on) .cp-climb-bar { display: none; }
+.cp-o-climb { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 2; margin: 0; max-width: 46%; text-align: center;
+  background: rgba(11, 14, 20, 0.72); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); pointer-events: none; }
+.cp-o-climb.on { background: rgba(124, 45, 18, 0.85); }
+.cp-race { margin-bottom: 8px; font-variant-numeric: tabular-nums; }
+.cp-ghost { width: 14px; height: 14px; border-radius: 50%; background: rgba(226, 232, 240, 0.85); border: 2px solid #64748b; box-shadow: 0 0 0 6px rgba(148, 163, 184, 0.3); }
+.check { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 1000px) { .cp-o-climb { top: 118px; max-width: 80%; } }
+
+/* Progress tab */
+.pg-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 6px 0 12px; }
+.pg-tile { background: #1b1f27; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; }
+.pg-v { font-size: 1.8rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pg-k { font-size: 0.8rem; color: var(--muted); }
+.pg-chart { width: 100%; height: 180px; margin-bottom: 10px; }
+.pg-chart.small { height: 130px; }
+.legend-ctl { color: #60a5fa; } .legend-atl { color: #f472b6; } .legend-tsb { color: #22c55e; }
+.pg-bests { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.pg-bests th, .pg-bests td { text-align: left; padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+.pg-bests th { color: var(--muted); font-weight: 500; font-size: 0.85rem; }
+.pg-bests td.w { font-weight: 700; font-size: 1.1rem; }
+.pg-bests .sub { color: var(--muted); font-size: 0.8rem; font-weight: 400; margin-left: 6px; }
+@media (orientation: landscape) and (min-width: 900px) {
+  #tab-progress { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  #tab-progress > #progress { grid-column: 1; grid-row: 1 / span 2; }
+  #tab-progress > #history { grid-column: 1 / span 2; }
+}
+.ok-text { color: var(--ok); }

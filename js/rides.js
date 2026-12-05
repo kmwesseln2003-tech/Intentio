@@ -90,6 +90,9 @@ export async function listRides() {
   return all.map(({ samples, ...rest }) => rest).sort((a, b) => b.startedAt - a.startedAt);
 }
 
+// Every ride with its samples (for ghosts, progress and backups).
+export const listRidesFull = () => tx('readonly', (s) => s.getAll());
+
 // Power zones as % of FTP (Coggan-style, matching the chart colours).
 export const POWER_ZONES = [
   { zone: 1, name: 'Recovery', upTo: 0.6 },

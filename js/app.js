@@ -1,12 +1,14 @@
-import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796508309';
-import { clampTarget } from './control.js?v=1796508309';
-import { setupPlayer } from './player.js?v=1796508309';
-import { renderHistory, exportFit } from './history.js?v=1796508309';
-import { hrZone, HR_ZONES } from './zones.js?v=1796508309';
-import { loadProfile, saveProfile, speedText, speedUnit } from './profile.js?v=1796508309';
-import { drawLive, zoneColor } from './chart.js?v=1796508309';
-import { setupCourses } from './courses.js?v=1796508309';
-import { showRideDetail, hideRideDetail } from './detail.js?v=1796508309';
+import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796509234';
+import { clampTarget } from './control.js?v=1796509234';
+import { setupPlayer } from './player.js?v=1796509234';
+import { renderProgress } from './progressview.js?v=1796509234';
+import { setupBackup } from './backup.js?v=1796509234';
+import { renderHistory, exportFit } from './history.js?v=1796509234';
+import { hrZone, HR_ZONES } from './zones.js?v=1796509234';
+import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG } from './profile.js?v=1796509234';
+import { drawLive, zoneColor } from './chart.js?v=1796509234';
+import { setupCourses } from './courses.js?v=1796509234';
+import { showRideDetail, hideRideDetail } from './detail.js?v=1796509234';
 
 let profile = loadProfile();
 let lowCadenceSince = null;
@@ -282,7 +284,8 @@ setupPlayer({
     showRideDetail(ride, { note, profile, onExport: saved ? exportFit : null });
   },
 });
-$('rd-close').addEventListener('click', hideRideDetail);
+let returnTo = null; // tab to go back to after closing a ride summary opened from history
+$('rd-close').addEventListener('click', () => { hideRideDetail(); if (returnTo) { showTab(returnTo); returnTo = null; } });
 
 setupCourses({
   reading: () => ({ ...latest }),
@@ -307,7 +310,7 @@ setupCourses({
   },
 });
 renderHistory({
-  onOpen: (ride) => { showTab('ride'); showRideDetail(ride, { profile, onExport: exportFit }); },
+  onOpen: (ride) => { returnTo = 'progress'; showTab('ride'); showRideDetail(ride, { profile, onExport: exportFit }); },
 });
 
 $('units').value = profile.units;
@@ -316,8 +319,24 @@ $('units').addEventListener('change', () => {
   profile = saveProfile({ units: $('units').value });
   $('speed-unit').textContent = speedUnit(profile.units);
   if (latest.speed !== undefined) $('speed').textContent = speedText(latest.speed, profile.units);
+  renderWeight();
   renderHistory();
+  window.dispatchEvent(new Event('intentio:profile'));
 });
+function renderWeight() {
+  const mi = profile.units === 'mi';
+  $('weight-unit').textContent = mi ? 'lb' : 'kg';
+  $('weight').value = profile.weight ? Math.round(mi ? profile.weight * LB_PER_KG : profile.weight) : '';
+}
+renderWeight();
+$('weight').addEventListener('change', () => {
+  const v = Number($('weight').value);
+  profile = saveProfile({ weight: v ? (profile.units === 'mi' ? v / LB_PER_KG : v) : '' });
+  renderWeight();
+  window.dispatchEvent(new Event('intentio:profile'));
+});
+$('audio-cues').checked = profile.audio !== false;
+$('audio-cues').addEventListener('change', () => { profile = saveProfile({ audio: $('audio-cues').checked }); });
 $('smooth').value = String(smoothSec);
 $('smooth').addEventListener('change', () => { smoothSec = Number($('smooth').value); localStorage.setItem('intentio.smooth', String(smoothSec)); });
 
@@ -327,7 +346,16 @@ function showTab(name) {
   document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
   sessionStorage.setItem('intentio.tab', name);
   window.dispatchEvent(new Event('resize')); // redraw charts at their new size
+  if (name === 'progress') { showProgress(true); renderHistory(); }
 }
+function showProgress(reload) {
+  renderProgress({
+    reload,
+    onFtpChange: () => { $('ftp').value = loadProfile().ftp; $('ftp').dispatchEvent(new Event('change')); },
+  }).catch((err) => console.warn('Progress', err));
+}
+window.addEventListener('resize', () => { if (document.body.dataset.tab === 'progress') showProgress(false); });
+setupBackup();
 document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 document.querySelectorAll('.conn').forEach((c) => c.addEventListener('click', () => showTab('setup')));
 showTab(sessionStorage.getItem('intentio.tab') || 'setup');

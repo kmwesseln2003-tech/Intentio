@@ -1,11 +1,12 @@
 // Workout picker and player screen.
-import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796508309';
-import { LIBRARY } from './library.js?v=1796508309';
-import { drawWorkout } from './chart.js?v=1796508309';
-import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796508309';
-import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796508309';
-import { loadProfile, saveProfile } from './profile.js?v=1796508309';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796508309';
+import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796509234';
+import { LIBRARY } from './library.js?v=1796509234';
+import { drawWorkout } from './chart.js?v=1796509234';
+import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796509234';
+import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796509234';
+import { loadProfile, saveProfile } from './profile.js?v=1796509234';
+import { unlock, beep, say, spokenDuration } from './audio.js?v=1796509234';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796509234';
 
 const $ = (id) => document.getElementById(id);
 const CUSTOM_KEY = 'intentio.workouts';
@@ -24,7 +25,7 @@ export function setupPlayer(deps) {
   let lastTarget = undefined;
   let idleSince = null;
   let autoPaused = false;
-  let audio = null;
+  let announced = -1;
   let distance = 0;
   let startedAt = 0;
 
@@ -139,19 +140,12 @@ export function setupPlayer(deps) {
   });
 
   // ---- player ----
-  function beep(freq = 880, ms = 120) {
-    if (!audio) return;
-    const o = audio.createOscillator(), g = audio.createGain();
-    o.frequency.value = freq; g.gain.value = 0.15;
-    o.connect(g).connect(audio.destination);
-    o.start(); o.stop(audio.currentTime + ms / 1000);
-  }
 
   function start() {
     if (!selected) return;
-    try { audio = audio ?? new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch { /* no sound */ }
+    unlock();
     run = new WorkoutRun(selected.workout, { ftp: ftp(), profile: loadProfile() });
-    lastTarget = undefined; idleSince = null; autoPaused = false;
+    lastTarget = undefined; idleSince = null; autoPaused = false; announced = -1;
     distance = 0; startedAt = Date.now();
     $('workout-picker').hidden = true;
     $('player').hidden = false;
@@ -184,12 +178,29 @@ export function setupPlayer(deps) {
       run.tick(dt, { at: Date.now(), power: r.power, cadence: r.cadence, heartRate: r.heartRate, speed: r.speed, distance });
     }
     const p = run.position;
-    if (p.index !== before && !run.done) beep(1320, 250);
+    if (p.index !== before && !run.done) { beep(1320, 250); announceNow(p); }
+    else if (!p.done && p.remaining <= 10.5 && p.remaining > 4 && p.interval.duration > 20 && announced !== p.index && !run.paused && !autoPaused) announceNext(p);
     else if (!p.done && p.remaining <= 3.5 && p.remaining > 0.5 && !run.paused && !autoPaused) beep();
 
     applyTarget();
     render();
     if (run.done) finish();
+  }
+
+  // Spoken cues: what's coming 10 s before a change, and the new target when it starts.
+  function describe(iv) {
+    if (!iv) return '';
+    const what = iv.from === null ? 'free ride' : iv.hrZone ? `heart rate zone ${iv.hrZone}` : `${targetWatts(iv.from, run.ftp, run.intensity)} watts`;
+    return `${spokenDuration(iv.duration)} at ${what}`;
+  }
+  function announceNext(p) {
+    announced = p.index;
+    const next = run.workout.intervals[p.index + 1];
+    say(next ? `In 10 seconds: ${next.label || 'next'}, ${describe(next)}` : 'Last 10 seconds. Finish strong!');
+  }
+  function announceNow(p) {
+    // Only speak on short gaps if the 10 s warning didn't already cover it.
+    if (announced !== p.index - 1) say(`${p.interval.label || 'Next'}: ${describe(p.interval)}`);
   }
 
   function applyTarget() {

@@ -2,7 +2,7 @@
 // Tiles need no API key: Esri World Imagery / World Street Map for the ground,
 // AWS Terrain Tiles (terrarium) for 3D relief. MapLibre loads only when a map
 // view is opened, so the profile view and the rest of the app stay light.
-import { positionAt, headingAt } from './course.js?v=1796508309';
+import { positionAt, headingAt } from './course.js?v=1796509234';
 
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
 const TILES = {
@@ -57,6 +57,7 @@ export function createCourseView(container, course, { mode = 'map', base = 'sate
   const zooms = { ...DEFAULT_ZOOM, ...zoom };
   let map = null;
   let rider = null;
+  let ghost = null, ghostDist = null, maplib = null;
   let destroyed = false;
   let raf = 0;
   let dist = 0;          // last known distance from the ride (m)
@@ -112,6 +113,7 @@ export function createCourseView(container, course, { mode = 'map', base = 'sate
     // update goes through a worker and can trail behind).
     const dot = document.createElement('div');
     dot.className = 'cp-rider';
+    maplib = maplibregl;
     rider = new maplibregl.Marker({ element: dot, pitchAlignment: 'viewport' }).setLngLat([start.lon, start.lat]).addTo(map);
     map.on('error', (e) => onError?.(e?.error ?? e));
     map.touchZoomRotate.enable({ around: 'center' });
@@ -161,6 +163,11 @@ export function createCourseView(container, course, { mode = 'map', base = 'sate
     const p = positionAt(course, shown);
     if (!p) return;
     rider?.setLngLat([p.lon, p.lat]);
+    if (ghostDist !== null && maplib) {
+      const gp = positionAt(course, ghostDist);
+      if (!ghost) { const el = document.createElement('div'); el.className = 'cp-ghost'; el.title = 'Ghost'; ghost = new maplib.Marker({ element: el, pitchAlignment: 'viewport' }).setLngLat([gp.lon, gp.lat]).addTo(map); }
+      else ghost.setLngLat([gp.lon, gp.lat]);
+    } else if (ghost) { ghost.remove(); ghost = null; }
     if (Math.abs(shown - lastRidden) > 3) {
       map.getSource('ridden')?.setData(lineFrom(course, 0, shown));
       lastRidden = shown;
@@ -192,6 +199,7 @@ export function createCourseView(container, course, { mode = 'map', base = 'sate
       src?.setTiles?.([TILES[b] ?? TILES.satellite]);
     },
     resize() { if (!map) return; map.resize(); map.setPadding(pad()); },
+    setGhost(d) { ghostDist = d ?? null; },
     setBottomInset(px) { bottomInset = px; map?.setPadding(pad()); },
     zoomBy(delta) {
       if (!map) return;

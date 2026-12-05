@@ -1,5 +1,5 @@
 // Draws the workout profile (target blocks), progress, and actual power on a canvas.
-import { totalDuration } from './workouts.js?v=1796508309';
+import { totalDuration } from './workouts.js?v=1796509234';
 
 export function zoneColor(fraction) {
   if (fraction === null) return '#4b5563';
@@ -142,7 +142,7 @@ export function gradeColor(g) {
 
 // Elevation profile of a course (or a window of it), shaded by grade, with a
 // position marker. course: { step, ele, distance }; opts: { from, to, position }
-export function drawProfile(canvas, course, { from = 0, to = course.distance, position } = {}) {
+export function drawProfile(canvas, course, { from = 0, to = course.distance, position, ghost, climbs } = {}) {
   const { ctx, w, h } = setup(canvas);
   const i0 = Math.max(0, Math.floor(from / course.step));
   const i1 = Math.min(course.ele.length - 1, Math.ceil(to / course.step));
@@ -170,6 +170,22 @@ export function drawProfile(canvas, course, { from = 0, to = course.distance, po
     ctx.closePath(); ctx.fill();
   }
   ctx.globalAlpha = 1;
+  // Climbs: an orange bracket along the top.
+  if (climbs) {
+    ctx.fillStyle = '#f97316';
+    for (const c of climbs) {
+      if (c.end < from || c.start > to) continue;
+      const a = Math.max(0, x(c.start)), b = Math.min(w, x(c.end));
+      ctx.fillRect(a, 1, b - a, 3);
+    }
+  }
+  if (ghost !== undefined && ghost !== null && ghost >= from && ghost <= to) {
+    const gx = x(ghost);
+    const ei = Math.min(course.ele.length - 1, Math.round(ghost / course.step));
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.6)';
+    ctx.fillRect(gx - 1, 0, 2, h);
+    ctx.beginPath(); ctx.arc(gx, y(course.ele[ei]), 5, 0, Math.PI * 2); ctx.fill();
+  }
   if (position !== undefined && position >= from && position <= to) {
     const px = x(position);
     const ei = Math.min(course.ele.length - 1, Math.round(position / course.step));

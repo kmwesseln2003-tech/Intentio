@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f1115">
   <title>Intentio</title>
-  <link rel="stylesheet" href="style.css?v=1796508309">
+  <link rel="stylesheet" href="style.css?v=1796509234">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -17,11 +17,12 @@
     <span id="mode" class="muted"></span>
     <nav class="tabs" role="tablist">
       <button class="tab-btn" data-tab="ride" role="tab">Ride</button>
+      <button class="tab-btn" data-tab="progress" role="tab">Progress</button>
       <button class="tab-btn" data-tab="setup" role="tab">Setup</button>
     </nav>
     <span class="conn" id="conn-trainer" title="Trainer">● Trainer</span>
     <span class="conn" id="conn-hr" title="Heart rate">● HR</span>
-    <span id="version" class="muted small-text">v08309</span>
+    <span id="version" class="muted small-text">v09234</span>
     <span id="offline" class="muted small-text" hidden>Works offline</span>
   </header>
 
@@ -102,8 +103,12 @@
           <div><span class="stat-k">To go</span><span id="cp-o-left"></span></div>
           <div><span class="stat-k">Climbed</span><span id="cp-o-climbed"></span></div>
           <div><span class="stat-k">Elevation</span><span id="cp-o-elev"></span></div>
+          <div id="cp-o-target-row" hidden><span class="stat-k">Target</span><span id="cp-o-target"></span></div>
+          <div id="cp-o-finish-row" hidden><span class="stat-k">Finish</span><span id="cp-o-finish"></span></div>
+          <div id="cp-o-ghost-row" hidden><span class="stat-k">Ghost</span><span id="cp-o-ghost"></span></div>
         </div>
       </div>
+      <div class="cp-climb cp-o-climb" id="cp-o-climb" hidden><div class="cp-climb-text"></div><div class="cp-climb-bar"><span></span></div></div>
       <div class="cp-map-msg muted small-text" id="cp-map-msg"></div>
       <div class="cp-tools">
         <div class="seg cp-full-only" id="cp-views-full" role="group" aria-label="Course view">
@@ -128,6 +133,8 @@
         <canvas id="cp-m-profile" class="cp-m-profile"></canvas>
       </div>
     </div>
+    <div class="cp-climb" id="cp-climb" hidden><div class="cp-climb-text"></div><div class="cp-climb-bar"><span></span></div></div>
+    <div class="cp-race muted" id="cp-race" hidden></div>
     <div class="course-top" id="cp-top">
       <div>
         <div class="cp-grade" id="cp-grade">0.0%</div>
@@ -237,6 +244,8 @@
         <label class="ftp">Units
           <select id="units"><option value="mi">miles, mph, feet</option><option value="km">km, km/h, meters</option></select>
         </label>
+        <label class="ftp">Weight <input id="weight" type="number" inputmode="decimal" min="30" max="440" placeholder="–"> <span id="weight-unit">lb</span></label>
+        <label class="ftp check"><input id="audio-cues" type="checkbox"> Audio cues</label>
         <label class="ftp">Power display
           <select id="smooth"><option value="0">Instant</option><option value="3">3 s average</option><option value="5">5 s average</option></select>
         </label>
@@ -271,6 +280,7 @@
           <option value="erg">ERG by grade: steady effort</option>
         </select>
       </label>
+      <label class="ftp">Race pace <input id="course-pace" type="number" inputmode="numeric" min="50" max="600" placeholder="off"> W <span class="muted small-text" id="course-pace-if"></span></label>
       <label class="ftp" id="course-effort-wrap">Effort <input id="course-effort" type="number" inputmode="numeric" min="40" max="120"> % FTP</label>
     </div>
     <div class="picker-actions">
@@ -309,6 +319,49 @@
     </div>
   </section>
 
+  <section class="panel" id="backup">
+    <div class="picker-head">
+      <div class="device-title">Backup</div>
+      <span class="muted small-text">Rides, courses, workouts and settings in one file</span>
+    </div>
+    <div class="picker-actions">
+      <span class="row-gap">
+        <button id="backup-save" class="secondary">Save backup</button>
+        <button id="backup-restore-btn" class="secondary">Restore from file</button>
+      </span>
+      <input id="backup-file" type="file" accept=".json,application/json" hidden>
+    </div>
+    <div id="backup-msg" class="muted small-text"></div>
+  </section>
+  </div>
+
+  <div class="tab" id="tab-progress">
+  <section class="panel" id="progress">
+    <div class="picker-head">
+      <div class="device-title">Training load</div>
+      <span class="muted small-text">from the TSS of rides saved in this app</span>
+    </div>
+    <div class="pg-tiles">
+      <div class="pg-tile"><span class="pg-v" id="pg-ctl">–</span><span class="pg-k">Fitness (CTL)</span></div>
+      <div class="pg-tile"><span class="pg-v" id="pg-atl">–</span><span class="pg-k">Fatigue (ATL)</span></div>
+      <div class="pg-tile"><span class="pg-v" id="pg-tsb">–</span><span class="pg-k">Form (TSB) <span id="pg-form"></span></span></div>
+      <div class="pg-tile"><span class="pg-v" id="pg-week">–</span><span class="pg-k">TSS this week</span></div>
+      <div class="pg-tile"><span class="pg-v" id="pg-hours">–</span><span class="pg-k">Hours this week</span></div>
+    </div>
+    <div class="muted small-text pg-legend"><span class="legend-ctl">━ fitness</span> <span class="legend-atl">━ fatigue</span> <span class="legend-tsb">▮ form</span> · last 90 days</div>
+    <canvas id="pg-load" class="pg-chart"></canvas>
+    <div class="muted small-text">Weekly TSS · last 12 weeks</div>
+    <canvas id="pg-weekly" class="pg-chart"></canvas>
+  </section>
+  <section class="panel" id="bests">
+    <div class="picker-head"><div class="device-title">Power bests</div><span class="muted small-text">all time · last 6 weeks</span></div>
+    <table class="pg-bests"><thead><tr><th></th><th>All time</th><th>Last 6 weeks</th></tr></thead><tbody id="pg-bests"></tbody></table>
+  </section>
+  <section class="panel" id="ftp-panel">
+    <div class="picker-head"><div class="device-title">FTP</div><span class="muted small-text" id="pg-ftp-now"></span></div>
+    <div id="pg-ftp-est" class="small-text"></div>
+    <canvas id="pg-ftp" class="pg-chart small"></canvas>
+  </section>
   <section class="panel" id="history">
     <div class="picker-head">
       <div class="device-title">Ride history</div>
@@ -320,6 +373,6 @@
   </section>
   </div>
 
-  <script type="module" src="js/app.js?v=1796508309"></script>
+  <script type="module" src="js/app.js?v=1796509234"></script>
 </body>
 </html>
