@@ -1,12 +1,12 @@
 // Courses: GPX import, course list in Setup, and the course ride screen.
-import { parseGpx, buildCourse, CourseRun, STEP_M } from './course.js?v=1796506770';
-import { drawProfile, gradeColor } from './chart.js?v=1796506770';
-import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, lapsFromSamples, summarize } from './rides.js?v=1796506770';
-import { loadProfile, distanceText, KM_PER_MI } from './profile.js?v=1796506770';
-import { formatTime } from './workouts.js?v=1796506770';
-import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796506770';
-import { createCourseView, hasCoordinates } from './courseview.js?v=1796506770';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796506770';
+import { parseGpx, buildCourse, CourseRun, STEP_M } from './course.js?v=1796507677';
+import { drawProfile, gradeColor } from './chart.js?v=1796507677';
+import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, lapsFromSamples, summarize } from './rides.js?v=1796507677';
+import { loadProfile, distanceText, KM_PER_MI } from './profile.js?v=1796507677';
+import { formatTime } from './workouts.js?v=1796507677';
+import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796507677';
+import { createCourseView, hasCoordinates } from './courseview.js?v=1796507677';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796507677';
 
 const $ = (id) => document.getElementById(id);
 const OPTS_KEY = 'intentio.courseOptions';
@@ -34,7 +34,7 @@ function elevText(m, units) {
 export function setupCourses(deps) {
   let selected = null;
   let run = null, course = null, timer = null, startedAt = 0, lastSent = null, idleSince = null, autoPaused = false;
-  let view = null, viewMode = 'profile';
+  let view = null, viewMode = 'profile', full = false;
   const viewPrefs = (() => { try { return { view: 'map', base: 'satellite', ...JSON.parse(localStorage.getItem(VIEW_KEY)) }; } catch { return { view: 'map', base: 'satellite' }; } })();
   const saveViewPrefs = () => localStorage.setItem(VIEW_KEY, JSON.stringify(viewPrefs));
   const opts = { difficulty: 0.5, mode: 'sim', effort: 0.7, ...(JSON.parse(localStorage.getItem(OPTS_KEY) || '{}')) };
@@ -173,7 +173,7 @@ export function setupCourses(deps) {
     if (mode !== 'profile' && !canMap) mode = 'profile';
     if (remember) { viewPrefs.view = mode; saveViewPrefs(); }
     viewMode = mode;
-    for (const b of document.querySelectorAll('#cp-views button')) {
+    for (const b of document.querySelectorAll('#cp-views button, #cp-views-full button')) {
       b.classList.toggle('on', b.dataset.view === mode);
       if (b.dataset.view !== 'profile') b.disabled = !canMap;
     }
@@ -182,15 +182,17 @@ export function setupCourses(deps) {
     $('cp-map-wrap').hidden = !onMap;
     $('cp-base').hidden = !onMap;
     $('cp-base').textContent = viewPrefs.base === 'satellite' ? 'Street' : 'Satellite';
-    if (!onMap) { if (run) render(); return; }
+    if (!onMap) { setFull(false); if (run) render(); return; }
     if (view) { view.setMode(mode); view.resize(); if (run) render(); return; }
     if (!navigator.onLine) { fallBack('No internet connection, so the map is off. Showing the elevation profile.'); return; }
     mapMsg('Loading map…');
     const v = createCourseView($('cp-map'), course, {
-      mode, base: viewPrefs.base,
+      mode, base: viewPrefs.base, zoom: viewPrefs.zoom,
+      onZoom: (m, z) => { viewPrefs.zoom = { ...viewPrefs.zoom, [m]: z }; saveViewPrefs(); },
       onError: () => { if (view === v) mapMsg('Some map tiles did not load. Check the connection.'); },
     });
     view = v;
+    if (full) requestAnimationFrame(() => v.setBottomInset(document.querySelector('.cp-metrics').getBoundingClientRect().height + 40));
     if (run) render();
     v.ready.then(() => { if (view === v) mapMsg(''); }).catch((err) => {
       if (view !== v) return;
@@ -212,7 +214,44 @@ export function setupCourses(deps) {
     view?.destroy(); view = null; mapMsg('');
   }
 
-  for (const b of document.querySelectorAll('#cp-views button')) b.addEventListener('click', () => setView(b.dataset.view));
+  for (const b of document.querySelectorAll('#cp-views button')) b.addEventListener('click', () => { setView(b.dataset.view); if (b.dataset.view !== 'profile' && viewMode !== 'profile') setFull(true); });
+  for (const b of document.querySelectorAll('#cp-views-full button')) b.addEventListener('click', () => setView(b.dataset.view));
+
+  // Full screen: the map fills the screen with the ride numbers on top.
+  function setFull(on) {
+    if (on === full) return;
+    full = on;
+    document.body.classList.toggle('cp-full', on);
+    const doc = document;
+    if (on) doc.documentElement.requestFullscreen?.().catch(() => {});
+    else if (doc.fullscreenElement) doc.exitFullscreen?.().catch(() => {});
+    syncMetrics();
+    requestAnimationFrame(() => {
+      const box = document.querySelector('.cp-metrics');
+      view?.setBottomInset(on && box ? box.getBoundingClientRect().height + 40 : 0);
+      view?.resize();
+      if (run) render();
+    });
+  }
+  $('cp-full').addEventListener('click', () => setFull(true));
+  $('cp-exit-full').addEventListener('click', () => setFull(false));
+  $('cp-zoom-in').addEventListener('click', () => view?.zoomBy(0.5));
+  $('cp-zoom-out').addEventListener('click', () => view?.zoomBy(-0.5));
+  $('cp-m-pause').addEventListener('click', () => $('cp-pause').click());
+
+  // Mirror the main number tiles (already smoothed and coloured) into the overlay.
+  const MIRROR = [['power', 'cp-m-power'], ['cadence', 'cp-m-cadence'], ['heartRate', 'cp-m-hr'], ['speed', 'cp-m-speed'], ['speed-unit', 'cp-m-speed-unit']];
+  function syncMetrics() {
+    if (!full) return;
+    for (const [from, to] of MIRROR) {
+      const a = $(from), b = $(to);
+      if (!a || !b) continue;
+      if (b.textContent !== a.textContent) b.textContent = a.textContent;
+      if (from !== 'speed-unit') b.style.color = getComputedStyle(a).color;
+    }
+  }
+  const mirror = new MutationObserver(syncMetrics);
+  for (const [from] of MIRROR) { const el = $(from); if (el) mirror.observe(el, { childList: true, characterData: true, subtree: true, attributes: true }); }
   $('cp-base').addEventListener('click', () => {
     viewPrefs.base = viewPrefs.base === 'satellite' ? 'street' : 'satellite';
     saveViewPrefs();
@@ -237,6 +276,12 @@ export function setupCourses(deps) {
       $('cp-o-left').textContent = $('cp-left').textContent;
       $('cp-o-climbed').textContent = elevText(run.climbed, units);
       view?.update(run.distance, deps.reading().speed);
+      if (full) {
+        $('cp-m-time').textContent = formatTime(run.samples.length);
+        $('cp-m-pause').textContent = run.paused ? 'Resume' : 'Pause';
+        drawProfile($('cp-m-profile'), course, { position: run.distance });
+        syncMetrics();
+      }
     }
     $('cp-time').textContent = formatTime(run.samples.length);
     $('cp-difficulty').textContent = `${Math.round(run.difficulty * 100)}%`;
@@ -268,6 +313,7 @@ export function setupCourses(deps) {
     deps.keepScreenOn();
     sendToTrainer();
     setView(hasCoordinates(course) ? viewPrefs.view : 'profile', { remember: false });
+    if (viewMode !== 'profile') setFull(true);
     render();
     let last = performance.now();
     timer = setInterval(() => {
@@ -313,6 +359,7 @@ export function setupCourses(deps) {
   function close() {
     clearInterval(timer); timer = null;
     run = null;
+    setFull(false);
     destroyView();
     document.body.classList.remove('cp-mapview');
     $('course-player').hidden = true;

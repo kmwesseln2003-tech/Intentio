@@ -2,7 +2,7 @@
 // Tiles need no API key: Esri World Imagery / World Street Map for the ground,
 // AWS Terrain Tiles (terrarium) for 3D relief. MapLibre loads only when a map
 // view is opened, so the profile view and the rest of the app stay light.
-import { positionAt, headingAt } from './course.js?v=1796506770';
+import { positionAt, headingAt } from './course.js?v=1796507677';
 
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
 const TILES = {
@@ -42,10 +42,6 @@ function lineFrom(course, from, to) {
   return { type: 'Feature', geometry: { type: 'LineString', coordinates: coords }, properties: {} };
 }
 
-function point(p) {
-  return { type: 'Feature', geometry: { type: 'Point', coordinates: [p.lon, p.lat] }, properties: {} };
-}
-
 // Shortest signed turn from a to b, in degrees.
 function turn(a, b) { return ((b - a + 540) % 360) - 180; }
 
@@ -55,8 +51,12 @@ function turn(a, b) { return ((b - a + 540) % 360) - 180; }
  *   update(distanceMeters, speedKmh)   call on every ride tick
  *   setMode('map' | '3d'), setBase('satellite' | 'street'), resize(), destroy()
  */
-export function createCourseView(container, course, { mode = 'map', base = 'satellite', onError } = {}) {
+export const DEFAULT_ZOOM = { map: 15, '3d': 17.4 };
+
+export function createCourseView(container, course, { mode = 'map', base = 'satellite', zoom = {}, onError, onZoom } = {}) {
+  const zooms = { ...DEFAULT_ZOOM, ...zoom };
   let map = null;
+  let rider = null;
   let destroyed = false;
   let raf = 0;
   let dist = 0;          // last known distance from the ride (m)
@@ -66,7 +66,10 @@ export function createCourseView(container, course, { mode = 'map', base = 'sate
   let bearing = headingAt(course, 0);
   let lastRidden = -1;
   let lastFrame = 0;
-  let easingUntil = 0;
+  let bottomInset = 0; // room taken by the number tiles at the bottom
+  // Keep the rider clear of the overlays; in 3D put them in the lower part, looking up the road.
+  const pad = () => ({ top: mode === '3d' ? container.clientHeight * 0.45 : 0, bottom: bottomInset, left: 0, right: 0 });
+  let camZoom = zooms[mode]; // glides toward zooms[mode] after a +/− tap
 
   const start = positionAt(course, 0);
 
@@ -80,52 +83,64 @@ export function createCourseView(container, course, { mode = 'map', base = 'sate
         dem: { type: 'raster-dem', tiles: [TERRAIN], tileSize: 256, maxzoom: 15, encoding: 'terrarium' },
         route: { type: 'geojson', data: lineFrom(course, 0, course.distance) },
         ridden: { type: 'geojson', data: lineFrom(course, 0, 0) },
-        rider: { type: 'geojson', data: point(start) },
       },
       layers: [
         { id: 'base', type: 'raster', source: 'base' },
+        { id: 'hillshade', type: 'hillshade', source: 'dem', layout: { visibility: 'none' }, paint: { 'hillshade-exaggeration': 0.35, 'hillshade-shadow-color': '#1a2433', 'hillshade-highlight-color': '#ffffff', 'hillshade-accent-color': '#3a4a5c' } },
         { id: 'route-casing', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#0b1220', 'line-width': 8, 'line-opacity': 0.6 } },
         { id: 'route', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#38bdf8', 'line-width': 5 } },
         { id: 'ridden', type: 'line', source: 'ridden', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#f97316', 'line-width': 5 } },
-        { id: 'rider-halo', type: 'circle', source: 'rider', paint: { 'circle-radius': 14, 'circle-color': '#f97316', 'circle-opacity': 0.25 } },
-        { id: 'rider', type: 'circle', source: 'rider', paint: { 'circle-radius': 7, 'circle-color': '#f97316', 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } },
       ],
     };
     map = new maplibregl.Map({
       container,
       style,
       center: [start.lon, start.lat],
-      zoom: 15,
+      zoom: zooms[mode],
       attributionControl: { compact: true },
-      interactive: false,
+      // Only pinch / scroll zoom; the camera follows the rider by itself.
+      dragPan: false, dragRotate: false, keyboard: false, boxZoom: false, doubleClickZoom: false, touchPitch: false,
+      pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
       fadeDuration: 0,
       maxPitch: 80,
-      canvasContextAttributes: { antialias: false, powerPreference: 'high-performance' },
+      canvasContextAttributes: { antialias: true, powerPreference: 'high-performance' },
     });
+    // The rider is a DOM marker: it moves in the same frame as the camera (a GeoJSON
+    // update goes through a worker and can trail behind).
+    const dot = document.createElement('div');
+    dot.className = 'cp-rider';
+    rider = new maplibregl.Marker({ element: dot, pitchAlignment: 'viewport' }).setLngLat([start.lon, start.lat]).addTo(map);
     map.on('error', (e) => onError?.(e?.error ?? e));
+    map.touchZoomRotate.enable({ around: 'center' });
+    map.touchZoomRotate.disableRotation();
+    map.scrollZoom.enable({ around: 'center' });
+    map.on('zoomend', (e) => { if (e.originalEvent || e.intentio) { zooms[mode] = camZoom = map.getZoom(); onZoom?.(mode, zooms[mode]); } });
     if (new URLSearchParams(location.search).has('demo')) window.intentioMap = map; // for testing
     return new Promise((resolve) => map.once('load', () => {
       if (destroyed) return resolve();
       container.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
-      applyMode(true);
+      applyMode();
       raf = requestAnimationFrame(frame);
       resolve();
     }));
   });
 
-  function applyMode(jump) {
+  function applyMode() {
     if (!map) return;
+    camZoom = zooms[mode];
     const p = positionAt(course, shown) ?? start;
     container.parentElement?.classList.toggle('is3d', mode === '3d');
     if (mode === '3d') {
       map.setTerrain({ source: 'dem', exaggeration: 1.4 });
+      map.setLayoutProperty('hillshade', 'visibility', 'visible');
       // Chase cam: rider in the lower third, looking up the road.
-      const cam = { center: [p.lon, p.lat], zoom: 16.3, pitch: 72, bearing, padding: { top: container.clientHeight * 0.4, bottom: 0, left: 0, right: 0 } };
-      if (jump) map.jumpTo(cam); else { easingUntil = performance.now() + 650; map.easeTo({ ...cam, duration: 600 }); }
+      const cam = { center: [p.lon, p.lat], zoom: zooms['3d'], pitch: 68, bearing, padding: pad() };
+      map.jumpTo(cam);
     } else {
       map.setTerrain(null);
-      const cam = { center: [p.lon, p.lat], zoom: 14.5, pitch: 0, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 } };
-      if (jump) map.jumpTo(cam); else { easingUntil = performance.now() + 650; map.easeTo({ ...cam, duration: 600 }); }
+      map.setLayoutProperty('hillshade', 'visibility', 'none');
+      const cam = { center: [p.lon, p.lat], zoom: zooms.map, pitch: 0, bearing: 0, padding: pad() };
+      map.jumpTo(cam);
     }
   }
 
@@ -135,7 +150,6 @@ export function createCourseView(container, course, { mode = 'map', base = 'sate
     // ~30 fps is plenty for a bike and spares the iPad's battery.
     if (now - lastFrame < 33) return;
     lastFrame = now;
-    if (now < easingUntil) return; // let a mode switch finish its camera move
     // Glide forward at the current speed, but never more than 1.5 s past the
     // last real reading, and catch up smoothly if we fell behind.
     const ahead = Math.min(1.5, (now - tickAt) / 1000) * speed;
@@ -143,16 +157,18 @@ export function createCourseView(container, course, { mode = 'map', base = 'sate
     shown += (target - shown) * (Math.abs(target - shown) > 200 ? 1 : 0.35);
     const p = positionAt(course, shown);
     if (!p) return;
-    map.getSource('rider')?.setData(point(p));
+    rider?.setLngLat([p.lon, p.lat]);
     if (Math.abs(shown - lastRidden) > 3) {
       map.getSource('ridden')?.setData(lineFrom(course, 0, shown));
       lastRidden = shown;
     }
+    if (map.isZooming()) return; // don't fight a pinch in progress
+    camZoom += (zooms[mode] - camZoom) * 0.25;
     if (mode === '3d') {
       bearing = (bearing + turn(bearing, headingAt(course, shown, 120)) * 0.06 + 360) % 360;
-      map.jumpTo({ center: [p.lon, p.lat], bearing });
+      map.jumpTo({ center: [p.lon, p.lat], bearing, pitch: 68, zoom: camZoom });
     } else {
-      map.jumpTo({ center: [p.lon, p.lat] });
+      map.jumpTo({ center: [p.lon, p.lat], pitch: 0, bearing: 0, zoom: camZoom });
     }
   }
 
@@ -164,7 +180,7 @@ export function createCourseView(container, course, { mode = 'map', base = 'sate
       speed = Math.max(0, (speedKmh ?? 0) / 3.6);
       tickAt = performance.now();
     },
-    setMode(m) { if (m !== mode) { mode = m; applyMode(false); } },
+    setMode(m) { if (m !== mode) { mode = m; applyMode(); } },
     setBase(b) {
       base = b;
       if (!map) return;
@@ -172,7 +188,13 @@ export function createCourseView(container, course, { mode = 'map', base = 'sate
       const src = map.getSource('base');
       src?.setTiles?.([TILES[b] ?? TILES.satellite]);
     },
-    resize() { map?.resize(); },
+    resize() { if (!map) return; map.resize(); map.setPadding(pad()); },
+    setBottomInset(px) { bottomInset = px; map?.setPadding(pad()); },
+    zoomBy(delta) {
+      if (!map) return;
+      zooms[mode] = Math.min(19, Math.max(11, map.getZoom() + delta));
+      onZoom?.(mode, zooms[mode]);
+    },
     destroy() {
       destroyed = true;
       cancelAnimationFrame(raf);

@@ -1,12 +1,12 @@
-import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796506770';
-import { clampTarget } from './control.js?v=1796506770';
-import { setupPlayer } from './player.js?v=1796506770';
-import { renderHistory, exportFit } from './history.js?v=1796506770';
-import { hrZone, HR_ZONES } from './zones.js?v=1796506770';
-import { loadProfile, saveProfile, speedText, speedUnit } from './profile.js?v=1796506770';
-import { drawLive, zoneColor } from './chart.js?v=1796506770';
-import { setupCourses } from './courses.js?v=1796506770';
-import { showRideDetail, hideRideDetail } from './detail.js?v=1796506770';
+import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796507677';
+import { clampTarget } from './control.js?v=1796507677';
+import { setupPlayer } from './player.js?v=1796507677';
+import { renderHistory, exportFit } from './history.js?v=1796507677';
+import { hrZone, HR_ZONES } from './zones.js?v=1796507677';
+import { loadProfile, saveProfile, speedText, speedUnit } from './profile.js?v=1796507677';
+import { drawLive, zoneColor } from './chart.js?v=1796507677';
+import { setupCourses } from './courses.js?v=1796507677';
+import { showRideDetail, hideRideDetail } from './detail.js?v=1796507677';
 
 let profile = loadProfile();
 let lowCadenceSince = null;

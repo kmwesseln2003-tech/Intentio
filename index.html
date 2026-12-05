@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f1115">
   <title>Intentio</title>
-  <link rel="stylesheet" href="style.css?v=1796506770">
+  <link rel="stylesheet" href="style.css?v=1796507677">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -21,7 +21,7 @@
     </nav>
     <span class="conn" id="conn-trainer" title="Trainer">● Trainer</span>
     <span class="conn" id="conn-hr" title="Heart rate">● HR</span>
-    <span id="version" class="muted small-text">v06770</span>
+    <span id="version" class="muted small-text">v07677</span>
     <span id="offline" class="muted small-text" hidden>Works offline</span>
   </header>
 
@@ -104,6 +104,25 @@
         </div>
       </div>
       <div class="cp-map-msg muted small-text" id="cp-map-msg"></div>
+      <div class="cp-tools">
+        <div class="seg cp-full-only" id="cp-views-full" role="group" aria-label="Course view">
+          <button data-view="map">Map</button>
+          <button data-view="3d">3D</button>
+        </div>
+        <button id="cp-zoom-out" class="cp-tool" aria-label="Zoom out">−</button>
+        <button id="cp-zoom-in" class="cp-tool" aria-label="Zoom in">+</button>
+        <button id="cp-full" class="cp-tool" aria-label="Full screen">⤢</button>
+        <button id="cp-exit-full" class="cp-tool cp-full-only" aria-label="Exit full screen">✕</button>
+      </div>
+      <div class="cp-metrics cp-full-only">
+        <div class="cp-m cp-m-power"><span class="cp-mv" id="cp-m-power">--</span><span class="cp-mk">watts</span></div>
+        <div class="cp-m"><span class="cp-mv" id="cp-m-cadence">--</span><span class="cp-mk">rpm</span></div>
+        <div class="cp-m"><span class="cp-mv" id="cp-m-hr">--</span><span class="cp-mk">bpm</span></div>
+        <div class="cp-m"><span class="cp-mv" id="cp-m-speed">--</span><span class="cp-mk" id="cp-m-speed-unit">km/h</span></div>
+        <div class="cp-m"><span class="cp-mv" id="cp-m-time">0:00</span><span class="cp-mk">time</span></div>
+        <button id="cp-m-pause" class="cp-tool cp-m-pause">Pause</button>
+      </div>
+      <canvas id="cp-m-profile" class="cp-m-profile cp-full-only"></canvas>
     </div>
     <div class="course-top" id="cp-top">
       <div>
@@ -297,6 +316,6 @@
   </section>
   </div>
 
-  <script type="module" src="js/app.js?v=1796506770"></script>
+  <script type="module" src="js/app.js?v=1796507677"></script>
 </body>
 </html>
