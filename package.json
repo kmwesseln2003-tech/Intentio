@@ -1,0 +1,9 @@
+{
+  "name": "intentio",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "start": "npx --yes http-server -p 8080 -c-1 ."
+  }
+}

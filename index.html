@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#0f1115">
+  <title>Intentio</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Intentio</h1>
+    <span id="mode" class="muted"></span>
+  </header>
+
+  <div id="no-bluetooth" class="banner" hidden>
+    This browser can't use Bluetooth. Use Chrome on a computer or Android,
+    or the <strong>Bluefy</strong> browser on iPad/iPhone.
+    <a href="?demo">Try demo mode</a> to see the screen with fake data.
+  </div>
+
+  <section class="devices">
+    <div class="device" id="trainer-card">
+      <div>
+        <div class="device-title">Trainer</div>
+        <div class="device-status" id="trainer-status">Not connected</div>
+      </div>
+      <button id="trainer-btn">Connect</button>
+    </div>
+    <div class="device" id="hr-card">
+      <div>
+        <div class="device-title">Heart rate</div>
+        <div class="device-status" id="hr-status">Not connected</div>
+      </div>
+      <button id="hr-btn">Connect</button>
+    </div>
+  </section>
+
+  <main class="metrics">
+    <div class="metric power"><div class="value" id="power">--</div><div class="label">watts</div></div>
+    <div class="metric"><div class="value" id="cadence">--</div><div class="label">rpm</div></div>
+    <div class="metric hr"><div class="value" id="heartRate">--</div><div class="label">bpm</div></div>
+    <div class="metric"><div class="value" id="speed">--</div><div class="label">km/h</div></div>
+  </main>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

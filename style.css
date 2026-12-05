@@ -1,0 +1,36 @@
+:root {
+  --bg: #0f1115; --card: #1a1d24; --text: #f2f4f8; --muted: #8b93a3;
+  --accent: #3b82f6; --ok: #22c55e; --warn: #f59e0b; --bad: #ef4444;
+  --power: #facc15; --hr: #f87171;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  padding: max(16px, env(safe-area-inset-top)) 16px 16px;
+  min-height: 100vh; display: flex; flex-direction: column; gap: 16px;
+}
+header { display: flex; align-items: baseline; gap: 12px; }
+h1 { margin: 0; font-size: 1.4rem; letter-spacing: 0.02em; }
+.muted { color: var(--muted); font-size: 0.9rem; }
+.banner { background: #3b2a0a; border: 1px solid var(--warn); padding: 12px 14px; border-radius: 10px; line-height: 1.4; }
+.banner a { color: var(--warn); }
+.devices { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.device { background: var(--card); border-radius: 12px; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.device-title { font-weight: 600; }
+.device-status { color: var(--muted); font-size: 0.9rem; margin-top: 2px; }
+.device-status.connected { color: var(--ok); }
+.device-status.connecting, .device-status.reconnecting { color: var(--warn); }
+.device-status.error { color: var(--bad); }
+button { background: var(--accent); color: white; border: 0; border-radius: 10px; padding: 12px 18px; font-size: 1rem; font-weight: 600; min-width: 120px; cursor: pointer; }
+button.secondary { background: #2b303b; }
+button:disabled { opacity: 0.5; }
+.metrics { flex: 1; display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.metric { background: var(--card); border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px 8px; }
+.value { font-size: clamp(3rem, 12vw, 7rem); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+.label { color: var(--muted); margin-top: 8px; font-size: 1rem; text-transform: uppercase; letter-spacing: 0.08em; }
+.power .value { color: var(--power); }
+.hr .value { color: var(--hr); }
+@media (orientation: landscape) and (min-width: 900px) {
+  .metrics { grid-template-columns: repeat(4, 1fr); }
+}
