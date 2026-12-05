@@ -154,3 +154,17 @@ test('low cadence halves the target, then ramps back', () => {
   assert.equal(r.lowCadence, false);
   assert.ok(r.target > 100 && r.target < 200, 'ramping back');
 });
+
+import { summarize } from '../js/rides.js';
+test('skipped time is not recorded as ridden', () => {
+  const w = fromJson({ steps: [{ minutes: 1, power: 50 }, { minutes: 1, power: 80 }, { minutes: 1, power: 100 }] });
+  const r = new WorkoutRun(w, { ftp: 200 });
+  for (let i = 0; i < 10; i++) r.tick(1, { power: 100 });
+  r.skip(); r.skip(); // jump over the rest of interval 1 and all of interval 2
+  for (let i = 0; i < 20; i++) r.tick(1, { power: 200 });
+  assert.equal(r.samples.length, 30, 'only ridden seconds are recorded');
+  assert.deepEqual([...new Set(r.samples.map((s) => s.iv))], [0, 2], 'no samples for the skipped interval');
+  const sum = summarize(r.samples, 200);
+  assert.equal(sum.duration, 30);
+  assert.equal(sum.kilojoules, Math.round((10 * 100 + 20 * 200) / 1000));
+});

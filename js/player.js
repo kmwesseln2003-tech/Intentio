@@ -212,7 +212,7 @@ export function setupPlayer(deps) {
     $('iv-next').textContent = next
       ? `Next: ${next.label}, ${formatTime(next.duration)} @ ${next.from === null ? 'free ride' : `${targetWatts(next.from, run.ftp, run.intensity)} W`}`
       : 'Last interval';
-    $('elapsed').textContent = `${formatTime(run.elapsed)} / ${formatTime(run.total)}`;
+    $('elapsed').textContent = `${formatTime(run.elapsed)} / ${formatTime(run.total)} · ridden ${formatTime(run.samples.length)}`;
     $('intensity').textContent = `${Math.round(run.intensity * 100)}%`;
     $('pause').textContent = run.paused ? 'Resume' : 'Pause';
     $('pause').classList.toggle('secondary', !run.paused);
