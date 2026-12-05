@@ -1,0 +1,191 @@
+// Workout definitions, .zwo import and the timing engine. Pure code, no
+// browser APIs, so it can be unit tested in Node.
+//
+// A workout, once loaded, is a flat list of intervals:
+//   { duration: seconds, from: fraction of FTP, to: fraction of FTP, label }
+// Steady intervals have from === to; ramps differ. A free ride interval has
+// from = to = null, which turns ERG off for that interval.
+//
+// Intentio's own JSON format (easy to write by hand):
+// {
+//   "name": "Sweet spot 3x10",
+//   "description": "optional",
+//   "steps": [
+//     { "minutes": 10, "from": 45, "to": 75, "label": "Warm up" },  // ramp, % FTP
+//     { "repeat": 3, "steps": [
+//         { "minutes": 10, "power": 90 },
+//         { "minutes": 5, "power": 55, "label": "Recover" } ] },
+//     { "seconds": 30, "free": true }                                 // ERG off
+//   ]
+// }
+
+const pct = (v) => (v > 3 ? v / 100 : v); // accept 90 or 0.9
+
+export function fromJson(obj) {
+  const out = [];
+  const walk = (steps) => {
+    for (const s of steps) {
+      if (s.repeat) { for (let i = 0; i < s.repeat; i++) walk(s.steps); continue; }
+      const duration = (s.seconds ?? 0) + (s.minutes ?? 0) * 60 + (s.duration ?? 0);
+      if (!(duration > 0)) throw new Error('Every step needs a length (minutes or seconds)');
+      if (s.free) { out.push({ duration, from: null, to: null, label: s.label ?? 'Free ride' }); continue; }
+      const from = pct(s.power ?? s.from);
+      const to = pct(s.power ?? s.to ?? s.from);
+      if (!(from >= 0) || !(to >= 0)) throw new Error('Every step needs a power (% of FTP)');
+      out.push({ duration, from, to, label: s.label ?? defaultLabel(from, to) });
+    }
+  };
+  walk(obj.steps ?? []);
+  if (!out.length) throw new Error('Workout has no steps');
+  return { name: obj.name ?? 'Workout', description: obj.description ?? '', intervals: out };
+}
+
+function defaultLabel(from, to) {
+  if (from !== to) return to > from ? 'Ramp up' : 'Ramp down';
+  if (from < 0.6) return 'Recovery';
+  if (from < 0.76) return 'Endurance';
+  if (from < 0.88) return 'Tempo';
+  if (from < 0.95) return 'Sweet spot';
+  if (from < 1.06) return 'Threshold';
+  if (from < 1.21) return 'VO2 max';
+  return 'Anaerobic';
+}
+
+// ---- Zwift .zwo import ----
+
+function attrs(text) {
+  const a = {};
+  for (const m of text.matchAll(/([A-Za-z_]+)\s*=\s*"([^"]*)"/g)) a[m[1].toLowerCase()] = m[2];
+  return a;
+}
+const num = (v) => (v === undefined ? undefined : Number(v));
+
+const decode = (t) => t
+  .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+  .replace(/&amp;/g, '&').trim();
+
+export function fromZwo(xml) {
+  const name = decode(xml.match(/<name>([\s\S]*?)<\/name>/i)?.[1] ?? '') || 'Imported workout';
+  const description = decode(xml.match(/<description>([\s\S]*?)<\/description>/i)?.[1] ?? '');
+  const body = xml.match(/<workout>([\s\S]*?)<\/workout>/i)?.[1];
+  if (!body) throw new Error('No <workout> section found in this file');
+
+  const out = [];
+  const tagRe = /<(Warmup|Cooldown|SteadyState|Ramp|IntervalsT|FreeRide|MaxEffort|SolidState)\b([^>]*)>/gi;
+  for (const m of body.matchAll(tagRe)) {
+    const tag = m[1].toLowerCase();
+    const a = attrs(m[2]);
+    const duration = num(a.duration);
+    switch (tag) {
+      case 'warmup':
+      case 'cooldown':
+      case 'ramp': {
+        const lo = num(a.powerlow ?? a.power), hi = num(a.powerhigh ?? a.power);
+        const label = tag === 'warmup' ? 'Warm up' : tag === 'cooldown' ? 'Cool down' : (hi >= lo ? 'Ramp up' : 'Ramp down');
+        out.push({ duration, from: lo, to: hi, label });
+        break;
+      }
+      case 'steadystate':
+      case 'solidstate': {
+        const p = num(a.power ?? a.powerlow);
+        out.push({ duration, from: p, to: p, label: defaultLabel(p, p) });
+        break;
+      }
+      case 'intervalst': {
+        const reps = num(a.repeat) || 1;
+        const on = num(a.onpower ?? a.poweronhigh ?? a.poweronlow);
+        const off = num(a.offpower ?? a.poweroffhigh ?? a.powerofflow);
+        for (let i = 0; i < reps; i++) {
+          out.push({ duration: num(a.onduration), from: on, to: on, label: `Interval ${i + 1}/${reps}` });
+          out.push({ duration: num(a.offduration), from: off, to: off, label: `Recover ${i + 1}/${reps}` });
+        }
+        break;
+      }
+      case 'freeride':
+      case 'maxeffort':
+        out.push({ duration, from: null, to: null, label: tag === 'maxeffort' ? 'Max effort' : 'Free ride' });
+        break;
+    }
+  }
+  const intervals = out.filter((i) => i.duration > 0);
+  if (!intervals.length) throw new Error('No intervals found in this .zwo file');
+  return { name, description, intervals };
+}
+
+export function parseWorkoutFile(filename, text) {
+  if (/\.zwo$/i.test(filename) || /<workout_file/i.test(text)) return fromZwo(text);
+  return fromJson(JSON.parse(text));
+}
+
+// ---- Engine ----
+
+export function totalDuration(workout) {
+  return workout.intervals.reduce((s, i) => s + i.duration, 0);
+}
+
+// Where are we at `elapsed` seconds into the workout?
+export function positionAt(workout, elapsed) {
+  let start = 0;
+  for (let index = 0; index < workout.intervals.length; index++) {
+    const iv = workout.intervals[index];
+    if (elapsed < start + iv.duration) {
+      const into = elapsed - start;
+      const fraction = iv.from === null ? null : iv.from + (iv.to - iv.from) * (into / iv.duration);
+      return { index, interval: iv, start, into, remaining: iv.duration - into, fraction, done: false };
+    }
+    start += iv.duration;
+  }
+  return { index: workout.intervals.length, interval: null, start, into: 0, remaining: 0, fraction: null, done: true };
+}
+
+export function targetWatts(fraction, ftp, intensity = 1) {
+  return fraction === null ? null : Math.round(fraction * ftp * intensity);
+}
+
+// Runs a workout against a clock. Call tick(seconds) regularly; it does nothing
+// while paused. Records one sample per tick for saving the ride later.
+export class WorkoutRun {
+  constructor(workout, { ftp }) {
+    this.workout = workout;
+    this.ftp = ftp;
+    this.intensity = 1;
+    this.elapsed = 0;
+    this.paused = false;
+    this.samples = [];
+    this.total = totalDuration(workout);
+  }
+
+  get position() { return positionAt(this.workout, this.elapsed); }
+  get done() { return this.elapsed >= this.total; }
+  get target() { return targetWatts(this.position.fraction, this.ftp, this.intensity); }
+
+  tick(dt, reading = {}) {
+    if (this.paused || this.done) return;
+    this.elapsed = Math.min(this.total, this.elapsed + dt);
+    this.samples.push({ t: this.elapsed, target: this.target, ...reading });
+  }
+
+  skip() {
+    const p = this.position;
+    if (!p.done) this.elapsed = p.start + p.interval.duration;
+  }
+
+  back() {
+    // Restart the current interval, or go to the previous one if we just started it.
+    const p = this.position;
+    if (p.into > 3 || p.index === 0) { this.elapsed = p.start; return; }
+    this.elapsed = p.start - this.workout.intervals[p.index - 1].duration;
+  }
+
+  adjustIntensity(delta) {
+    this.intensity = Math.min(1.5, Math.max(0.5, Math.round((this.intensity + delta) * 100) / 100));
+  }
+}
+
+export function formatTime(seconds) {
+  const s = Math.max(0, Math.round(seconds));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  const mm = h ? String(m).padStart(2, '0') : String(m);
+  return `${h ? h + ':' : ''}${mm}:${String(sec).padStart(2, '0')}`;
+}

@@ -15,7 +15,7 @@ The page must be served over HTTPS (or `localhost`) for Bluetooth to work.
 
 - [x] Step 1: connect trainer + HR monitor, show live power / cadence / speed / heart rate
 - [x] Step 2: ERG mode (set target watts)
-- [ ] Step 3: workout player
+- [x] Step 3: workout player
 - [ ] Step 4: save rides and export .fit/.tcx
 
 ## Using it
@@ -26,6 +26,29 @@ The page must be served over HTTPS (or `localhost`) for Bluetooth to work.
 
 4. In the ERG box, tap **Turn on**. The trainer holds the target watts no matter your cadence or gear.
    Use −25/−5/+5/+25 or type a number. **Turn off** switches to a flat-road free ride.
+
+5. Set your **FTP**, pick a workout (or **Import** a Zwift `.zwo` or Intentio `.json` file) and press **Start**.
+   ERG follows each interval automatically. Use −/+ to make the whole workout 5% easier or harder,
+   Back/Skip to move between intervals. The timer pauses when you stop pedaling.
+
+### Writing your own workout (.json)
+
+```json
+{
+  "name": "My 4x8",
+  "steps": [
+    { "minutes": 10, "from": 45, "to": 75, "label": "Warm up" },
+    { "repeat": 4, "steps": [
+      { "minutes": 8, "power": 95 },
+      { "minutes": 4, "power": 55, "label": "Recover" }
+    ] },
+    { "minutes": 5, "free": true, "label": "Free ride" },
+    { "minutes": 5, "from": 60, "to": 40, "label": "Cool down" }
+  ]
+}
+```
+
+Power is % of FTP. `from`/`to` makes a ramp; `free: true` turns ERG off for that step.
 
 Add `?demo` to the URL to see the screen with fake data, no Bluetooth needed.
 

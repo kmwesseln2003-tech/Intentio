@@ -1,10 +1,13 @@
 import { Trainer, HeartRateMonitor, bluetoothAvailable } from './devices.js';
 import { clampTarget } from './control.js';
+import { setupPlayer } from './player.js';
 
 const $ = (id) => document.getElementById(id);
 const demo = new URLSearchParams(location.search).has('demo');
 
+const latest = {};
 function show(data) {
+  Object.assign(latest, data);
   if (data.power !== undefined) $('power').textContent = Math.round(data.power);
   if (data.cadence !== undefined) $('cadence').textContent = Math.round(data.cadence);
   if (data.speed !== undefined) $('speed').textContent = data.speed.toFixed(1);
@@ -26,8 +29,8 @@ function statusHandler(kind) {
     btn.textContent = state === 'connected' || state === 'reconnecting' ? 'Disconnect' : 'Connect';
     btn.classList.toggle('secondary', btn.textContent === 'Disconnect');
     btn.disabled = state === 'connecting';
-    if (state === 'disconnected' && kind === 'hr') $('heartRate').textContent = '--';
-    if (state === 'disconnected' && kind === 'trainer') ['power', 'cadence', 'speed'].forEach((k) => ($(k).textContent = '--'));
+    if (state === 'disconnected' && kind === 'hr') { $('heartRate').textContent = '--'; delete latest.heartRate; }
+    if (state === 'disconnected' && kind === 'trainer') ['power', 'cadence', 'speed'].forEach((k) => { $(k).textContent = '--'; delete latest[k]; });
   };
 }
 
@@ -174,3 +177,19 @@ if (demo) {
   wireErg(trainer);
   wire('hr', new HeartRateMonitor(show, statusHandler('hr')));
 }
+
+// ---- Workouts ----
+const activeTrainer = () => erg.trainer;
+setupPlayer({
+  reading: () => ({ ...latest }),
+  erg: {
+    set: (w) => activeTrainer()?.setTargetPower(w),
+    off: () => activeTrainer()?.ergOff(),
+  },
+  onRunChange: (running) => {
+    document.body.classList.toggle('running', running);
+    if (running) erg.on = false;
+    renderErg();
+  },
+  keepScreenOn,
+});

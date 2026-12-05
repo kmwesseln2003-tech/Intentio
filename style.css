@@ -4,6 +4,7 @@
   --power: #facc15; --hr: #f87171;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -25,7 +26,7 @@ h1 { margin: 0; font-size: 1.4rem; letter-spacing: 0.02em; }
 button { background: var(--accent); color: white; border: 0; border-radius: 10px; padding: 12px 18px; font-size: 1rem; font-weight: 600; min-width: 120px; cursor: pointer; }
 button.secondary { background: #2b303b; }
 button:disabled { opacity: 0.5; }
-.metrics { flex: 1; display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.metrics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
 .metric { background: var(--card); border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px 8px; }
 .value { font-size: clamp(3rem, 12vw, 7rem); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
 .label { color: var(--muted); margin-top: 8px; font-size: 1rem; text-transform: uppercase; letter-spacing: 0.08em; }
@@ -48,3 +49,36 @@ button:disabled { opacity: 0.5; }
 .target input::-webkit-outer-spin-button, .target input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .target input:disabled { color: var(--muted); }
 #power-target { color: var(--power); text-transform: none; letter-spacing: 0; }
+
+.panel { background: var(--card); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.picker-head, .player-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ftp { color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.ftp input { width: 7ch; background: #0f1115; color: var(--text); border: 1px solid #2b303b; border-radius: 8px; padding: 8px; font-size: 1rem; text-align: center; }
+.workout-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; max-height: 46vh; overflow-y: auto; }
+.workout-item { background: #12151b; border: 2px solid transparent; border-radius: 10px; padding: 10px; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
+.workout-item.selected { border-color: var(--accent); }
+.wi-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.wi-name { font-weight: 600; }
+.wi-time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.wi-chart { width: 100%; height: 48px; }
+.wi-desc { color: var(--muted); font-size: 0.85rem; line-height: 1.3; }
+.picker-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: space-between; }
+button.link { background: none; color: var(--muted); padding: 0; min-width: 0; font-size: 0.8rem; font-weight: 400; text-decoration: underline; }
+button.danger { background: #7f1d1d; }
+button.small { min-width: 44px; padding: 10px; }
+.error-text { color: var(--bad); }
+.warn-text { color: var(--warn); font-weight: 600; }
+.interval { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "label target" "remaining target" "next next"; align-items: center; gap: 2px 16px; }
+.iv-label { grid-area: label; font-size: 1.2rem; font-weight: 600; }
+.iv-remaining { grid-area: remaining; font-size: clamp(2.5rem, 9vw, 4.5rem); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.05; }
+.iv-target { grid-area: target; font-size: clamp(2rem, 7vw, 3.5rem); font-weight: 700; color: var(--power); }
+#iv-next { grid-area: next; }
+.player-chart { width: 100%; height: clamp(120px, 28vh, 260px); }
+.player-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.player-controls > button { min-width: 0; flex: 1; }
+.intensity { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.summary { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+body.running .erg { display: none; }
+body.running .metrics { grid-template-columns: repeat(4, 1fr); }
+body.running .metric { padding: 12px 4px; }
+body.running .value { font-size: clamp(2.2rem, 8vw, 4.5rem); }

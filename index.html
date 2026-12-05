@@ -37,6 +37,13 @@
     </div>
   </section>
 
+  <main class="metrics">
+    <div class="metric power"><div class="value" id="power">--</div><div class="label">watts <span id="power-target"></span></div></div>
+    <div class="metric"><div class="value" id="cadence">--</div><div class="label">rpm</div></div>
+    <div class="metric hr"><div class="value" id="heartRate">--</div><div class="label">bpm</div></div>
+    <div class="metric"><div class="value" id="speed">--</div><div class="label">km/h</div></div>
+  </main>
+
   <section class="erg" id="erg">
     <div class="erg-head">
       <div>
@@ -57,12 +64,50 @@
     </div>
   </section>
 
-  <main class="metrics">
-    <div class="metric power"><div class="value" id="power">--</div><div class="label">watts <span id="power-target"></span></div></div>
-    <div class="metric"><div class="value" id="cadence">--</div><div class="label">rpm</div></div>
-    <div class="metric hr"><div class="value" id="heartRate">--</div><div class="label">bpm</div></div>
-    <div class="metric"><div class="value" id="speed">--</div><div class="label">km/h</div></div>
-  </main>
+  <section class="panel" id="workout-picker">
+    <div class="picker-head">
+      <div class="device-title">Workouts</div>
+      <label class="ftp">FTP <input id="ftp" type="number" inputmode="numeric" min="50" max="600"> W</label>
+    </div>
+    <ul id="workout-list" class="workout-list"></ul>
+    <div class="picker-actions">
+      <button id="import-btn" class="secondary">Import .zwo or .json</button>
+      <input id="import-file" type="file" accept=".zwo,.json,.xml,application/json,text/xml" hidden>
+      <button id="start-workout" disabled>Pick a workout</button>
+    </div>
+    <div id="import-msg" class="muted"></div>
+  </section>
+
+  <section class="panel player" id="player" hidden>
+    <div class="player-head">
+      <div><span class="device-title" id="player-name"></span> <span class="muted" id="elapsed"></span></div>
+      <span id="player-state" class="warn-text"></span>
+    </div>
+    <div class="interval">
+      <div class="iv-label" id="iv-label"></div>
+      <div class="iv-remaining" id="iv-remaining"></div>
+      <div class="iv-target" id="iv-target"></div>
+      <div class="muted" id="iv-next"></div>
+    </div>
+    <canvas id="player-chart" class="player-chart"></canvas>
+    <div class="player-controls" id="player-controls">
+      <button id="back" class="secondary">⏮ Back</button>
+      <button id="pause" class="secondary">Pause</button>
+      <button id="skip" class="secondary">Skip ⏭</button>
+      <span class="intensity">
+        <button id="int-down" class="secondary small">−</button>
+        <span id="intensity">100%</span>
+        <button id="int-up" class="secondary small">+</button>
+      </span>
+      <button id="end" class="danger">End</button>
+    </div>
+    <div id="summary" class="summary" hidden>
+      <div class="device-title">Workout complete</div>
+      <div id="summary-text"></div>
+      <button id="close-summary">Done</button>
+    </div>
+  </section>
+
 
   <script type="module" src="js/app.js"></script>
 </body>

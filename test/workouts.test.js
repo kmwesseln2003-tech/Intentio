@@ -1,0 +1,111 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  fromJson, fromZwo, parseWorkoutFile, positionAt, totalDuration,
+  targetWatts, WorkoutRun, formatTime,
+} from '../js/workouts.js';
+import { LIBRARY } from '../js/library.js';
+
+test('JSON workout: repeats, ramps, percent or fraction power', () => {
+  const w = fromJson({ name: 'T', steps: [
+    { minutes: 1, from: 50, to: 70 },
+    { repeat: 2, steps: [{ seconds: 30, power: 1.2 }, { seconds: 30, power: 50, label: 'Easy' }] },
+    { seconds: 10, free: true },
+  ] });
+  assert.equal(w.intervals.length, 6);
+  assert.deepEqual(w.intervals[0], { duration: 60, from: 0.5, to: 0.7, label: 'Ramp up' });
+  assert.equal(w.intervals[1].from, 1.2);
+  assert.equal(w.intervals[2].label, 'Easy');
+  assert.equal(w.intervals[5].from, null);
+  assert.equal(totalDuration(w), 190);
+});
+
+test('JSON workout errors are readable', () => {
+  assert.throws(() => fromJson({ steps: [{ power: 50 }] }), /length/);
+  assert.throws(() => fromJson({ steps: [{ minutes: 1 }] }), /power/);
+  assert.throws(() => fromJson({ steps: [] }), /no steps/);
+});
+
+const ZWO = `<?xml version="1.0"?>
+<workout_file>
+  <author>me</author>
+  <name>Test &amp; stuff</name>
+  <description>desc</description>
+  <sportType>bike</sportType>
+  <workout>
+    <Warmup Duration="600" PowerLow="0.25" PowerHigh="0.75"/>
+    <SteadyState Duration="300" Power="0.88" pace="0">
+      <textevent timeoffset="10" message="Go"/>
+    </SteadyState>
+    <IntervalsT Repeat="3" OnDuration="60" OffDuration="30" OnPower="1.2" OffPower="0.5"/>
+    <FreeRide Duration="120" FlatRoad="1"/>
+    <Ramp Duration="60" PowerLow="0.6" PowerHigh="0.9"/>
+    <Cooldown Duration="300" PowerLow="0.7" PowerHigh="0.3"/>
+  </workout>
+</workout_file>`;
+
+test('.zwo import', () => {
+  const w = fromZwo(ZWO);
+  assert.equal(w.name, 'Test & stuff');
+  assert.equal(w.intervals.length, 1 + 1 + 6 + 1 + 1 + 1);
+  assert.deepEqual(w.intervals[0], { duration: 600, from: 0.25, to: 0.75, label: 'Warm up' });
+  assert.deepEqual(w.intervals[1], { duration: 300, from: 0.88, to: 0.88, label: 'Sweet spot' });
+  assert.deepEqual(w.intervals[2], { duration: 60, from: 1.2, to: 1.2, label: 'Interval 1/3' });
+  assert.deepEqual(w.intervals[3], { duration: 30, from: 0.5, to: 0.5, label: 'Recover 1/3' });
+  assert.equal(w.intervals[8].from, null);
+  assert.deepEqual(w.intervals[10], { duration: 300, from: 0.7, to: 0.3, label: 'Cool down' });
+  assert.equal(parseWorkoutFile('x.zwo', ZWO).intervals.length, 11);
+});
+
+test('.zwo without workout section fails clearly', () => {
+  assert.throws(() => fromZwo('<workout_file></workout_file>'), /No <workout>/);
+});
+
+test('position and target, including ramps', () => {
+  const w = fromJson({ steps: [{ seconds: 100, from: 50, to: 100 }, { seconds: 50, power: 80 }] });
+  const p = positionAt(w, 50);
+  assert.equal(p.index, 0);
+  assert.equal(p.remaining, 50);
+  assert.equal(targetWatts(p.fraction, 200), 150);
+  assert.equal(positionAt(w, 120).index, 1);
+  assert.equal(positionAt(w, 150).done, true);
+  assert.equal(targetWatts(null, 200), null);
+});
+
+test('workout run: tick, pause, skip, back, intensity', () => {
+  const w = fromJson({ steps: [{ seconds: 60, power: 50 }, { seconds: 60, power: 100 }, { seconds: 60, power: 60 }] });
+  const r = new WorkoutRun(w, { ftp: 250 });
+  r.tick(1, { power: 120 });
+  assert.equal(r.elapsed, 1);
+  assert.deepEqual(r.samples[0], { t: 1, target: 125, power: 120 });
+  r.paused = true; r.tick(1);
+  assert.equal(r.elapsed, 1);
+  r.paused = false;
+  r.skip();
+  assert.equal(r.elapsed, 60);
+  assert.equal(r.target, 250);
+  r.adjustIntensity(0.05);
+  assert.equal(r.target, 263);
+  r.tick(10);
+  r.back();
+  assert.equal(r.elapsed, 60, 'back restarts current interval');
+  r.back();
+  assert.equal(r.elapsed, 0, 'back again goes to previous interval');
+  for (let i = 0; i < 200; i++) r.tick(1);
+  assert.equal(r.done, true);
+  assert.equal(r.elapsed, 180);
+});
+
+test('every built-in workout loads', () => {
+  for (const def of LIBRARY) {
+    const w = fromJson(def);
+    assert.ok(totalDuration(w) > 0, def.id);
+  }
+  assert.equal(totalDuration(fromJson(LIBRARY.find((d) => d.id === 'sweet-spot-3x10'))), 60 * 60);
+});
+
+test('formatTime', () => {
+  assert.equal(formatTime(5), '0:05');
+  assert.equal(formatTime(605), '10:05');
+  assert.equal(formatTime(3725), '1:02:05');
+});
