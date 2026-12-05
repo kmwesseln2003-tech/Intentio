@@ -133,3 +133,7 @@ body.building #workout-picker, body.building #history, body.running #builder { d
 .ride .zone-bar { margin-top: 6px; height: 8px; }
 .ride .zone-bar .z { font-size: 0; }
 .ride-info { flex: 1; min-width: 220px; }
+
+.diag summary { cursor: pointer; color: var(--muted); }
+.diag-out { white-space: pre-wrap; font-size: 0.8rem; color: var(--muted); margin: 0; }
+.diag-out:empty { display: none; }

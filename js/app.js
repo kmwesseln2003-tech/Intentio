@@ -1,9 +1,9 @@
-import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError } from './devices.js?v=1796502524';
-import { clampTarget } from './control.js?v=1796502524';
-import { setupPlayer } from './player.js?v=1796502524';
-import { renderHistory, exportFit } from './history.js?v=1796502524';
-import { hrZone, HR_ZONES } from './zones.js?v=1796502524';
-import { loadProfile } from './profile.js?v=1796502524';
+import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796502709';
+import { clampTarget } from './control.js?v=1796502709';
+import { setupPlayer } from './player.js?v=1796502709';
+import { renderHistory, exportFit } from './history.js?v=1796502709';
+import { hrZone, HR_ZONES } from './zones.js?v=1796502709';
+import { loadProfile } from './profile.js?v=1796502709';
 
 let profile = loadProfile();
 let lowCadenceSince = null;
@@ -253,3 +253,29 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
     .then(() => { $('offline').hidden = false; })
     .catch(() => { /* not supported in this browser */ });
 }
+
+// ---- Bluetooth diagnostics ----
+(async () => {
+  const info = [];
+  info.push(`Bluetooth API: ${navigator.bluetooth ? 'yes' : 'no'}`);
+  try { if (navigator.bluetooth?.getAvailability) info.push(`adapter available: ${await navigator.bluetooth.getAvailability()}`); } catch (e) { info.push(`availability check failed: ${describeError(e)}`); }
+  info.push(navigator.userAgent);
+  $('diag-info').textContent = info.join(' · ');
+})();
+document.querySelectorAll('[data-diag]').forEach((b) => b.addEventListener('click', async () => {
+  const opts = {
+    all: { acceptAllDevices: true },
+    hr: { filters: [{ services: [SERVICES.HEART_RATE] }] },
+    trainer: { filters: [{ services: [SERVICES.FTMS] }, { services: [SERVICES.CYCLING_POWER] }] },
+  }[b.dataset.diag];
+  const out = $('diag-out');
+  out.textContent += `\n${b.textContent}: asking…`;
+  try {
+    const d = await navigator.bluetooth.requestDevice(opts);
+    out.textContent += ` picked "${d.name}" ✓`;
+  } catch (err) {
+    let raw = '';
+    try { raw = JSON.stringify(err, Object.getOwnPropertyNames(Object(err))); } catch { /* ignore */ }
+    out.textContent += ` failed: ${describeError(err)} ${raw}`;
+  }
+}));

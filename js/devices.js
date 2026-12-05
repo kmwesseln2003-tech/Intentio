@@ -2,34 +2,39 @@
 import {
   parseHeartRate, parseIndoorBikeData, parseCyclingPower,
   RevolutionTracker, wheelRpmToKmh,
-} from './parsers.js?v=1796502524';
+} from './parsers.js?v=1796502709';
 import {
   ftmsRequestControl, ftmsStart, ftmsFlatRoad, ftmsSetTargetPower, parseFtmsResponse,
   parsePowerRange, FTMS_OP, WAHOO_CONTROL_UUID, wahooUnlock, wahooSetErg,
   ftmsSpinDown, parseSpinDownResponse, parseMachineStatus, parseFeatures,
-} from './control.js?v=1796502524';
+} from './control.js?v=1796502709';
 
-const FTMS = 0x1826;
-const INDOOR_BIKE_DATA = 0x2ad2;
-const FTMS_CONTROL_POINT = 0x2ad9;
-const SUPPORTED_POWER_RANGE = 0x2ad8;
-const FTMS_FEATURE = 0x2acc;
-const FTMS_STATUS = 0x2ada;
-const CYCLING_POWER = 0x1818;
-const CYCLING_POWER_MEASUREMENT = 0x2a63;
-const HEART_RATE = 0x180d;
-const HEART_RATE_MEASUREMENT = 0x2a37;
-const BATTERY = 0x180f;
-const BATTERY_LEVEL = 0x2a19;
+// Full 128-bit UUID strings: the most widely accepted form (some browsers
+// reject the short numeric form).
+const uuid = (short) => `0000${short.toString(16).padStart(4, '0')}-0000-1000-8000-00805f9b34fb`;
+const FTMS = uuid(0x1826);
+const INDOOR_BIKE_DATA = uuid(0x2ad2);
+const FTMS_CONTROL_POINT = uuid(0x2ad9);
+const SUPPORTED_POWER_RANGE = uuid(0x2ad8);
+const FTMS_FEATURE = uuid(0x2acc);
+const FTMS_STATUS = uuid(0x2ada);
+const CYCLING_POWER = uuid(0x1818);
+const CYCLING_POWER_MEASUREMENT = uuid(0x2a63);
+const HEART_RATE = uuid(0x180d);
+const HEART_RATE_MEASUREMENT = uuid(0x2a37);
+const BATTERY = uuid(0x180f);
+const BATTERY_LEVEL = uuid(0x2a19);
 
 // Turn whatever a browser throws into readable text (some throw objects
 // without a message, or plain strings).
 export function describeError(err) {
   if (!err) return 'unknown error';
-  if (typeof err === 'string') return err;
-  const parts = [err.name, err.message].filter((x) => x && x !== 'Error');
+  if (typeof err !== 'object') return `code ${String(err)}`;
+  const parts = [err.name, err.message, err.code !== undefined && `code ${err.code}`].filter((x) => x && x !== 'Error');
   return parts.length ? parts.join(': ') : String(err) !== '[object Object]' ? String(err) : JSON.stringify(err);
 }
+
+export const SERVICES = { FTMS, CYCLING_POWER, HEART_RATE, BATTERY };
 
 export function bluetoothAvailable() {
   return typeof navigator !== 'undefined' && !!navigator.bluetooth;
@@ -51,7 +56,11 @@ class BleDevice {
       // Some browsers reject service filters they don't understand: retry with
       // the full device list, still asking for the same services.
       if (describeError(err).match(/cancel|NotFound/i)) throw err;
-      this.device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: options.optionalServices });
+      try {
+        this.device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: options.optionalServices });
+      } catch (err2) {
+        throw new Error(`filtered list: ${describeError(err)}; full list: ${describeError(err2)}`);
+      }
     }
     this.device.addEventListener('gattserverdisconnected', () => this.handleDisconnect());
     this.wantConnected = true;

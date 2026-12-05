@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f1115">
   <title>Intentio</title>
-  <link rel="stylesheet" href="style.css?v=1796502524">
+  <link rel="stylesheet" href="style.css?v=1796502709">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -15,7 +15,7 @@
   <header>
     <h1>Intentio</h1>
     <span id="mode" class="muted"></span>
-    <span id="version" class="muted small-text">v02524</span>
+    <span id="version" class="muted small-text">v02709</span>
     <span id="offline" class="muted small-text" hidden>Works offline</span>
   </header>
 
@@ -42,6 +42,17 @@
       <button id="hr-btn">Connect</button>
     </div>
   </section>
+
+  <details class="panel diag" id="diag">
+    <summary>Bluetooth trouble? Run a quick test</summary>
+    <div class="muted small-text" id="diag-info"></div>
+    <div class="row-gap">
+      <button class="secondary" data-diag="all">Show all devices</button>
+      <button class="secondary" data-diag="hr">Heart rate only</button>
+      <button class="secondary" data-diag="trainer">Trainer only</button>
+    </div>
+    <pre id="diag-out" class="diag-out"></pre>
+  </details>
 
   <main class="metrics">
     <div class="metric power"><div class="value" id="power">--</div><div class="label">watts <span id="power-target"></span></div></div>
@@ -167,6 +178,6 @@
   </section>
 
 
-  <script type="module" src="js/app.js?v=1796502524"></script>
+  <script type="module" src="js/app.js?v=1796502709"></script>
 </body>
 </html>
