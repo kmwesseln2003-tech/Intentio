@@ -1,4 +1,4 @@
-import { Trainer, HeartRateMonitor, bluetoothAvailable } from './devices.js';
+import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError } from './devices.js';
 import { clampTarget } from './control.js';
 import { setupPlayer } from './player.js';
 import { renderHistory, exportFit } from './history.js';
@@ -58,9 +58,10 @@ function wire(kind, device) {
       keepScreenOn();
     } catch (err) {
       // User closing the picker is not an error worth shouting about.
-      if (err.name === 'NotFoundError') { setStatus('disconnected'); return; }
+      const text = describeError(err);
+      if (err?.name === 'NotFoundError' || /cancel/i.test(text)) { setStatus('disconnected'); return; }
       setStatus('error');
-      $(`${kind}-status`).textContent = `Couldn't connect: ${err.message}`;
+      $(`${kind}-status`).textContent = `Couldn't connect${device.stage ? ` (while ${device.stage})` : ''}: ${text}`;
       $(`${kind}-status`).className = 'device-status error';
     }
   });

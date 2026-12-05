@@ -22,6 +22,15 @@ const HEART_RATE_MEASUREMENT = 0x2a37;
 const BATTERY = 0x180f;
 const BATTERY_LEVEL = 0x2a19;
 
+// Turn whatever a browser throws into readable text (some throw objects
+// without a message, or plain strings).
+export function describeError(err) {
+  if (!err) return 'unknown error';
+  if (typeof err === 'string') return err;
+  const parts = [err.name, err.message].filter((x) => x && x !== 'Error');
+  return parts.length ? parts.join(': ') : String(err) !== '[object Object]' ? String(err) : JSON.stringify(err);
+}
+
 export function bluetoothAvailable() {
   return typeof navigator !== 'undefined' && !!navigator.bluetooth;
 }
@@ -35,19 +44,31 @@ class BleDevice {
   }
 
   async pick(options) {
-    this.device = await navigator.bluetooth.requestDevice(options);
+    this.stage = 'choosing a device';
+    try {
+      this.device = await navigator.bluetooth.requestDevice(options);
+    } catch (err) {
+      // Some browsers reject service filters they don't understand: retry with
+      // the full device list, still asking for the same services.
+      if (describeError(err).match(/cancel|NotFound/i)) throw err;
+      this.device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: options.optionalServices });
+    }
     this.device.addEventListener('gattserverdisconnected', () => this.handleDisconnect());
     this.wantConnected = true;
     await this.connect();
   }
 
   async connect() {
-    this.onStatus('connecting', this.device.name);
+    this.onStatus('connecting', this.device.name || 'device');
+    this.stage = 'connecting';
     const server = await this.device.gatt.connect();
+    this.stage = 'reading data';
     await this.subscribe(server);
     this.readBattery(server);
-    this.onStatus('connected', this.device.name);
-    await this.afterConnect?.(server);
+    this.onStatus('connected', this.device.name || 'device');
+    this.stage = 'setting up control';
+    try { await this.afterConnect?.(server); } catch (err) { console.warn('control setup failed', err); }
+    this.stage = null;
   }
 
   async readBattery(server) {
