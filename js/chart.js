@@ -1,5 +1,5 @@
 // Draws the workout profile (target blocks), progress, and actual power on a canvas.
-import { totalDuration } from './workouts.js?v=1796504579';
+import { totalDuration } from './workouts.js?v=1796505070';
 
 export function zoneColor(fraction) {
   if (fraction === null) return '#4b5563';
@@ -130,4 +130,51 @@ export function drawLive(canvas, samples, { ftp = 200, maxHr, windowSec = 600, n
     ctx.stroke();
   }
   drawHr(ctx, recent.map((s) => ({ x: x(s.at), hr: s.heartRate })), h, maxHr);
+}
+
+export function gradeColor(g) {
+  if (g < -2) return '#3b82f6';
+  if (g < 3) return '#22c55e';
+  if (g < 6) return '#facc15';
+  if (g < 9) return '#f97316';
+  return '#ef4444';
+}
+
+// Elevation profile of a course (or a window of it), shaded by grade, with a
+// position marker. course: { step, ele, distance }; opts: { from, to, position }
+export function drawProfile(canvas, course, { from = 0, to = course.distance, position } = {}) {
+  const { ctx, w, h } = setup(canvas);
+  const i0 = Math.max(0, Math.floor(from / course.step));
+  const i1 = Math.min(course.ele.length - 1, Math.ceil(to / course.step));
+  const slice = course.ele.slice(i0, i1 + 1);
+  if (slice.length < 2) return;
+  let lo = Math.min(...slice), hi = Math.max(...slice);
+  const minRange = to - from < 5000 ? 30 : 80; // don't exaggerate gentle courses
+  if (hi - lo < minRange) { const mid = (hi + lo) / 2; lo = mid - minRange / 2; hi = mid + minRange / 2; }
+  const pad = (hi - lo) * 0.1;
+  lo -= pad; hi += pad;
+  const x = (d) => ((d - from) / (to - from)) * w;
+  const y = (e) => h - ((e - lo) / (hi - lo)) * h;
+  const stride = Math.max(1, Math.floor((i1 - i0) / w)); // about one column per pixel
+  for (let i = i0; i < i1; i += stride) {
+    const k = Math.min(i1, i + stride);
+    const d0 = i * course.step, d1 = k * course.step;
+    // colour by grade over at least 50 m so the shading isn't noisy
+    const mid = Math.round((i + k) / 2), half = Math.max(3, Math.ceil((k - i) / 2));
+    const a = Math.max(0, mid - half), b = Math.min(course.ele.length - 1, mid + half);
+    const grade = ((course.ele[b] - course.ele[a]) / ((b - a) * course.step || 1)) * 100;
+    ctx.fillStyle = gradeColor(grade);
+    ctx.globalAlpha = position !== undefined && d1 <= position ? 0.35 : 0.85;
+    ctx.beginPath();
+    ctx.moveTo(x(d0), h); ctx.lineTo(x(d0), y(course.ele[i])); ctx.lineTo(x(d1), y(course.ele[k])); ctx.lineTo(x(d1), h);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  if (position !== undefined && position >= from && position <= to) {
+    const px = x(position);
+    const ei = Math.min(course.ele.length - 1, Math.round(position / course.step));
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(px - 1, 0, 2, h);
+    ctx.beginPath(); ctx.arc(px, y(course.ele[ei]), 6, 0, Math.PI * 2); ctx.fill();
+  }
 }

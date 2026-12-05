@@ -165,7 +165,7 @@ body.running #live { display: none; }
 @media (orientation: landscape) and (min-width: 900px) {
   #tab-ride { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; gap: 16px; }
   body[data-tab="setup"] #tab-ride { display: none; }
-  #tab-ride > #player, #tab-ride > #live { grid-column: 1; grid-row: 1; }
+  #tab-ride > #player, #tab-ride > #course-player, #tab-ride > #live { grid-column: 1; grid-row: 1; }
   #tab-ride > .ride-side { grid-column: 2; grid-row: 1; }
   .ride-side .metrics, body.running .ride-side .metrics { grid-template-columns: 1fr 1fr; }
   .ride-side .metric { padding: 18px 6px; }
@@ -178,7 +178,7 @@ body.running #live { display: none; }
 }
 
 /* ---- Ride summary ---- */
-body.detail #player, body.detail #live, body.detail .ride-side { display: none !important; }
+body.detail #player, body.detail #course-player, body.detail #live, body.detail .ride-side { display: none !important; }
 @media (orientation: landscape) and (min-width: 900px) { body.detail #tab-ride { display: flex; align-items: stretch; } body[data-tab="setup"].detail #tab-ride { display: none; } }
 .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
 .stat { background: #12151b; border-radius: 10px; padding: 10px 12px; }
@@ -199,3 +199,13 @@ body.detail #player, body.detail #live, body.detail .ride-side { display: none !
 .ride { cursor: pointer; }
 .ftp select { background: #0f1115; color: var(--text); border: 1px solid #2b303b; border-radius: 8px; padding: 8px; font-size: 1rem; }
 .metric .value { transition: color 0.3s; }
+
+/* ---- Courses ---- */
+body.running #workout-picker, body.running #courses { display: none; }
+.course-top { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.cp-grade { font-size: clamp(3rem, 9vw, 6rem); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.cp-figures { display: flex; gap: 20px; flex-wrap: wrap; }
+.cp-figures > div { display: flex; flex-direction: column-reverse; }
+.cp-ahead { width: 100%; height: clamp(120px, 24vh, 240px); }
+.cp-profile { width: 100%; height: 70px; }
+input[type=range] { accent-color: var(--accent); width: 140px; }

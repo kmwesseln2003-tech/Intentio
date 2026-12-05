@@ -60,18 +60,22 @@ const STORE = 'rides';
 
 function open() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id' });
+    const req = indexedDB.open(DB, 2);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains('rides')) db.createObjectStore('rides', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('courses')) db.createObjectStore('courses', { keyPath: 'id' });
+    };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
 }
 
-async function tx(mode, fn) {
+async function tx(mode, fn, store = STORE) {
   const db = await open();
   return new Promise((resolve, reject) => {
-    const t = db.transaction(STORE, mode);
-    const result = fn(t.objectStore(STORE));
+    const t = db.transaction(store, mode);
+    const result = fn(t.objectStore(store));
     t.oncomplete = () => resolve(result.result ?? result);
     t.onerror = () => reject(t.error);
   });
@@ -127,4 +131,12 @@ export function lapStats(samples, laps) {
       avgCadence: avg(vals('cadence', true)),
     };
   });
+}
+
+export const saveCourse = (c) => tx('readwrite', (s) => s.put(c), 'courses');
+export const deleteCourse = (id) => tx('readwrite', (s) => s.delete(id), 'courses');
+export const getCourse = (id) => tx('readonly', (s) => s.get(id), 'courses');
+export async function listCourses() {
+  const all = await tx('readonly', (s) => s.getAll(), 'courses');
+  return all.sort((a, b) => b.addedAt - a.addedAt);
 }

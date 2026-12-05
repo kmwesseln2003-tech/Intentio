@@ -2,12 +2,12 @@
 import {
   parseHeartRate, parseIndoorBikeData, parseCyclingPower,
   RevolutionTracker, wheelRpmToKmh,
-} from './parsers.js?v=1796504579';
+} from './parsers.js?v=1796505070';
 import {
   ftmsRequestControl, ftmsStart, ftmsFlatRoad, ftmsSetTargetPower, parseFtmsResponse,
   parsePowerRange, FTMS_OP, WAHOO_CONTROL_UUID, wahooUnlock, wahooSetErg,
   ftmsSpinDown, parseSpinDownResponse, parseMachineStatus, parseFeatures,
-} from './control.js?v=1796504579';
+} from './control.js?v=1796505070';
 
 // Full 128-bit UUID strings: the most widely accepted form (some browsers
 // reject the short numeric form).
@@ -166,6 +166,7 @@ export class Trainer extends BleDevice {
     this.onControl({ available: !!this.control, protocol: this.control, range: this.powerRange, spinDown: this.canSpinDown });
     // After a reconnect, put the trainer back on the target it had.
     if (this.control && this.target !== null) this.setTargetPower(this.target);
+    else if (this.control && this.grade != null) this.setGrade(this.grade);
   }
 
   async setupFtmsControl(server) {
@@ -238,7 +239,22 @@ export class Trainer extends BleDevice {
     return this.queue;
   }
 
+  get canSimulate() { return this.control === 'FTMS'; }
+
+  // Simulation (slope) mode: the trainer sets resistance from the grade and your speed.
+  async setGrade(grade) {
+    this.target = null;
+    this.grade = grade;
+    if (!this.canSimulate || !this.device?.gatt.connected) return;
+    try {
+      await this.write(ftmsFlatRoad({ grade }));
+    } catch (err) {
+      this.onControl({ available: true, error: `Couldn't set grade: ${err.message}` });
+    }
+  }
+
   async setTargetPower(watts) {
+    this.grade = null;
     this.target = watts;
     if (!this.control || !this.device?.gatt.connected) return;
     const cmd = this.control === 'FTMS' ? ftmsSetTargetPower(watts) : wahooSetErg(watts);
@@ -253,6 +269,7 @@ export class Trainer extends BleDevice {
   // speed and gearing like a normal free ride.
   async ergOff() {
     this.target = null;
+    this.grade = null;
     if (!this.control || !this.device?.gatt.connected) return;
     try {
       if (this.control === 'FTMS') await this.write(ftmsFlatRoad());

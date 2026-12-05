@@ -10,9 +10,9 @@ function makeRide(seconds = 120) {
   for (let i = 0; i < seconds; i++) {
     const speed = 30; // km/h
     distance += speed / 3.6;
-    samples.push({ at: startedAt + (i + 1) * 1000, power: 200 + (i % 10), cadence: 90, heartRate: i < 5 ? undefined : 140, speed, distance });
+    samples.push({ at: startedAt + (i + 1) * 1000, power: 200 + (i % 10), cadence: 90, heartRate: i < 5 ? undefined : 140, speed, distance, altitude: 100 + i * 0.5 });
   }
-  return { startedAt, name: 'Sweet spot 3×10', samples, laps: [{ startIndex: 0, endIndex: 59 }, { startIndex: 60, endIndex: seconds - 1 }] };
+  return { startedAt, name: 'Sweet spot 3×10', ascent: 60, samples, laps: [{ startIndex: 0, endIndex: 59 }, { startIndex: 60, endIndex: seconds - 1 }] };
 }
 
 test('crc16 matches FIT reference for ".FIT"', () => {
@@ -52,6 +52,8 @@ test('Garmin FIT SDK decodes our file without errors', () => {
   assert.equal(session.avgHeartRate, 140);
   assert.ok(Math.abs(session.totalDistance - 1000) < 1, `distance ${session.totalDistance}`);
   assert.equal(messages.activityMesgs[0].numSessions, 1);
+  assert.equal(messages.recordMesgs[20].altitude, 110);
+  assert.equal(session.totalAscent, 60);
 });
 
 test('encodeFit refuses an empty ride', () => {

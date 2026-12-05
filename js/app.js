@@ -1,11 +1,12 @@
-import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796504579';
-import { clampTarget } from './control.js?v=1796504579';
-import { setupPlayer } from './player.js?v=1796504579';
-import { renderHistory, exportFit } from './history.js?v=1796504579';
-import { hrZone, HR_ZONES } from './zones.js?v=1796504579';
-import { loadProfile, saveProfile, speedText, speedUnit } from './profile.js?v=1796504579';
-import { drawLive, zoneColor } from './chart.js?v=1796504579';
-import { showRideDetail, hideRideDetail } from './detail.js?v=1796504579';
+import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796505070';
+import { clampTarget } from './control.js?v=1796505070';
+import { setupPlayer } from './player.js?v=1796505070';
+import { renderHistory, exportFit } from './history.js?v=1796505070';
+import { hrZone, HR_ZONES } from './zones.js?v=1796505070';
+import { loadProfile, saveProfile, speedText, speedUnit } from './profile.js?v=1796505070';
+import { drawLive, zoneColor } from './chart.js?v=1796505070';
+import { setupCourses } from './courses.js?v=1796505070';
+import { showRideDetail, hideRideDetail } from './detail.js?v=1796505070';
 
 let profile = loadProfile();
 let lowCadenceSince = null;
@@ -213,13 +214,15 @@ $('calibrate').addEventListener('click', () => {
 // Fake devices for trying the screen without a bike or Bluetooth.
 class DemoDevice {
   constructor(kind, onData, onStatus, onControl) { Object.assign(this, { kind, onData, onStatus, onControl, target: null }); }
-  setTargetPower(w) { this.target = w; }
+  setTargetPower(w) { this.target = w; this.grade = null; }
+  setGrade(g) { this.target = null; this.grade = g; }
+  get canSimulate() { return true; }
   async spinDown(onUpdate) {
     onUpdate({ phase: 'speed-up', lowKmh: 30, highKmh: 36 });
     setTimeout(() => onUpdate({ phase: 'stop-pedaling' }), 3000);
     setTimeout(() => onUpdate({ phase: 'done' }), 6000);
   }
-  ergOff() { this.target = null; }
+  ergOff() { this.target = null; this.grade = null; }
   async request() {
     const name = this.kind === 'trainer' ? 'Demo KICKR CORE' : 'Demo Polar H10';
     this.onStatus('connected', name);
@@ -229,8 +232,8 @@ class DemoDevice {
     this.timer = setInterval(() => {
       const t = (Date.now() - t0) / 1000;
       if (this.kind === 'trainer') {
-        const base = this.target ?? 200 + 25 * Math.sin(t / 3);
-        this.onData({ power: base + Math.random() * 8 - 4, cadence: 88 + 4 * Math.sin(t / 5), speed: 32 + 2 * Math.sin(t / 3) });
+        const base = this.target ?? (this.grade != null ? Math.max(60, 180 + this.grade * 18) : 200 + 25 * Math.sin(t / 3));
+        this.onData({ power: base + Math.random() * 8 - 4, cadence: 88 + 4 * Math.sin(t / 5), speed: this.grade != null ? Math.max(8, 32 - this.grade * 2.5) : 32 + 2 * Math.sin(t / 3) });
       } else {
         this.onData({ heartRate: Math.round(140 + 6 * Math.sin(t / 10)) });
       }
@@ -280,6 +283,29 @@ setupPlayer({
   },
 });
 $('rd-close').addEventListener('click', hideRideDetail);
+
+setupCourses({
+  reading: () => ({ ...latest }),
+  trainer: {
+    set: (w) => activeTrainer()?.setTargetPower(w),
+    setGrade: (g) => activeTrainer()?.setGrade(g),
+    off: () => activeTrainer()?.ergOff(),
+    canSimulate: () => !!activeTrainer()?.canSimulate,
+  },
+  onRunChange: (running) => {
+    document.body.classList.toggle('running', running);
+    if (running) { erg.on = false; showTab('ride'); }
+    currentTarget = null;
+    renderErg();
+  },
+  onTarget: (w) => { currentTarget = w; },
+  keepScreenOn,
+  onFinished: (ride, note, saved) => {
+    if (saved) renderHistory();
+    showTab('ride');
+    showRideDetail(ride, { note, profile, onExport: saved ? exportFit : null });
+  },
+});
 renderHistory({
   onOpen: (ride) => { showTab('ride'); showRideDetail(ride, { profile, onExport: exportFit }); },
 });

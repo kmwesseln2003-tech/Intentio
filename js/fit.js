@@ -38,13 +38,13 @@ const MESGS = {
   device_info: [23, [[253, 'uint32', 'timestamp'], [0, 'uint8', 'deviceIndex'], [2, 'uint16', 'manufacturer'], [4, 'uint16', 'product'], [5, 'uint16', 'softwareVersion'], [27, 'string16', 'productName']]],
   workout: [26, [[4, 'enum', 'sport'], [11, 'enum', 'subSport'], [8, 'string48', 'name']]],
   event: [21, [[253, 'uint32', 'timestamp'], [0, 'enum', 'event'], [1, 'enum', 'eventType']]],
-  record: [20, [[253, 'uint32', 'timestamp'], [7, 'uint16', 'power'], [4, 'uint8', 'cadence'], [3, 'uint8', 'heartRate'], [6, 'uint16', 'speed'], [5, 'uint32', 'distance']]],
+  record: [20, [[253, 'uint32', 'timestamp'], [7, 'uint16', 'power'], [4, 'uint8', 'cadence'], [3, 'uint8', 'heartRate'], [6, 'uint16', 'speed'], [5, 'uint32', 'distance'], [2, 'uint16', 'altitude']]],
   lap: [19, [[253, 'uint32', 'timestamp'], [254, 'uint16', 'index'], [0, 'enum', 'event'], [1, 'enum', 'eventType'], [2, 'uint32', 'startTime'],
     [7, 'uint32', 'elapsed'], [8, 'uint32', 'timer'], [9, 'uint32', 'distance'], [25, 'enum', 'sport'], [39, 'enum', 'subSport'],
     [19, 'uint16', 'avgPower'], [20, 'uint16', 'maxPower'], [15, 'uint8', 'avgHeartRate'], [16, 'uint8', 'maxHeartRate'], [17, 'uint8', 'avgCadence'], [18, 'uint8', 'maxCadence']]],
   session: [18, [[253, 'uint32', 'timestamp'], [254, 'uint16', 'index'], [0, 'enum', 'event'], [1, 'enum', 'eventType'], [2, 'uint32', 'startTime'],
     [7, 'uint32', 'elapsed'], [8, 'uint32', 'timer'], [9, 'uint32', 'distance'], [5, 'enum', 'sport'], [6, 'enum', 'subSport'],
-    [25, 'uint16', 'firstLapIndex'], [26, 'uint16', 'numLaps'],
+    [25, 'uint16', 'firstLapIndex'], [26, 'uint16', 'numLaps'], [22, 'uint16', 'totalAscent'],
     [20, 'uint16', 'avgPower'], [21, 'uint16', 'maxPower'], [16, 'uint8', 'avgHeartRate'], [17, 'uint8', 'maxHeartRate'], [18, 'uint8', 'avgCadence'], [19, 'uint8', 'maxCadence']]],
   activity: [34, [[253, 'uint32', 'timestamp'], [0, 'uint32', 'timer'], [1, 'uint16', 'numSessions'], [2, 'enum', 'type'], [3, 'enum', 'event'], [4, 'enum', 'eventType'], [5, 'uint32', 'localTimestamp']]],
 };
@@ -116,6 +116,7 @@ export function encodeFit(ride) {
       power: r.power, cadence: r.cadence, heartRate: r.heartRate > 0 ? r.heartRate : undefined,
       speed: r.speed === undefined ? undefined : (r.speed / 3.6) * 1000,
       distance: r.distance === undefined ? undefined : r.distance * 100,
+      altitude: r.altitude === undefined ? undefined : (r.altitude + 500) * 5,
     });
   }
   w.mesg('event', { timestamp: end, event: EVENT.timer, eventType: EVENT_TYPE.stopAll });
@@ -141,6 +142,7 @@ export function encodeFit(ride) {
     elapsed: (end - start) * 1000, timer: timer * 1000,
     distance: lastDist === undefined ? undefined : lastDist * 100,
     sport: SPORT_CYCLING, subSport: SUB_SPORT_INDOOR, firstLapIndex: 0, numLaps: laps.length, ...stats(s),
+    totalAscent: ride.ascent,
   });
   const tzOffset = -new Date(ride.startedAt).getTimezoneOffset() * 60;
   w.mesg('activity', {

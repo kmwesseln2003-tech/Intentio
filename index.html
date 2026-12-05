@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f1115">
   <title>Intentio</title>
-  <link rel="stylesheet" href="style.css?v=1796504579">
+  <link rel="stylesheet" href="style.css?v=1796505070">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -21,7 +21,7 @@
     </nav>
     <span class="conn" id="conn-trainer" title="Trainer">● Trainer</span>
     <span class="conn" id="conn-hr" title="Heart rate">● HR</span>
-    <span id="version" class="muted small-text">v04579</span>
+    <span id="version" class="muted small-text">v05070</span>
     <span id="offline" class="muted small-text" hidden>Works offline</span>
   </header>
 
@@ -78,6 +78,37 @@
       <button id="end" class="danger">End</button>
     </div>
 
+  </section>
+
+  <section class="panel player" id="course-player" hidden>
+    <div class="player-head">
+      <div><span class="device-title" id="cp-name"></span> <span class="muted" id="cp-time"></span></div>
+      <span id="cp-state" class="warn-text"></span>
+    </div>
+    <div class="course-top">
+      <div>
+        <div class="cp-grade" id="cp-grade">0.0%</div>
+        <div class="muted" id="cp-grade-label"></div>
+      </div>
+      <div class="cp-figures">
+        <div><span class="stat-k">Done</span><span class="stat-v" id="cp-done"></span></div>
+        <div><span class="stat-k">To go</span><span class="stat-v" id="cp-left"></span></div>
+        <div><span class="stat-k">Climbed</span><span class="stat-v" id="cp-climbed"></span></div>
+      </div>
+    </div>
+    <div class="muted small-text" id="cp-ahead-label">Next 2 km</div>
+    <canvas id="cp-ahead" class="cp-ahead"></canvas>
+    <div class="muted small-text">Whole course</div>
+    <canvas id="cp-profile" class="cp-profile"></canvas>
+    <div class="player-controls">
+      <button id="cp-pause" class="secondary">Pause</button>
+      <span class="intensity">
+        <button id="cp-easier" class="secondary small">−</button>
+        <span>Difficulty <span id="cp-difficulty"></span></span>
+        <button id="cp-harder" class="secondary small">+</button>
+      </span>
+      <button id="cp-end" class="danger">End</button>
+    </div>
   </section>
 
   <section class="panel" id="live">
@@ -179,6 +210,32 @@
     <div id="import-msg" class="muted"></div>
   </section>
 
+  <section class="panel" id="courses">
+    <div class="picker-head">
+      <div class="device-title">Courses</div>
+      <span class="muted small-text">GPX from Strava, Ride with GPS, Garmin…</span>
+    </div>
+    <ul id="course-list" class="workout-list"></ul>
+    <div class="settings">
+      <label class="ftp" id="course-difficulty-wrap">Difficulty
+        <input id="course-difficulty" type="range" min="0" max="100" step="5"> <span id="course-difficulty-v"></span>
+      </label>
+      <label class="ftp">Mode
+        <select id="course-mode">
+          <option value="sim">Simulation: trainer feels the hills</option>
+          <option value="erg">ERG by grade: steady effort</option>
+        </select>
+      </label>
+      <label class="ftp" id="course-effort-wrap">Effort <input id="course-effort" type="number" inputmode="numeric" min="40" max="120"> % FTP</label>
+    </div>
+    <div class="picker-actions">
+      <button id="import-gpx-btn" class="secondary">Import .gpx</button>
+      <input id="import-gpx" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
+      <button id="start-course" disabled>Pick a course</button>
+    </div>
+    <div id="course-msg" class="muted small-text"></div>
+  </section>
+
   <section class="panel" id="builder" hidden>
     <div class="picker-head">
       <div class="device-title" id="builder-title">New workout</div>
@@ -215,6 +272,6 @@
   </section>
   </div>
 
-  <script type="module" src="js/app.js?v=1796504579"></script>
+  <script type="module" src="js/app.js?v=1796505070"></script>
 </body>
 </html>

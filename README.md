@@ -49,6 +49,19 @@ in small steps to keep your heart rate in that zone.
 - After a pause (or auto-pause), power ramps back from 60% over 15 s.
 - **Calibrate** runs a spin-down on trainers that support it over FTMS (the button only appears if yours does).
 
+### Courses (GPX)
+
+Setup → Courses → **Import .gpx** loads any course with elevation: export the GPX from a Strava route,
+Ride with GPS, Garmin Connect course, or a race website. Elevation is resampled every 10 m and smoothed
+over 100 m, then the grade at your position drives the trainer:
+
+- **Simulation:** the KICKR sets resistance from the grade (FTMS simulation), and you move along the
+  course at the speed it reports. **Difficulty** scales the grade (50% feels like Zwift's default).
+- **ERG by grade:** holds a steady effort (% of FTP) that rises 6% per 1% of climb and drops on descents.
+
+The Ride tab shows the grade, distance done and to go, climbing, the next 2 km (or mile) and the whole
+course. Rides save with altitude and total ascent in the .fit, with auto laps every 10 km or 5 mi.
+
 ### Offline
 
 The app caches itself, so once it has loaded it opens without a connection in browsers that support
