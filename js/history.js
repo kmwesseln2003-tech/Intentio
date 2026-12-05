@@ -1,9 +1,9 @@
 // Ride history list and .fit export.
-import { listRides, getRide, deleteRide, fitFilename } from './rides.js';
-import { encodeFit } from './fit.js';
-import { formatTime } from './workouts.js';
-import { renderZoneBar } from './player.js';
-import { efTrend } from './zones.js';
+import { listRides, getRide, deleteRide, fitFilename } from './rides.js?v=1796502524';
+import { encodeFit } from './fit.js?v=1796502524';
+import { formatTime } from './workouts.js?v=1796502524';
+import { renderZoneBar } from './player.js?v=1796502524';
+import { efTrend } from './zones.js?v=1796502524';
 
 const $ = (id) => document.getElementById(id);
 

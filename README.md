@@ -88,3 +88,5 @@ npm start   # serves on http://localhost:8080
 npm install # once, for Garmin's FIT SDK used in tests
 npm test    # unit tests (parsers, control commands, workouts, FIT export)
 ```
+
+Before publishing a change, run `npm run bump` so browsers that cache hard (like Bluefy) load the new files. The version shows in the page header.

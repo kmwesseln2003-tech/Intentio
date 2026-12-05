@@ -1,9 +1,9 @@
-import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError } from './devices.js';
-import { clampTarget } from './control.js';
-import { setupPlayer } from './player.js';
-import { renderHistory, exportFit } from './history.js';
-import { hrZone, HR_ZONES } from './zones.js';
-import { loadProfile } from './profile.js';
+import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError } from './devices.js?v=1796502524';
+import { clampTarget } from './control.js?v=1796502524';
+import { setupPlayer } from './player.js?v=1796502524';
+import { renderHistory, exportFit } from './history.js?v=1796502524';
+import { hrZone, HR_ZONES } from './zones.js?v=1796502524';
+import { loadProfile } from './profile.js?v=1796502524';
 
 let profile = loadProfile();
 let lowCadenceSince = null;
