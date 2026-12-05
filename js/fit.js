@@ -12,6 +12,8 @@ const T = {
   uint16: [0x84, 2, 0xffff],
   uint32: [0x86, 4, 0xffffffff],
   uint32z: [0x8c, 4, 0],
+  string16: [0x07, 16, 0],
+  string48: [0x07, 48, 0],
 };
 
 const CRC_TABLE = [
@@ -32,7 +34,9 @@ export function crc16(bytes, crc = 0) {
 
 // Global message numbers and the fields we write: [fieldNum, type, key]
 const MESGS = {
-  file_id: [0, [[0, 'enum', 'type'], [1, 'uint16', 'manufacturer'], [2, 'uint16', 'product'], [3, 'uint32z', 'serial'], [4, 'uint32', 'timeCreated']]],
+  file_id: [0, [[0, 'enum', 'type'], [1, 'uint16', 'manufacturer'], [2, 'uint16', 'product'], [3, 'uint32z', 'serial'], [4, 'uint32', 'timeCreated'], [8, 'string16', 'productName']]],
+  device_info: [23, [[253, 'uint32', 'timestamp'], [0, 'uint8', 'deviceIndex'], [2, 'uint16', 'manufacturer'], [4, 'uint16', 'product'], [5, 'uint16', 'softwareVersion'], [27, 'string16', 'productName']]],
+  workout: [26, [[4, 'enum', 'sport'], [11, 'enum', 'subSport'], [8, 'string48', 'name']]],
   event: [21, [[253, 'uint32', 'timestamp'], [0, 'enum', 'event'], [1, 'enum', 'eventType']]],
   record: [20, [[253, 'uint32', 'timestamp'], [7, 'uint16', 'power'], [4, 'uint8', 'cadence'], [3, 'uint8', 'heartRate'], [6, 'uint16', 'speed'], [5, 'uint32', 'distance']]],
   lap: [19, [[253, 'uint32', 'timestamp'], [254, 'uint16', 'index'], [0, 'enum', 'event'], [1, 'enum', 'eventType'], [2, 'uint32', 'startTime'],
@@ -57,6 +61,13 @@ class Writer {
   u32(v) { this.u16(v & 0xffff); this.u16((v >>> 16) & 0xffff); }
   value(type, v) {
     const [, size, invalid] = T[type];
+    if (type.startsWith('string')) {
+      // UTF-8, cut to fit with room for the terminating zero, zero-padded.
+      let bytes = new TextEncoder().encode(v ?? '');
+      while (bytes.length > size - 1) bytes = new TextEncoder().encode(new TextDecoder().decode(bytes.slice(0, bytes.length - 1)).replace(/\uFFFD$/, ''));
+      for (let i = 0; i < size; i++) this.u8(bytes[i] ?? 0);
+      return;
+    }
     const n = v === undefined || v === null || Number.isNaN(v) ? invalid : Math.max(0, Math.min(invalid - (invalid ? 1 : 0) || 0xffffffff, Math.round(v)));
     if (size === 1) this.u8(n); else if (size === 2) this.u16(n); else this.u32(n);
   }
@@ -95,7 +106,9 @@ export function encodeFit(ride) {
   const end = fitTime(s[s.length - 1].at);
   const timer = s.length; // one sample per riding second
 
-  w.mesg('file_id', { type: 4, manufacturer: 255, product: 0, serial: (ride.startedAt / 1000) >>> 0, timeCreated: start });
+  w.mesg('file_id', { type: 4, manufacturer: 255, product: 0, serial: (ride.startedAt / 1000) >>> 0, timeCreated: start, productName: 'Intentio' });
+  w.mesg('device_info', { timestamp: start, deviceIndex: 0, manufacturer: 255, product: 0, softwareVersion: 100, productName: 'Intentio' });
+  if (ride.name) w.mesg('workout', { sport: SPORT_CYCLING, subSport: SUB_SPORT_INDOOR, name: `Intentio: ${ride.name}` });
   w.mesg('event', { timestamp: start, event: EVENT.timer, eventType: EVENT_TYPE.start });
   for (const r of s) {
     w.mesg('record', {

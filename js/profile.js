@@ -1,5 +1,5 @@
 // Rider settings kept in this browser: FTP, threshold HR, max HR.
-import { DEFAULT_PROFILE } from './zones.js?v=1796503988';
+import { DEFAULT_PROFILE } from './zones.js?v=1796504579';
 
 const KEY = 'intentio.profile';
 const LIMITS = { ftp: [50, 600], lthr: [100, 220], maxHr: [120, 230] };
@@ -22,6 +22,17 @@ export function saveProfile(values) {
     const v = values[k] === '' || values[k] === null ? null : Math.round(Number(values[k]));
     p[k] = v === null ? (k === 'ftp' ? p.ftp : null) : v >= lo && v <= hi ? v : p[k];
   }
+  if (values.units === 'km' || values.units === 'mi') p.units = values.units;
   localStorage.setItem(KEY, JSON.stringify(p));
   return p;
 }
+
+// Distance/speed display helpers. Internally everything is km and km/h.
+export const KM_PER_MI = 1.609344;
+export function speedText(kmh, units) {
+  return (units === 'mi' ? kmh / KM_PER_MI : kmh).toFixed(1);
+}
+export function distanceText(km, units) {
+  return `${(units === 'mi' ? km / KM_PER_MI : km).toFixed(1)} ${units === 'mi' ? 'mi' : 'km'}`;
+}
+export const speedUnit = (units) => (units === 'mi' ? 'mph' : 'km/h');

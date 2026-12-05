@@ -3,7 +3,7 @@
 // Zones use bike lactate threshold heart rate (LTHR), Joe Friel's cycling
 // zones collapsed to five. Without an LTHR we estimate it as 88% of max HR.
 
-export const DEFAULT_PROFILE = { ftp: 200, lthr: null, maxHr: null, restHr: null };
+export const DEFAULT_PROFILE = { ftp: 200, lthr: null, maxHr: null, restHr: null, units: 'km' };
 
 export const HR_ZONES = [
   { zone: 1, name: 'Recovery', upTo: 0.81 },

@@ -1,11 +1,11 @@
-import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796503988';
-import { clampTarget } from './control.js?v=1796503988';
-import { setupPlayer } from './player.js?v=1796503988';
-import { renderHistory, exportFit } from './history.js?v=1796503988';
-import { hrZone, HR_ZONES } from './zones.js?v=1796503988';
-import { loadProfile } from './profile.js?v=1796503988';
-import { drawLive, zoneColor } from './chart.js?v=1796503988';
-import { showRideDetail, hideRideDetail } from './detail.js?v=1796503988';
+import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796504579';
+import { clampTarget } from './control.js?v=1796504579';
+import { setupPlayer } from './player.js?v=1796504579';
+import { renderHistory, exportFit } from './history.js?v=1796504579';
+import { hrZone, HR_ZONES } from './zones.js?v=1796504579';
+import { loadProfile, saveProfile, speedText, speedUnit } from './profile.js?v=1796504579';
+import { drawLive, zoneColor } from './chart.js?v=1796504579';
+import { showRideDetail, hideRideDetail } from './detail.js?v=1796504579';
 
 let profile = loadProfile();
 let lowCadenceSince = null;
@@ -48,7 +48,7 @@ function show(data) {
     colourPower(p);
   }
   if (data.cadence !== undefined) $('cadence').textContent = Math.round(data.cadence);
-  if (data.speed !== undefined) $('speed').textContent = data.speed.toFixed(1);
+  if (data.speed !== undefined) $('speed').textContent = speedText(data.speed, profile.units);
   if (data.heartRate !== undefined && data.heartRate > 0) {
     $('heartRate').textContent = data.heartRate;
     const z = hrZone(data.heartRate, profile);
@@ -203,7 +203,7 @@ $('calibrate').addEventListener('click', () => {
   say('Starting calibration…');
   $('calibrate').disabled = true;
   t.spinDown(({ phase, lowKmh, highKmh, message }) => {
-    if (phase === 'speed-up') say(`Calibrating: pedal up to ${Math.round(highKmh)} km/h${lowKmh ? ` (at least ${Math.round(lowKmh)})` : ''}, then stop when told.`);
+    if (phase === 'speed-up') say(`Calibrating: pedal up to ${speedText(highKmh, profile.units)} ${speedUnit(profile.units)}${lowKmh ? ` (at least ${speedText(lowKmh, profile.units)})` : ''}, then stop when told.`);
     if (phase === 'stop-pedaling') say('Stop pedaling now and let the flywheel coast to a stop…', 'reconnecting');
     if (phase === 'done') { say('Calibration done.', 'connected'); $('calibrate').disabled = false; }
     if (phase === 'error') { say(message, 'error'); $('calibrate').disabled = false; }
@@ -284,6 +284,14 @@ renderHistory({
   onOpen: (ride) => { showTab('ride'); showRideDetail(ride, { profile, onExport: exportFit }); },
 });
 
+$('units').value = profile.units;
+$('speed-unit').textContent = speedUnit(profile.units);
+$('units').addEventListener('change', () => {
+  profile = saveProfile({ units: $('units').value });
+  $('speed-unit').textContent = speedUnit(profile.units);
+  if (latest.speed !== undefined) $('speed').textContent = speedText(latest.speed, profile.units);
+  renderHistory();
+});
 $('smooth').value = String(smoothSec);
 $('smooth').addEventListener('change', () => { smoothSec = Number($('smooth').value); localStorage.setItem('intentio.smooth', String(smoothSec)); });
 

@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f1115">
   <title>Intentio</title>
-  <link rel="stylesheet" href="style.css?v=1796503988">
+  <link rel="stylesheet" href="style.css?v=1796504579">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -21,7 +21,7 @@
     </nav>
     <span class="conn" id="conn-trainer" title="Trainer">● Trainer</span>
     <span class="conn" id="conn-hr" title="Heart rate">● HR</span>
-    <span id="version" class="muted small-text">v03988</span>
+    <span id="version" class="muted small-text">v04579</span>
     <span id="offline" class="muted small-text" hidden>Works offline</span>
   </header>
 
@@ -94,7 +94,7 @@
     <div class="metric power"><div class="value" id="power">--</div><div class="label">watts <span id="power-target"></span></div></div>
     <div class="metric"><div class="value" id="cadence">--</div><div class="label">rpm</div></div>
     <div class="metric hr" id="hr-tile"><div class="value" id="heartRate">--</div><div class="label">bpm <span id="hr-zone"></span></div></div>
-    <div class="metric"><div class="value" id="speed">--</div><div class="label">km/h</div></div>
+    <div class="metric"><div class="value" id="speed">--</div><div class="label" id="speed-unit">km/h</div></div>
   </div>
 
   <section class="erg" id="erg">
@@ -158,6 +158,9 @@
         <label class="ftp">FTP <input id="ftp" type="number" inputmode="numeric" min="50" max="600"> W</label>
         <label class="ftp">Threshold HR <input id="lthr" type="number" inputmode="numeric" min="100" max="220" placeholder="–"></label>
         <label class="ftp">Max HR <input id="maxhr" type="number" inputmode="numeric" min="120" max="230" placeholder="–"></label>
+        <label class="ftp">Units
+          <select id="units"><option value="km">km, km/h</option><option value="mi">miles, mph</option></select>
+        </label>
         <label class="ftp">Power display
           <select id="smooth"><option value="0">Instant</option><option value="3">3 s average</option><option value="5">5 s average</option></select>
         </label>
@@ -212,6 +215,6 @@
   </section>
   </div>
 
-  <script type="module" src="js/app.js?v=1796503988"></script>
+  <script type="module" src="js/app.js?v=1796504579"></script>
 </body>
 </html>

@@ -12,7 +12,7 @@ function makeRide(seconds = 120) {
     distance += speed / 3.6;
     samples.push({ at: startedAt + (i + 1) * 1000, power: 200 + (i % 10), cadence: 90, heartRate: i < 5 ? undefined : 140, speed, distance });
   }
-  return { startedAt, samples, laps: [{ startIndex: 0, endIndex: 59 }, { startIndex: 60, endIndex: seconds - 1 }] };
+  return { startedAt, name: 'Sweet spot 3×10', samples, laps: [{ startIndex: 0, endIndex: 59 }, { startIndex: 60, endIndex: seconds - 1 }] };
 }
 
 test('crc16 matches FIT reference for ".FIT"', () => {
@@ -28,6 +28,9 @@ test('Garmin FIT SDK decodes our file without errors', () => {
   assert.deepEqual(errors, []);
 
   assert.equal(messages.fileIdMesgs[0].type, 'activity');
+  assert.equal(messages.fileIdMesgs[0].productName, 'Intentio');
+  assert.equal(messages.deviceInfoMesgs[0].productName, 'Intentio');
+  assert.equal(messages.workoutMesgs[0].wktName, 'Intentio: Sweet spot 3×10');
   assert.equal(messages.recordMesgs.length, 120);
   const r = messages.recordMesgs[13];
   assert.equal(r.power, 203);

@@ -1,9 +1,10 @@
 // Ride history list and .fit export.
-import { listRides, getRide, deleteRide, fitFilename } from './rides.js?v=1796503988';
-import { encodeFit } from './fit.js?v=1796503988';
-import { formatTime } from './workouts.js?v=1796503988';
-import { renderZoneBar } from './player.js?v=1796503988';
-import { efTrend } from './zones.js?v=1796503988';
+import { listRides, getRide, deleteRide, fitFilename } from './rides.js?v=1796504579';
+import { encodeFit } from './fit.js?v=1796504579';
+import { formatTime } from './workouts.js?v=1796504579';
+import { renderZoneBar } from './player.js?v=1796504579';
+import { distanceText, loadProfile } from './profile.js?v=1796504579';
+import { efTrend } from './zones.js?v=1796504579';
 
 const $ = (id) => document.getElementById(id);
 
@@ -32,6 +33,7 @@ export async function renderHistory(opts) {
   if (opts) handlers = opts;
   let rides = [];
   try { rides = await listRides(); } catch { /* storage unavailable */ }
+  const units = loadProfile().units;
   const list = $('ride-list');
   list.innerHTML = '';
   $('ride-empty').hidden = rides.length > 0;
@@ -48,7 +50,7 @@ export async function renderHistory(opts) {
     li.querySelector('.ride-name').textContent = ride.name;
     const when = new Date(ride.startedAt).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     li.querySelector('.ride-meta').textContent = [
-      when, formatTime(s.duration), s.avgPower && `${s.avgPower} W avg`, s.normalizedPower && `NP ${s.normalizedPower}`,
+      when, formatTime(s.duration), s.distanceKm ? distanceText(s.distanceKm, units) : null, s.avgPower && `${s.avgPower} W avg`, s.normalizedPower && `NP ${s.normalizedPower}`,
       s.avgHeartRate && `${s.avgHeartRate} bpm`, s.tss && `TSS ${s.tss}`,
       s.hrEfficiency && `EF ${s.hrEfficiency.ef.toFixed(2)}`, s.hrEfficiency && `drift ${s.hrEfficiency.decoupling}%`,
     ].filter(Boolean).join(' · ');
