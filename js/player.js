@@ -2,6 +2,8 @@
 import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js';
 import { LIBRARY } from './library.js';
 import { drawWorkout } from './chart.js';
+import { saveRide, lapsFromSamples, summarize } from './rides.js';
+import { setupBuilder, defToRows, intervalsToRows } from './builder.js';
 
 const $ = (id) => document.getElementById(id);
 const FTP_KEY = 'intentio.ftp';
@@ -12,7 +14,8 @@ const load = (key, fallback) => {
 };
 const save = (key, value) => localStorage.setItem(key, JSON.stringify(value));
 
-// deps: { reading(): latest sensor values, erg: { set(w), off() }, onRunChange(running), keepScreenOn() }
+// deps: { reading(): latest sensor values, erg: { set(w), off() }, onRunChange(running),
+//         keepScreenOn(), onRideSaved(ride) }
 export function setupPlayer(deps) {
   let selected = null;   // { id, workout, custom }
   let run = null;
@@ -21,6 +24,8 @@ export function setupPlayer(deps) {
   let idleSince = null;
   let autoPaused = false;
   let audio = null;
+  let distance = 0;
+  let startedAt = 0;
 
   $('ftp').value = load(FTP_KEY, 200);
   $('ftp').addEventListener('change', () => {
@@ -33,7 +38,7 @@ export function setupPlayer(deps) {
   // ---- picker ----
   function allWorkouts() {
     const builtIn = LIBRARY.map((def) => ({ id: def.id, workout: fromJson(def), custom: false }));
-    const custom = load(CUSTOM_KEY, []).map((c) => ({ id: c.id, workout: c.workout, custom: true }));
+    const custom = load(CUSTOM_KEY, []).map((c) => ({ id: c.id, workout: c.workout, def: c.def, custom: true }));
     return [...custom, ...builtIn];
   }
 
@@ -53,6 +58,16 @@ export function setupPlayer(deps) {
       li.querySelector('.wi-name').textContent = item.workout.name;
       li.querySelector('.wi-desc').textContent = item.workout.description || '';
       if (item.custom) {
+        const edit = document.createElement('button');
+        edit.className = 'link'; edit.textContent = 'Edit';
+        edit.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openBuilder({
+            id: item.id, name: item.workout.name, description: item.workout.description,
+            rows: item.def ? defToRows(item.def) : intervalsToRows(item.workout.intervals),
+          });
+        });
+        li.querySelector('.wi-head').appendChild(edit);
         const del = document.createElement('button');
         del.className = 'link'; del.textContent = 'Remove';
         del.addEventListener('click', (e) => {
@@ -70,6 +85,28 @@ export function setupPlayer(deps) {
     $('start-workout').disabled = !selected;
     $('start-workout').textContent = selected ? `Start ${selected.workout.name}` : 'Pick a workout';
   }
+
+  const builder = setupBuilder({
+    getFtp: ftp,
+    onSave: (def, id) => {
+      const workout = fromJson(def);
+      const all = load(CUSTOM_KEY, []);
+      const newId = id ?? `custom-${Date.now()}`;
+      const entry = { id: newId, def, workout };
+      const i = all.findIndex((c) => c.id === id);
+      if (i >= 0) all[i] = entry; else all.unshift(entry);
+      save(CUSTOM_KEY, all);
+      selected = { id: newId, workout, def, custom: true };
+      $('import-msg').textContent = `Saved “${workout.name}”.`;
+      $('import-msg').className = 'muted';
+    },
+    onClose: () => { document.body.classList.remove('building'); renderList(); },
+  });
+  function openBuilder(opts) {
+    document.body.classList.add('building');
+    builder.open(opts);
+  }
+  $('new-workout').addEventListener('click', () => openBuilder());
 
   $('import-btn').addEventListener('click', () => $('import-file').click());
   $('import-file').addEventListener('change', async (e) => {
@@ -104,6 +141,7 @@ export function setupPlayer(deps) {
     try { audio = audio ?? new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch { /* no sound */ }
     run = new WorkoutRun(selected.workout, { ftp: ftp() });
     lastTarget = undefined; idleSince = null; autoPaused = false;
+    distance = 0; startedAt = Date.now();
     $('workout-picker').hidden = true;
     $('player').hidden = false;
     $('player-name').textContent = selected.workout.name;
@@ -128,7 +166,10 @@ export function setupPlayer(deps) {
     autoPaused = idleSince !== null && performance.now() - idleSince > 3000;
 
     const before = run.position.index;
-    if (!autoPaused) run.tick(dt, { power: r.power, cadence: r.cadence, heartRate: r.heartRate, speed: r.speed });
+    if (!autoPaused && !run.paused) {
+      distance += ((r.speed ?? 0) / 3.6) * dt;
+      run.tick(dt, { at: Date.now(), power: r.power, cadence: r.cadence, heartRate: r.heartRate, speed: r.speed, distance });
+    }
     const p = run.position;
     if (p.index !== before && !run.done) beep(1320, 250);
     else if (!p.done && p.remaining <= 3.5 && p.remaining > 0.5 && !run.paused && !autoPaused) beep();
@@ -163,25 +204,40 @@ export function setupPlayer(deps) {
     drawWorkout($('player-chart'), run.workout, { elapsed: run.elapsed, samples: run.samples, ftp: run.ftp, intensity: run.intensity });
   }
 
-  function finish() {
+  async function finish() {
     clearInterval(timer); timer = null;
     deps.erg.off();
-    const s = run.samples;
-    const avg = (k) => {
-      const v = s.map((x) => x[k]).filter((x) => x > 0);
-      return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null;
-    };
-    const avgP = avg('power'), avgHr = avg('heartRate'), avgCad = avg('cadence');
-    $('summary').hidden = false;
-    $('summary-text').textContent = [
-      `Time ${formatTime(run.elapsed)}`,
-      avgP ? `avg ${avgP} W` : null,
-      avgCad ? `${avgCad} rpm` : null,
-      avgHr ? `${avgHr} bpm` : null,
-    ].filter(Boolean).join(' · ');
     $('player-controls').hidden = true;
+    $('summary').hidden = false;
     beep(660, 400);
-    deps.onRunChange(false, run);
+    deps.onRunChange(false);
+    const samples = run.samples;
+    const sum = summarize(samples, run.ftp);
+    $('summary-text').textContent = [
+      `Time ${formatTime(sum.duration)}`,
+      sum.avgPower ? `avg ${sum.avgPower} W` : null,
+      sum.normalizedPower ? `NP ${sum.normalizedPower} W` : null,
+      sum.avgHeartRate ? `${sum.avgHeartRate} bpm` : null,
+      `${sum.kilojoules} kJ`,
+      sum.tss ? `TSS ${sum.tss}` : null,
+    ].filter(Boolean).join(' · ');
+    if (samples.length < 60) { $('summary-saved').textContent = 'Under a minute, so not saved.'; return; }
+    const ride = {
+      id: `ride-${startedAt}`,
+      name: run.workout.name,
+      startedAt,
+      ftp: run.ftp,
+      samples,
+      laps: lapsFromSamples(samples),
+      summary: sum,
+    };
+    try {
+      await saveRide(ride);
+      $('summary-saved').textContent = 'Saved to Ride history.';
+      deps.onRideSaved?.(ride);
+    } catch (err) {
+      $('summary-saved').textContent = `Couldn't save this ride: ${err.message}`;
+    }
   }
 
   function close() {
@@ -204,7 +260,7 @@ export function setupPlayer(deps) {
   $('int-down').addEventListener('click', () => { run.adjustIntensity(-0.05); applyTarget(); render(); });
   $('int-up').addEventListener('click', () => { run.adjustIntensity(0.05); applyTarget(); render(); });
   $('end').addEventListener('click', () => {
-    if (run.elapsed < 60) { close(); return; }
+    if (run.samples.length < 60) { close(); return; }
     finish();
   });
   $('close-summary').addEventListener('click', close);

@@ -82,3 +82,35 @@ body.running .erg { display: none; }
 body.running .metrics { grid-template-columns: repeat(4, 1fr); }
 body.running .metric { padding: 12px 4px; }
 body.running .value { font-size: clamp(2.2rem, 8vw, 4.5rem); }
+
+.summary-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.small-link { font-size: 0.85rem; }
+.ride-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ride { background: #12151b; border-radius: 10px; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ride-name { font-weight: 600; }
+.ride-meta { color: var(--muted); font-size: 0.85rem; margin-top: 2px; }
+.ride-actions { display: flex; gap: 8px; }
+.ride-actions button { min-width: 0; padding: 8px 12px; font-size: 0.9rem; }
+body.running #history { display: none; }
+
+.row-gap { display: flex; gap: 8px; flex-wrap: wrap; }
+.row-gap.end { justify-content: flex-end; }
+.builder-meta { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; }
+.builder-meta label, .step-fields label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 0.8rem; }
+.builder-meta input, .step-fields input {
+  background: #0f1115; color: var(--text); border: 1px solid #2b303b; border-radius: 8px; padding: 9px 10px; font-size: 1rem; width: 100%;
+}
+.builder-chart { width: 100%; height: 90px; }
+.builder-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.step-row { background: #12151b; border-radius: 10px; padding: 10px; display: grid; grid-template-columns: 90px 1fr auto; gap: 10px; align-items: end; border: 1px solid transparent; }
+.step-row.invalid { border-color: var(--bad); }
+.step-type { font-weight: 600; align-self: center; }
+.step-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.step-fields .step-label { grid-column: span 2; }
+.step-actions { display: flex; gap: 4px; }
+.step-actions button { min-width: 36px; padding: 8px; }
+@media (max-width: 700px) {
+  .step-row { grid-template-columns: 1fr; }
+  .builder-meta { grid-template-columns: 1fr; }
+}
+body.building #workout-picker, body.building #history, body.running #builder { display: none; }

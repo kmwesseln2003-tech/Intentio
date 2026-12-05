@@ -77,7 +77,7 @@ test('workout run: tick, pause, skip, back, intensity', () => {
   const r = new WorkoutRun(w, { ftp: 250 });
   r.tick(1, { power: 120 });
   assert.equal(r.elapsed, 1);
-  assert.deepEqual(r.samples[0], { t: 1, target: 125, power: 120 });
+  assert.deepEqual(r.samples[0], { t: 1, iv: 0, target: 125, power: 120 });
   r.paused = true; r.tick(1);
   assert.equal(r.elapsed, 1);
   r.paused = false;

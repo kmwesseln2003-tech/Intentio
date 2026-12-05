@@ -1,6 +1,7 @@
 import { Trainer, HeartRateMonitor, bluetoothAvailable } from './devices.js';
 import { clampTarget } from './control.js';
 import { setupPlayer } from './player.js';
+import { renderHistory, exportFit } from './history.js';
 
 const $ = (id) => document.getElementById(id);
 const demo = new URLSearchParams(location.search).has('demo');
@@ -192,4 +193,11 @@ setupPlayer({
     renderErg();
   },
   keepScreenOn,
+  onRideSaved: (ride) => {
+    renderHistory();
+    $('summary-fit').hidden = false;
+    $('summary-fit').onclick = () => exportFit(ride);
+  },
 });
+$('close-summary').addEventListener('click', () => ($('summary-fit').hidden = true));
+renderHistory();

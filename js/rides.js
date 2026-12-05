@@ -1,0 +1,87 @@
+// Saved rides: summary maths (pure) and IndexedDB storage (browser only).
+
+// Laps: one per workout interval, from the interval index stored on each sample.
+export function lapsFromSamples(samples) {
+  const laps = [];
+  samples.forEach((s, i) => {
+    const last = laps[laps.length - 1];
+    if (!last || s.iv !== samples[i - 1].iv) laps.push({ startIndex: i, endIndex: i });
+    else last.endIndex = i;
+  });
+  return laps;
+}
+
+export function normalizedPower(powers) {
+  if (powers.length < 30) return undefined;
+  const rolling = [];
+  let sum = 0;
+  for (let i = 0; i < powers.length; i++) {
+    sum += powers[i];
+    if (i >= 30) sum -= powers[i - 30];
+    if (i >= 29) rolling.push(sum / 30);
+  }
+  const mean4 = rolling.reduce((a, p) => a + p ** 4, 0) / rolling.length;
+  return Math.round(mean4 ** 0.25);
+}
+
+export function summarize(samples, ftp) {
+  const powers = samples.map((s) => s.power ?? 0);
+  const hrs = samples.map((s) => s.heartRate).filter((v) => v > 0);
+  const cads = samples.map((s) => s.cadence).filter((v) => v > 0);
+  const avg = (a) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : undefined);
+  const np = normalizedPower(powers);
+  const duration = samples.length;
+  const intensityFactor = np && ftp ? np / ftp : undefined;
+  return {
+    duration,
+    avgPower: avg(powers),
+    maxPower: powers.length ? Math.max(...powers) : undefined,
+    normalizedPower: np,
+    avgHeartRate: avg(hrs),
+    maxHeartRate: hrs.length ? Math.max(...hrs) : undefined,
+    avgCadence: avg(cads),
+    kilojoules: Math.round(powers.reduce((a, p) => a + p, 0) / 1000),
+    distanceKm: samples.length ? Math.round((samples[samples.length - 1].distance ?? 0) / 100) / 10 : 0,
+    tss: intensityFactor ? Math.round((duration * np * intensityFactor) / (ftp * 3600) * 100) : undefined,
+  };
+}
+
+export function fitFilename(ride) {
+  const d = new Date(ride.startedAt);
+  const pad = (n) => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
+  const name = ride.name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'ride';
+  return `Intentio_${stamp}_${name}.fit`;
+}
+
+// ---- IndexedDB ----
+const DB = 'intentio';
+const STORE = 'rides';
+
+function open() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id' });
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function tx(mode, fn) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const t = db.transaction(STORE, mode);
+    const result = fn(t.objectStore(STORE));
+    t.oncomplete = () => resolve(result.result ?? result);
+    t.onerror = () => reject(t.error);
+  });
+}
+
+export const saveRide = (ride) => tx('readwrite', (s) => s.put(ride));
+export const deleteRide = (id) => tx('readwrite', (s) => s.delete(id));
+export const getRide = (id) => tx('readonly', (s) => s.get(id));
+export async function listRides() {
+  const all = await tx('readonly', (s) => s.getAll());
+  // Keep the list light: drop samples.
+  return all.map(({ samples, ...rest }) => rest).sort((a, b) => b.startedAt - a.startedAt);
+}

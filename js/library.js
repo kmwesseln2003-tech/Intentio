@@ -1,6 +1,12 @@
 // Built-in workouts, in Intentio's JSON format (see workouts.js). Power is % of FTP.
 export const LIBRARY = [
   {
+    id: 'free-ride',
+    name: 'Free ride',
+    description: 'No targets, ERG off. Ride as long as you like and press End to save.',
+    steps: [{ minutes: 240, free: true, label: 'Free ride' }],
+  },
+  {
     id: 'endurance-45',
     name: 'Endurance 45',
     description: 'Steady zone 2 ride with a few short cadence lifts.',

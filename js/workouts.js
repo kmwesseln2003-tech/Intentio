@@ -162,8 +162,10 @@ export class WorkoutRun {
 
   tick(dt, reading = {}) {
     if (this.paused || this.done) return;
+    const iv = this.position.index;
+    const target = this.target;
     this.elapsed = Math.min(this.total, this.elapsed + dt);
-    this.samples.push({ t: this.elapsed, target: this.target, ...reading });
+    this.samples.push({ t: this.elapsed, iv, target, ...reading });
   }
 
   skip() {

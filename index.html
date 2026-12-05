@@ -71,11 +71,47 @@
     </div>
     <ul id="workout-list" class="workout-list"></ul>
     <div class="picker-actions">
-      <button id="import-btn" class="secondary">Import .zwo or .json</button>
+      <span class="row-gap">
+        <button id="new-workout" class="secondary">New workout</button>
+        <button id="import-btn" class="secondary">Import .zwo or .json</button>
+      </span>
       <input id="import-file" type="file" accept=".zwo,.json,.xml,application/json,text/xml" hidden>
       <button id="start-workout" disabled>Pick a workout</button>
     </div>
     <div id="import-msg" class="muted"></div>
+  </section>
+
+  <section class="panel" id="builder" hidden>
+    <div class="picker-head">
+      <div class="device-title" id="builder-title">New workout</div>
+      <span class="muted" id="builder-total"></span>
+    </div>
+    <div class="builder-meta">
+      <label><span>Name</span><input id="builder-name" type="text" placeholder="My workout"></label>
+      <label><span>Notes</span><input id="builder-desc" type="text" placeholder="Optional"></label>
+    </div>
+    <canvas id="builder-chart" class="builder-chart"></canvas>
+    <ol id="builder-steps" class="builder-steps"></ol>
+    <div class="row-gap">
+      <button class="secondary" data-add-step="steady">+ Steady</button>
+      <button class="secondary" data-add-step="ramp">+ Ramp</button>
+      <button class="secondary" data-add-step="intervals">+ Intervals</button>
+      <button class="secondary" data-add-step="free">+ Free ride</button>
+    </div>
+    <div id="builder-error" class="error-text"></div>
+    <div class="row-gap end">
+      <button id="builder-cancel" class="secondary">Cancel</button>
+      <button id="builder-save">Save workout</button>
+    </div>
+  </section>
+
+  <section class="panel" id="history">
+    <div class="picker-head">
+      <div class="device-title">Ride history</div>
+      <a class="muted small-link" href="https://connect.garmin.com/modern/import-data" target="_blank" rel="noopener">Garmin Connect import page ↗</a>
+    </div>
+    <ul id="ride-list" class="ride-list"></ul>
+    <div id="ride-empty" class="muted">No rides yet. Finish a workout and it will show up here.</div>
   </section>
 
   <section class="panel player" id="player" hidden>
@@ -104,7 +140,11 @@
     <div id="summary" class="summary" hidden>
       <div class="device-title">Workout complete</div>
       <div id="summary-text"></div>
-      <button id="close-summary">Done</button>
+      <div id="summary-saved" class="muted"></div>
+      <div class="summary-actions">
+        <button id="summary-fit" class="secondary" hidden>Export .fit</button>
+        <button id="close-summary">Done</button>
+      </div>
     </div>
   </section>
 

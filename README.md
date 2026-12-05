@@ -16,7 +16,7 @@ The page must be served over HTTPS (or `localhost`) for Bluetooth to work.
 - [x] Step 1: connect trainer + HR monitor, show live power / cadence / speed / heart rate
 - [x] Step 2: ERG mode (set target watts)
 - [x] Step 3: workout player
-- [ ] Step 4: save rides and export .fit/.tcx
+- [x] Step 4: save rides, export .fit, in-app workout builder
 
 ## Using it
 
@@ -30,6 +30,13 @@ The page must be served over HTTPS (or `localhost`) for Bluetooth to work.
 5. Set your **FTP**, pick a workout (or **Import** a Zwift `.zwo` or Intentio `.json` file) and press **Start**.
    ERG follows each interval automatically. Use −/+ to make the whole workout 5% easier or harder,
    Back/Skip to move between intervals. The timer pauses when you stop pedaling.
+
+6. Rides of a minute or more are saved on the device under **Ride history**. Tap **Export .fit**
+   (on iPad this opens the share sheet: choose *Save to Files*), then upload it at
+   Garmin Connect → Import Data, or to Strava. Rides are stored in this browser only, so export the ones you want to keep.
+
+**New workout** opens the builder: add Steady, Ramp, Intervals (repeats of on/off) and Free ride steps,
+with a live preview. Imported and built workouts can be edited later.
 
 ### Writing your own workout (.json)
 
@@ -58,5 +65,6 @@ No build step: it's plain HTML, CSS and JavaScript modules.
 
 ```sh
 npm start   # serves on http://localhost:8080
-npm test    # unit tests for the Bluetooth data parsers
+npm install # once, for Garmin's FIT SDK used in tests
+npm test    # unit tests (parsers, control commands, workouts, FIT export)
 ```
