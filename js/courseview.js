@@ -2,7 +2,7 @@
 // Tiles need no API key: Esri World Imagery / World Street Map for the ground,
 // AWS Terrain Tiles (terrarium) for 3D relief. MapLibre loads only when a map
 // view is opened, so the profile view and the rest of the app stay light.
-import { positionAt, headingAt } from './course.js?v=1796507677';
+import { positionAt, headingAt } from './course.js?v=1796508309';
 
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
 const TILES = {
@@ -79,13 +79,16 @@ export function createCourseView(container, course, { mode = 'map', base = 'sate
       version: 8,
       sky: { 'sky-color': '#6fa8dc', 'horizon-color': '#d6e6f3', 'sky-horizon-blend': 0.7, 'fog-color': '#d6e6f3', 'horizon-fog-blend': 0.4, 'fog-ground-blend': 0.85, 'atmosphere-blend': 0 },
       sources: {
-        base: { type: 'raster', tiles: [TILES[base] ?? TILES.satellite], tileSize: 256, maxzoom: 19, attribution: ATTRIBUTION },
+        // tileSize 128 makes MapLibre fetch one zoom level deeper than it would for
+        // 256 px tiles, so each image pixel lands on about one screen pixel on a
+        // Retina iPad instead of being stretched 2×. Esri imagery goes to z19.
+        base: { type: 'raster', tiles: [TILES[base] ?? TILES.satellite], tileSize: 128, maxzoom: 19, attribution: ATTRIBUTION },
         dem: { type: 'raster-dem', tiles: [TERRAIN], tileSize: 256, maxzoom: 15, encoding: 'terrarium' },
         route: { type: 'geojson', data: lineFrom(course, 0, course.distance) },
         ridden: { type: 'geojson', data: lineFrom(course, 0, 0) },
       },
       layers: [
-        { id: 'base', type: 'raster', source: 'base' },
+        { id: 'base', type: 'raster', source: 'base', paint: { 'raster-contrast': 0.08, 'raster-fade-duration': 0 } },
         { id: 'hillshade', type: 'hillshade', source: 'dem', layout: { visibility: 'none' }, paint: { 'hillshade-exaggeration': 0.35, 'hillshade-shadow-color': '#1a2433', 'hillshade-highlight-color': '#ffffff', 'hillshade-accent-color': '#3a4a5c' } },
         { id: 'route-casing', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#0b1220', 'line-width': 8, 'line-opacity': 0.6 } },
         { id: 'route', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#38bdf8', 'line-width': 5 } },

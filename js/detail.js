@@ -1,9 +1,9 @@
 // Post-ride summary screen: stats, power/HR graph, time in zones, lap table.
-import { drawLive } from './chart.js?v=1796507677';
-import { formatTime } from './workouts.js?v=1796507677';
-import { timeInPowerZones, lapStats, POWER_ZONES } from './rides.js?v=1796507677';
-import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796507677';
-import { distanceText } from './profile.js?v=1796507677';
+import { drawLive } from './chart.js?v=1796508309';
+import { formatTime } from './workouts.js?v=1796508309';
+import { timeInPowerZones, lapStats, POWER_ZONES } from './rides.js?v=1796508309';
+import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796508309';
+import { distanceText, elevText } from './profile.js?v=1796508309';
 
 const $ = (id) => document.getElementById(id);
 
@@ -42,6 +42,7 @@ export function showRideDetail(ride, { note = '', profile = {}, onExport } = {})
   const tiles = [
     ['Time', formatTime(s.duration)],
     ['Distance', s.distanceKm ? distanceText(s.distanceKm, profile.units) : undefined],
+    ['Climbed', ride.ascent ? elevText(ride.ascent, profile.units) : undefined],
     ['Avg power', s.avgPower && `${s.avgPower} W`],
     ['Norm. power', s.normalizedPower && `${s.normalizedPower} W`],
     ['Max power', s.maxPower && `${s.maxPower} W`],

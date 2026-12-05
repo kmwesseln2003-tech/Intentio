@@ -239,7 +239,7 @@ body.cp-full .cp-full-only { display: flex !important; }
 body.cp-full #cp-full { display: none; }
 body.cp-full .cp-map-wrap { position: fixed; inset: 0; height: auto; margin: 0; border-radius: 0; z-index: 50; }
 body.cp-full { overflow: hidden; }
-.cp-metrics { position: absolute; left: 10px; right: 10px; bottom: 34px; z-index: 2; gap: 8px; justify-content: center; flex-wrap: wrap; align-items: stretch; }
+.cp-metrics { position: absolute; left: 10px; right: 10px; bottom: calc(clamp(70px, 12vh, 110px) + 8px); z-index: 2; gap: 8px; justify-content: center; flex-wrap: wrap; align-items: stretch; }
 .cp-m { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 96px; padding: 6px 14px; border-radius: 12px;
   background: rgba(11, 14, 20, 0.72); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .cp-mv { font-size: clamp(1.8rem, 4.6vw, 3.2rem); font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; }
@@ -247,7 +247,10 @@ body.cp-full { overflow: hidden; }
 .cp-m-power .cp-mv { font-size: clamp(2.4rem, 7vw, 4.6rem); }
 .cp-mk { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: #b8c0cc; }
 .cp-m-pause { height: auto; align-self: stretch; font-size: 1rem; padding: 0 18px; }
-.cp-m-profile { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 28px; z-index: 2; opacity: 0.9; }
+.cp-m-ahead { position: absolute; left: 0; right: 0; bottom: 0; height: clamp(70px, 12vh, 110px); z-index: 2; flex-direction: column;
+  background: linear-gradient(rgba(11, 14, 20, 0), rgba(11, 14, 20, 0.75) 30%); }
+.cp-m-profile { width: 100%; flex: 1; min-height: 0; }
+.cp-m-ahead-label { position: absolute; left: 12px; top: 2px; font-size: 0.75rem; color: #d4dae3; text-transform: uppercase; letter-spacing: 0.06em; }
 body.cp-full .cp-overlay { top: max(10px, env(safe-area-inset-top)); }
-body.cp-full .cp-map-wrap .maplibregl-ctrl-bottom-right { bottom: 28px; }
+body.cp-full .cp-map-wrap .maplibregl-ctrl-bottom-right { bottom: clamp(70px, 12vh, 110px); }
 .cp-rider { width: 18px; height: 18px; border-radius: 50%; background: #f97316; border: 3px solid #fff; box-shadow: 0 0 0 8px rgba(249, 115, 22, 0.3), 0 2px 6px rgba(0, 0, 0, 0.5); }

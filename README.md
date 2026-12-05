@@ -67,7 +67,7 @@ remembered). Map shows the route from above with the ridden part in orange and a
 chase cam over real terrain that turns with the road. Both have the grade, distance and climbing on top,
 and a Satellite/Street switch. Choosing Map or 3D goes full screen with watts, rpm, heart rate, speed and
 ride time on top (✕ returns to the normal layout; ⤢ goes full screen again). Pinch or use − / + to zoom;
-the zoom is remembered for each view. No account or API key is needed: imagery comes from Esri World Imagery /
+the zoom is remembered for each view. A strip along the bottom shows the elevation for about the next 3 minutes. No account or API key is needed: imagery comes from Esri World Imagery /
 World Street Map and terrain from AWS Terrain Tiles, drawn with [MapLibre GL](https://maplibre.org/)
 (vendored in `vendor/maplibre`, BSD-3). The map needs an internet connection; without one, or for
 courses without coordinates (the built-in sample, or GPX imported before this feature: import again),

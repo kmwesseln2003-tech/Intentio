@@ -1,5 +1,5 @@
 // Rider settings kept in this browser: FTP, threshold HR, max HR.
-import { DEFAULT_PROFILE } from './zones.js?v=1796507677';
+import { DEFAULT_PROFILE } from './zones.js?v=1796508309';
 
 const KEY = 'intentio.profile';
 const LIMITS = { ftp: [50, 600], lthr: [100, 220], maxHr: [120, 230] };
@@ -34,5 +34,8 @@ export function speedText(kmh, units) {
 }
 export function distanceText(km, units) {
   return `${(units === 'mi' ? km / KM_PER_MI : km).toFixed(1)} ${units === 'mi' ? 'mi' : 'km'}`;
+}
+export function elevText(m, units) {
+  return units === 'mi' ? `${Math.round(m * 3.28084).toLocaleString()} ft` : `${Math.round(m).toLocaleString()} m`;
 }
 export const speedUnit = (units) => (units === 'mi' ? 'mph' : 'km/h');

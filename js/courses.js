@@ -1,12 +1,12 @@
 // Courses: GPX import, course list in Setup, and the course ride screen.
-import { parseGpx, buildCourse, CourseRun, STEP_M } from './course.js?v=1796507677';
-import { drawProfile, gradeColor } from './chart.js?v=1796507677';
-import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, lapsFromSamples, summarize } from './rides.js?v=1796507677';
-import { loadProfile, distanceText, KM_PER_MI } from './profile.js?v=1796507677';
-import { formatTime } from './workouts.js?v=1796507677';
-import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796507677';
-import { createCourseView, hasCoordinates } from './courseview.js?v=1796507677';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796507677';
+import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796508309';
+import { drawProfile, gradeColor } from './chart.js?v=1796508309';
+import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, lapsFromSamples, summarize } from './rides.js?v=1796508309';
+import { loadProfile, distanceText, elevText, KM_PER_MI } from './profile.js?v=1796508309';
+import { formatTime } from './workouts.js?v=1796508309';
+import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796508309';
+import { createCourseView, hasCoordinates } from './courseview.js?v=1796508309';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796508309';
 
 const $ = (id) => document.getElementById(id);
 const OPTS_KEY = 'intentio.courseOptions';
@@ -23,10 +23,6 @@ function sampleCourse() {
   let gain = 0;
   for (let i = 1; i < ele.length; i++) if (ele[i] > ele[i - 1]) gain += ele[i] - ele[i - 1];
   return { id: 'sample-rolling', name: 'Sample: rolling hills', step: STEP_M, ele, distance, gain: Math.round(gain), sample: true };
-}
-
-function elevText(m, units) {
-  return units === 'mi' ? `${Math.round(m * 3.28084).toLocaleString()} ft` : `${Math.round(m).toLocaleString()} m`;
 }
 
 // deps: { reading(), trainer: { setGrade(g), set(w), off(), canSimulate() }, onRunChange(running),
@@ -192,7 +188,7 @@ export function setupCourses(deps) {
       onError: () => { if (view === v) mapMsg('Some map tiles did not load. Check the connection.'); },
     });
     view = v;
-    if (full) requestAnimationFrame(() => v.setBottomInset(document.querySelector('.cp-metrics').getBoundingClientRect().height + 40));
+    if (full) requestAnimationFrame(() => v.setBottomInset(metricsInset()));
     if (run) render();
     v.ready.then(() => { if (view === v) mapMsg(''); }).catch((err) => {
       if (view !== v) return;
@@ -217,6 +213,9 @@ export function setupCourses(deps) {
   for (const b of document.querySelectorAll('#cp-views button')) b.addEventListener('click', () => { setView(b.dataset.view); if (b.dataset.view !== 'profile' && viewMode !== 'profile') setFull(true); });
   for (const b of document.querySelectorAll('#cp-views-full button')) b.addEventListener('click', () => setView(b.dataset.view));
 
+  // Room the number tiles and elevation strip take at the bottom of the map.
+  const metricsInset = () => $('cp-map-wrap').getBoundingClientRect().bottom - document.querySelector('.cp-metrics').getBoundingClientRect().top + 24;
+
   // Full screen: the map fills the screen with the ride numbers on top.
   function setFull(on) {
     if (on === full) return;
@@ -227,8 +226,7 @@ export function setupCourses(deps) {
     else if (doc.fullscreenElement) doc.exitFullscreen?.().catch(() => {});
     syncMetrics();
     requestAnimationFrame(() => {
-      const box = document.querySelector('.cp-metrics');
-      view?.setBottomInset(on && box ? box.getBoundingClientRect().height + 40 : 0);
+      view?.setBottomInset(on ? metricsInset() : 0);
       view?.resize();
       if (run) render();
     });
@@ -275,11 +273,19 @@ export function setupCourses(deps) {
       $('cp-o-done').textContent = $('cp-done').textContent;
       $('cp-o-left').textContent = $('cp-left').textContent;
       $('cp-o-climbed').textContent = elevText(run.climbed, units);
+      $('cp-o-elev').textContent = elevText(elevationAt(course, run.distance), units);
       view?.update(run.distance, deps.reading().speed);
       if (full) {
         $('cp-m-time').textContent = formatTime(run.samples.length);
         $('cp-m-pause').textContent = run.paused ? 'Resume' : 'Pause';
-        drawProfile($('cp-m-profile'), course, { position: run.distance });
+        // About the next 3 minutes at the current speed (1–6 km), in 500 m steps so it doesn't jitter.
+        const mps = (deps.reading().speed ?? 0) / 3.6;
+        const stepM = units === 'mi' ? KM_PER_MI * 500 : 500; // half-mile or 500 m steps
+        const next = Math.min(stepM * 12, Math.max(stepM * 2, Math.round((mps * 180) / stepM) * stepM));
+        const from = Math.max(0, run.distance - next * 0.1);
+        const to = Math.min(course.distance, from + next * 1.1);
+        drawProfile($('cp-m-profile'), course, { from, to, position: run.distance });
+        $('cp-m-ahead-label').textContent = `Next ${distanceText(next / 1000, units)}${mps > 1 ? ` · about ${Math.round(next / mps / 60)} min` : ''}`;
         syncMetrics();
       }
     }

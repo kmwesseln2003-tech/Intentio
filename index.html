@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f1115">
   <title>Intentio</title>
-  <link rel="stylesheet" href="style.css?v=1796507677">
+  <link rel="stylesheet" href="style.css?v=1796508309">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -21,7 +21,7 @@
     </nav>
     <span class="conn" id="conn-trainer" title="Trainer">● Trainer</span>
     <span class="conn" id="conn-hr" title="Heart rate">● HR</span>
-    <span id="version" class="muted small-text">v07677</span>
+    <span id="version" class="muted small-text">v08309</span>
     <span id="offline" class="muted small-text" hidden>Works offline</span>
   </header>
 
@@ -101,6 +101,7 @@
           <div><span class="stat-k">Done</span><span id="cp-o-done"></span></div>
           <div><span class="stat-k">To go</span><span id="cp-o-left"></span></div>
           <div><span class="stat-k">Climbed</span><span id="cp-o-climbed"></span></div>
+          <div><span class="stat-k">Elevation</span><span id="cp-o-elev"></span></div>
         </div>
       </div>
       <div class="cp-map-msg muted small-text" id="cp-map-msg"></div>
@@ -122,7 +123,10 @@
         <div class="cp-m"><span class="cp-mv" id="cp-m-time">0:00</span><span class="cp-mk">time</span></div>
         <button id="cp-m-pause" class="cp-tool cp-m-pause">Pause</button>
       </div>
-      <canvas id="cp-m-profile" class="cp-m-profile cp-full-only"></canvas>
+      <div class="cp-m-ahead cp-full-only">
+        <span class="cp-m-ahead-label" id="cp-m-ahead-label">Next 2 km</span>
+        <canvas id="cp-m-profile" class="cp-m-profile"></canvas>
+      </div>
     </div>
     <div class="course-top" id="cp-top">
       <div>
@@ -231,7 +235,7 @@
         <label class="ftp">Threshold HR <input id="lthr" type="number" inputmode="numeric" min="100" max="220" placeholder="–"></label>
         <label class="ftp">Max HR <input id="maxhr" type="number" inputmode="numeric" min="120" max="230" placeholder="–"></label>
         <label class="ftp">Units
-          <select id="units"><option value="km">km, km/h</option><option value="mi">miles, mph</option></select>
+          <select id="units"><option value="mi">miles, mph, feet</option><option value="km">km, km/h, meters</option></select>
         </label>
         <label class="ftp">Power display
           <select id="smooth"><option value="0">Instant</option><option value="3">3 s average</option><option value="5">5 s average</option></select>
@@ -316,6 +320,6 @@
   </section>
   </div>
 
-  <script type="module" src="js/app.js?v=1796507677"></script>
+  <script type="module" src="js/app.js?v=1796508309"></script>
 </body>
 </html>
