@@ -33,9 +33,7 @@ button:disabled { opacity: 0.5; }
 .label { color: var(--muted); margin-top: 8px; font-size: 1rem; text-transform: uppercase; letter-spacing: 0.08em; }
 .power .value { color: var(--power); }
 .hr .value { color: var(--hr); }
-@media (orientation: landscape) and (min-width: 900px) {
-  .metrics { grid-template-columns: repeat(4, 1fr); }
-}
+
 
 .erg { background: var(--card); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
 .erg-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
@@ -137,3 +135,67 @@ body.building #workout-picker, body.building #history, body.running #builder { d
 .diag summary { cursor: pointer; color: var(--muted); }
 .diag-out { white-space: pre-wrap; font-size: 0.8rem; color: var(--muted); margin: 0; }
 .diag-out:empty { display: none; }
+
+/* ---- Tabs ---- */
+.tabs { display: flex; gap: 4px; background: var(--card); border-radius: 10px; padding: 4px; margin-left: 8px; }
+.tab-btn { min-width: 88px; padding: 8px 14px; background: transparent; color: var(--muted); }
+.tab-btn.active { background: var(--accent); color: white; }
+.conn { font-size: 0.85rem; color: var(--muted); cursor: pointer; }
+.conn.connected { color: var(--ok); }
+.conn.connecting, .conn.reconnecting { color: var(--warn); }
+.tab { display: flex; flex-direction: column; gap: 16px; }
+body[data-tab="ride"] #tab-setup, body[data-tab="setup"] #tab-ride { display: none; }
+.ride-side { display: flex; flex-direction: column; gap: 16px; }
+body.running #live { display: none; }
+.live-chart { width: 100%; height: clamp(140px, 30vh, 320px); }
+.legend-power { color: var(--power); }
+.legend-hr { color: var(--hr); }
+
+/* ---- Interval progress ---- */
+.iv-progress { grid-area: progress; height: 8px; background: #2b303b; border-radius: 4px; overflow: hidden; }
+.iv-progress span { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.9s linear; }
+.interval { grid-template-areas: "label target" "remaining sub" "progress progress" "next next"; }
+
+/* ---- Power colour vs target ---- */
+.metric.power.on .value { color: var(--ok); }
+.metric.power.low .value { color: var(--warn); }
+.metric.power.high .value { color: var(--bad); }
+
+/* ---- iPad / big screens in landscape: workout left, numbers right ---- */
+@media (orientation: landscape) and (min-width: 900px) {
+  #tab-ride { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; gap: 16px; }
+  body[data-tab="setup"] #tab-ride { display: none; }
+  #tab-ride > #player, #tab-ride > #live { grid-column: 1; grid-row: 1; }
+  #tab-ride > .ride-side { grid-column: 2; grid-row: 1; }
+  .ride-side .metrics, body.running .ride-side .metrics { grid-template-columns: 1fr 1fr; }
+  .ride-side .metric { padding: 18px 6px; }
+  .ride-side .value, body.running .ride-side .value { font-size: clamp(3rem, 6.5vw, 6.5rem); }
+  .ride-side .metric.power { grid-column: span 2; }
+  .ride-side .metric.power .value { font-size: clamp(4rem, 9vw, 9rem); }
+  .player-chart { height: clamp(160px, 34vh, 360px); }
+  .iv-remaining { font-size: clamp(3rem, 7vw, 6rem); }
+  .iv-target { font-size: clamp(2.4rem, 5vw, 4.5rem); }
+}
+
+/* ---- Ride summary ---- */
+body.detail #player, body.detail #live, body.detail .ride-side { display: none !important; }
+@media (orientation: landscape) and (min-width: 900px) { body.detail #tab-ride { display: flex; align-items: stretch; } body[data-tab="setup"].detail #tab-ride { display: none; } }
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.stat { background: #12151b; border-radius: 10px; padding: 10px 12px; }
+.stat-v { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stat-k { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }
+.legend-target { color: rgba(59,130,246,0.8); }
+.zones-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.device-title.small { font-size: 0.9rem; margin-bottom: 6px; }
+.zone-bar.big { height: 28px; }
+.zone-list { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.8rem; color: var(--muted); margin-top: 6px; }
+.zone-list b { color: var(--text); }
+.p1 { background: #6b7280; } .p2 { background: #3b82f6; } .p3 { background: #22c55e; }
+.p4 { background: #facc15; } .p5 { background: #f97316; } .p6 { background: #ef4444; }
+.table-wrap { overflow-x: auto; }
+.laps { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 0.95rem; }
+.laps th { text-align: left; color: var(--muted); font-weight: 500; font-size: 0.8rem; padding: 6px 8px; border-bottom: 1px solid #2b303b; }
+.laps td { padding: 7px 8px; border-bottom: 1px solid #1f232b; }
+.ride { cursor: pointer; }
+.ftp select { background: #0f1115; color: var(--text); border: 1px solid #2b303b; border-radius: 8px; padding: 8px; font-size: 1rem; }
+.metric .value { transition: color 0.3s; }

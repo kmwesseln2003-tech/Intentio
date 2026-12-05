@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f1115">
   <title>Intentio</title>
-  <link rel="stylesheet" href="style.css?v=1796502971">
+  <link rel="stylesheet" href="style.css?v=1796503988">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -15,7 +15,13 @@
   <header>
     <h1>Intentio</h1>
     <span id="mode" class="muted"></span>
-    <span id="version" class="muted small-text">v02971</span>
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn" data-tab="ride" role="tab">Ride</button>
+      <button class="tab-btn" data-tab="setup" role="tab">Setup</button>
+    </nav>
+    <span class="conn" id="conn-trainer" title="Trainer">● Trainer</span>
+    <span class="conn" id="conn-hr" title="Heart rate">● HR</span>
+    <span id="version" class="muted small-text">v03988</span>
     <span id="offline" class="muted small-text" hidden>Works offline</span>
   </header>
 
@@ -26,6 +32,97 @@
     (A Home Screen icon added from Safari opens without Bluetooth, so on iPad open Intentio in Bluefy.)
   </div>
 
+  <div class="tab" id="tab-ride">
+  <section class="panel ride-detail" id="ride-detail" hidden>
+    <div class="picker-head">
+      <div><span class="device-title" id="rd-name"></span> <span class="muted" id="rd-date"></span></div>
+      <span class="row-gap">
+        <button id="rd-export" class="secondary">Export .fit</button>
+        <button id="rd-close">Done</button>
+      </span>
+    </div>
+    <div id="rd-note" class="muted small-text"></div>
+    <div class="stats" id="rd-stats"></div>
+    <div class="muted small-text"><span class="legend-power">━ power</span> <span class="legend-hr">━ heart rate</span> <span class="legend-target">▇ target</span></div>
+    <canvas id="rd-chart" class="live-chart"></canvas>
+    <div class="zones-grid">
+      <div><div class="device-title small">Time in power zones</div><div id="rd-power-zones" class="zone-bar big"></div><div id="rd-power-zones-list" class="zone-list"></div></div>
+      <div id="rd-hr-block"><div class="device-title small">Time in heart rate zones</div><div id="rd-hr-zones" class="zone-bar big"></div><div id="rd-hr-zones-list" class="zone-list"></div></div>
+    </div>
+    <div class="table-wrap"><table id="rd-laps" class="laps"></table></div>
+  </section>
+  <section class="panel player" id="player" hidden>
+    <div class="player-head">
+      <div><span class="device-title" id="player-name"></span> <span class="muted" id="elapsed"></span></div>
+      <span class="muted small-text"><span>━ power</span> <span class="legend-hr">━ heart rate</span></span>
+      <span id="player-state" class="warn-text"></span>
+    </div>
+    <div class="interval">
+      <div class="iv-label" id="iv-label"></div>
+      <div class="iv-remaining" id="iv-remaining"></div>
+      <div class="iv-progress"><span id="iv-progress"></span></div>
+      <div class="iv-target" id="iv-target"></div>
+      <div class="muted iv-sub" id="iv-sub"></div>
+      <div class="muted" id="iv-next"></div>
+    </div>
+    <canvas id="player-chart" class="player-chart"></canvas>
+    <div class="player-controls" id="player-controls">
+      <button id="back" class="secondary">⏮ Back</button>
+      <button id="pause" class="secondary">Pause</button>
+      <button id="skip" class="secondary">Skip ⏭</button>
+      <span class="intensity">
+        <button id="int-down" class="secondary small">−</button>
+        <span id="intensity">100%</span>
+        <button id="int-up" class="secondary small">+</button>
+      </span>
+      <button id="end" class="danger">End</button>
+    </div>
+
+  </section>
+
+  <section class="panel" id="live">
+    <div class="picker-head">
+      <div class="device-title">Live</div>
+      <span class="muted small-text"><span class="legend-power">━ power</span> <span class="legend-hr">━ heart rate</span> · last 10 min</span>
+    </div>
+    <canvas id="live-chart" class="live-chart"></canvas>
+    <div class="muted small-text" id="live-hint">Pick a workout in Setup, or turn on ERG below to ride to a fixed power.</div>
+  </section>
+
+  <div class="ride-side">
+  <div class="metrics">
+    <div class="metric power"><div class="value" id="power">--</div><div class="label">watts <span id="power-target"></span></div></div>
+    <div class="metric"><div class="value" id="cadence">--</div><div class="label">rpm</div></div>
+    <div class="metric hr" id="hr-tile"><div class="value" id="heartRate">--</div><div class="label">bpm <span id="hr-zone"></span></div></div>
+    <div class="metric"><div class="value" id="speed">--</div><div class="label">km/h</div></div>
+  </div>
+
+  <section class="erg" id="erg">
+    <div class="erg-head">
+      <div>
+        <div class="device-title">ERG mode</div>
+        <div class="device-status" id="erg-status">Connect the trainer to use ERG</div>
+      </div>
+      <span class="row-gap">
+        <button id="calibrate" class="secondary" hidden>Calibrate</button>
+        <button id="erg-toggle" class="secondary" disabled>Turn on</button>
+      </span>
+    </div>
+    <div class="erg-controls">
+      <button class="step" data-step="-25" disabled>−25</button>
+      <button class="step" data-step="-5" disabled>−5</button>
+      <label class="target">
+        <input id="erg-target" type="number" inputmode="numeric" min="0" max="2000" step="5" value="150" disabled>
+        <span>W target</span>
+      </label>
+      <button class="step" data-step="5" disabled>+5</button>
+      <button class="step" data-step="25" disabled>+25</button>
+    </div>
+  </section>
+  </div>
+  </div>
+
+  <div class="tab" id="tab-setup">
   <section class="devices">
     <div class="device" id="trainer-card">
       <div>
@@ -54,36 +151,6 @@
     <pre id="diag-out" class="diag-out"></pre>
   </details>
 
-  <main class="metrics">
-    <div class="metric power"><div class="value" id="power">--</div><div class="label">watts <span id="power-target"></span></div></div>
-    <div class="metric"><div class="value" id="cadence">--</div><div class="label">rpm</div></div>
-    <div class="metric hr" id="hr-tile"><div class="value" id="heartRate">--</div><div class="label">bpm <span id="hr-zone"></span></div></div>
-    <div class="metric"><div class="value" id="speed">--</div><div class="label">km/h</div></div>
-  </main>
-
-  <section class="erg" id="erg">
-    <div class="erg-head">
-      <div>
-        <div class="device-title">ERG mode</div>
-        <div class="device-status" id="erg-status">Connect the trainer to use ERG</div>
-      </div>
-      <span class="row-gap">
-        <button id="calibrate" class="secondary" hidden>Calibrate</button>
-        <button id="erg-toggle" class="secondary" disabled>Turn on</button>
-      </span>
-    </div>
-    <div class="erg-controls">
-      <button class="step" data-step="-25" disabled>−25</button>
-      <button class="step" data-step="-5" disabled>−5</button>
-      <label class="target">
-        <input id="erg-target" type="number" inputmode="numeric" min="0" max="2000" step="5" value="150" disabled>
-        <span>W target</span>
-      </label>
-      <button class="step" data-step="5" disabled>+5</button>
-      <button class="step" data-step="25" disabled>+25</button>
-    </div>
-  </section>
-
   <section class="panel" id="workout-picker">
     <div class="picker-head">
       <div class="device-title">Workouts</div>
@@ -91,6 +158,9 @@
         <label class="ftp">FTP <input id="ftp" type="number" inputmode="numeric" min="50" max="600"> W</label>
         <label class="ftp">Threshold HR <input id="lthr" type="number" inputmode="numeric" min="100" max="220" placeholder="–"></label>
         <label class="ftp">Max HR <input id="maxhr" type="number" inputmode="numeric" min="120" max="230" placeholder="–"></label>
+        <label class="ftp">Power display
+          <select id="smooth"><option value="0">Instant</option><option value="3">3 s average</option><option value="5">5 s average</option></select>
+        </label>
       </div>
     </div>
     <div id="zones-text" class="muted small-text"></div>
@@ -140,44 +210,8 @@
     <ul id="ride-list" class="ride-list"></ul>
     <div id="ride-empty" class="muted">No rides yet. Finish a workout and it will show up here.</div>
   </section>
+  </div>
 
-  <section class="panel player" id="player" hidden>
-    <div class="player-head">
-      <div><span class="device-title" id="player-name"></span> <span class="muted" id="elapsed"></span></div>
-      <span id="player-state" class="warn-text"></span>
-    </div>
-    <div class="interval">
-      <div class="iv-label" id="iv-label"></div>
-      <div class="iv-remaining" id="iv-remaining"></div>
-      <div class="iv-target" id="iv-target"></div>
-      <div class="muted iv-sub" id="iv-sub"></div>
-      <div class="muted" id="iv-next"></div>
-    </div>
-    <canvas id="player-chart" class="player-chart"></canvas>
-    <div class="player-controls" id="player-controls">
-      <button id="back" class="secondary">⏮ Back</button>
-      <button id="pause" class="secondary">Pause</button>
-      <button id="skip" class="secondary">Skip ⏭</button>
-      <span class="intensity">
-        <button id="int-down" class="secondary small">−</button>
-        <span id="intensity">100%</span>
-        <button id="int-up" class="secondary small">+</button>
-      </span>
-      <button id="end" class="danger">End</button>
-    </div>
-    <div id="summary" class="summary" hidden>
-      <div class="device-title">Workout complete</div>
-      <div id="summary-text"></div>
-      <div id="summary-zones" class="zone-bar"></div>
-      <div id="summary-saved" class="muted"></div>
-      <div class="summary-actions">
-        <button id="summary-fit" class="secondary" hidden>Export .fit</button>
-        <button id="close-summary">Done</button>
-      </div>
-    </div>
-  </section>
-
-
-  <script type="module" src="js/app.js?v=1796502971"></script>
+  <script type="module" src="js/app.js?v=1796503988"></script>
 </body>
 </html>

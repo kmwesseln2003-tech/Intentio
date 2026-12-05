@@ -1,9 +1,11 @@
-import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796502971';
-import { clampTarget } from './control.js?v=1796502971';
-import { setupPlayer } from './player.js?v=1796502971';
-import { renderHistory, exportFit } from './history.js?v=1796502971';
-import { hrZone, HR_ZONES } from './zones.js?v=1796502971';
-import { loadProfile } from './profile.js?v=1796502971';
+import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796503988';
+import { clampTarget } from './control.js?v=1796503988';
+import { setupPlayer } from './player.js?v=1796503988';
+import { renderHistory, exportFit } from './history.js?v=1796503988';
+import { hrZone, HR_ZONES } from './zones.js?v=1796503988';
+import { loadProfile } from './profile.js?v=1796503988';
+import { drawLive, zoneColor } from './chart.js?v=1796503988';
+import { showRideDetail, hideRideDetail } from './detail.js?v=1796503988';
 
 let profile = loadProfile();
 let lowCadenceSince = null;
@@ -12,9 +14,39 @@ const $ = (id) => document.getElementById(id);
 const demo = new URLSearchParams(location.search).has('demo');
 
 const latest = {};
+let currentTarget = null;   // watts the trainer is holding, if any
+const recentPower = [];     // [{ at, power }] for 3 s smoothing
+const live = [];            // 1 Hz history for the live chart (last 10 min)
+
+// Power display smoothing: 0 = instant (every Bluetooth update), else seconds.
+let smoothSec = Number(localStorage.getItem('intentio.smooth') ?? 0);
+function smoothedPower() {
+  const now = Date.now();
+  const keep = Math.max(smoothSec * 1000, 1);
+  while (recentPower.length > 1 && now - recentPower[0].at > keep) recentPower.shift();
+  if (!recentPower.length) return undefined;
+  return recentPower.reduce((a, r) => a + r.power, 0) / recentPower.length;
+}
+
+function colourPower(p) {
+  const tile = document.querySelector('.metric.power');
+  tile.classList.remove('on', 'low', 'high');
+  const value = tile.querySelector('.value');
+  value.style.color = '';
+  if (p === undefined) return;
+  if (!currentTarget) { if (p > 0) value.style.color = zoneColor(p / profile.ftp); return; }
+  const ratio = p / currentTarget;
+  tile.classList.add(ratio < 0.95 ? 'low' : ratio > 1.05 ? 'high' : 'on');
+}
+
 function show(data) {
   Object.assign(latest, data);
-  if (data.power !== undefined) $('power').textContent = Math.round(data.power);
+  if (data.power !== undefined) {
+    recentPower.push({ at: Date.now(), power: data.power });
+    const p = smoothedPower();
+    $('power').textContent = Math.round(p);
+    colourPower(p);
+  }
   if (data.cadence !== undefined) $('cadence').textContent = Math.round(data.cadence);
   if (data.speed !== undefined) $('speed').textContent = data.speed.toFixed(1);
   if (data.heartRate !== undefined && data.heartRate > 0) {
@@ -38,6 +70,7 @@ function statusHandler(kind) {
     };
     el.textContent = labels[state] ?? state;
     el.className = `device-status ${state}`;
+    $(`conn-${kind}`).className = `conn ${state}`;
     btn.textContent = state === 'connected' || state === 'reconnecting' ? 'Disconnect' : 'Connect';
     btn.classList.toggle('secondary', btn.textContent === 'Disconnect');
     btn.disabled = state === 'connecting';
@@ -233,19 +266,48 @@ setupPlayer({
   },
   onRunChange: (running) => {
     document.body.classList.toggle('running', running);
-    if (running) erg.on = false;
+    if (running) { erg.on = false; showTab('ride'); }
+    currentTarget = null;
     renderErg();
   },
+  onTarget: (w) => { currentTarget = w; },
   keepScreenOn,
   onProfile: (p) => { profile = p; },
-  onRideSaved: (ride) => {
-    renderHistory();
-    $('summary-fit').hidden = false;
-    $('summary-fit').onclick = () => exportFit(ride);
+  onFinished: (ride, note, saved) => {
+    if (saved) renderHistory();
+    showTab('ride');
+    showRideDetail(ride, { note, profile, onExport: saved ? exportFit : null });
   },
 });
-$('close-summary').addEventListener('click', () => ($('summary-fit').hidden = true));
-renderHistory();
+$('rd-close').addEventListener('click', hideRideDetail);
+renderHistory({
+  onOpen: (ride) => { showTab('ride'); showRideDetail(ride, { profile, onExport: exportFit }); },
+});
+
+$('smooth').value = String(smoothSec);
+$('smooth').addEventListener('change', () => { smoothSec = Number($('smooth').value); localStorage.setItem('intentio.smooth', String(smoothSec)); });
+
+// ---- Tabs ----
+function showTab(name) {
+  document.body.dataset.tab = name;
+  document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+  sessionStorage.setItem('intentio.tab', name);
+  window.dispatchEvent(new Event('resize')); // redraw charts at their new size
+}
+document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+document.querySelectorAll('.conn').forEach((c) => c.addEventListener('click', () => showTab('setup')));
+showTab(sessionStorage.getItem('intentio.tab') || 'setup');
+
+// ---- Live chart (outside workouts) ----
+setInterval(() => {
+  const ergTarget = erg.on ? Number($('erg-target').value) : null;
+  if (!document.body.classList.contains('running')) currentTarget = ergTarget;
+  live.push({ at: Date.now(), power: latest.power, heartRate: latest.heartRate, target: currentTarget });
+  while (live.length > 600) live.shift();
+  if (document.body.dataset.tab === 'ride' && !document.body.classList.contains('running')) {
+    drawLive($('live-chart'), live, { ftp: profile.ftp, maxHr: profile.maxHr });
+  }
+}, 1000);
 
 // Offline: cache the app so it opens without a connection.
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

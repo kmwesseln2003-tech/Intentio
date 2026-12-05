@@ -1,5 +1,5 @@
 // Draws the workout profile (target blocks), progress, and actual power on a canvas.
-import { totalDuration } from './workouts.js?v=1796502971';
+import { totalDuration } from './workouts.js?v=1796503988';
 
 export function zoneColor(fraction) {
   if (fraction === null) return '#4b5563';
@@ -71,9 +71,63 @@ export function drawWorkout(canvas, workout, opts = {}) {
     ctx.stroke();
   }
 
+  // Heart rate, on its own scale (60 bpm at the bottom to max HR at the top)
+  drawHr(ctx, samples.map((s) => ({ x: x(s.t), hr: s.heartRate })), h, opts.maxHr);
+
   // Progress cursor
   if (opts.elapsed !== undefined) {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(x(opts.elapsed) - 1, 0, 2, h);
   }
+}
+
+function drawHr(ctx, points, h, maxHr) {
+  const pts = points.filter((p) => p.hr > 0);
+  if (pts.length < 2) return;
+  const lo = 60;
+  const hi = Math.max(maxHr || 190, ...pts.map((p) => p.hr + 5));
+  ctx.strokeStyle = '#f87171';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  pts.forEach((p, i) => {
+    const py = h - ((p.hr - lo) / (hi - lo)) * h;
+    if (i === 0) ctx.moveTo(p.x, py); else ctx.lineTo(p.x, py);
+  });
+  ctx.stroke();
+}
+
+// Rolling chart of the last `windowSec` seconds: power (yellow) and HR (red).
+// samples: [{ at (ms), power, heartRate, target }]
+export function drawLive(canvas, samples, { ftp = 200, maxHr, windowSec = 600, now = Date.now() } = {}) {
+  const { ctx, w, h } = setup(canvas);
+  const x = (at) => w - ((now - at) / 1000 / windowSec) * w;
+  const recent = samples.filter((s) => now - s.at <= windowSec * 1000);
+  const top = Math.max(ftp * 1.3, ...recent.map((s) => (s.power ?? 0) * 1.05), ...recent.map((s) => (s.target ?? 0) * 1.1));
+  const y = (p) => h - (p / top) * h;
+
+  // grid: FTP line and minute ticks
+  ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(0, y(ftp)); ctx.lineTo(w, y(ftp)); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(255,255,255,0.06)';
+  for (let m = 1; m < windowSec / 60; m++) ctx.fillRect(w - (m * 60 / windowSec) * w, 0, 1, h);
+
+  // target as a stepped area
+  const withTarget = recent.filter((s) => s.target);
+  if (withTarget.length > 1) {
+    ctx.fillStyle = 'rgba(59,130,246,0.25)';
+    ctx.beginPath(); ctx.moveTo(x(withTarget[0].at), h);
+    for (const s of withTarget) ctx.lineTo(x(s.at), y(s.target));
+    ctx.lineTo(x(withTarget[withTarget.length - 1].at), h); ctx.closePath(); ctx.fill();
+  }
+
+  const power = recent.filter((s) => s.power !== undefined);
+  if (power.length > 1) {
+    ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    power.forEach((s, i) => (i ? ctx.lineTo(x(s.at), y(s.power)) : ctx.moveTo(x(s.at), y(s.power))));
+    ctx.stroke();
+  }
+  drawHr(ctx, recent.map((s) => ({ x: x(s.at), hr: s.heartRate })), h, maxHr);
 }

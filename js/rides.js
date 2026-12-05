@@ -35,7 +35,7 @@ export function summarize(samples, ftp) {
   return {
     duration,
     avgPower: avg(powers),
-    maxPower: powers.length ? Math.max(...powers) : undefined,
+    maxPower: powers.length ? Math.round(Math.max(...powers)) : undefined,
     normalizedPower: np,
     avgHeartRate: avg(hrs),
     maxHeartRate: hrs.length ? Math.max(...hrs) : undefined,
@@ -84,4 +84,47 @@ export async function listRides() {
   const all = await tx('readonly', (s) => s.getAll());
   // Keep the list light: drop samples.
   return all.map(({ samples, ...rest }) => rest).sort((a, b) => b.startedAt - a.startedAt);
+}
+
+// Power zones as % of FTP (Coggan-style, matching the chart colours).
+export const POWER_ZONES = [
+  { zone: 1, name: 'Recovery', upTo: 0.6 },
+  { zone: 2, name: 'Endurance', upTo: 0.76 },
+  { zone: 3, name: 'Tempo', upTo: 0.9 },
+  { zone: 4, name: 'Threshold', upTo: 1.05 },
+  { zone: 5, name: 'VO2 max', upTo: 1.2 },
+  { zone: 6, name: 'Anaerobic', upTo: Infinity },
+];
+
+export function powerZone(watts, ftp) {
+  if (!(watts > 0) || !ftp) return null;
+  return POWER_ZONES.find((z) => watts / ftp < z.upTo).zone;
+}
+
+export function timeInPowerZones(samples, ftp) {
+  const out = POWER_ZONES.map(() => 0);
+  for (const s of samples) {
+    const z = powerZone(s.power, ftp);
+    if (z) out[z - 1] += 1;
+  }
+  return out;
+}
+
+// Per-lap averages for the lap table.
+export function lapStats(samples, laps) {
+  const avg = (a) => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : undefined);
+  return laps.map((lap, i) => {
+    const part = samples.slice(lap.startIndex, lap.endIndex + 1);
+    const vals = (k, pos = false) => part.map((s) => s[k]).filter((v) => v !== undefined && v !== null && (!pos || v > 0));
+    return {
+      index: i + 1,
+      iv: part[0]?.iv,
+      duration: part.length,
+      avgPower: avg(vals('power')),
+      avgTarget: avg(vals('target', true)),
+      avgHeartRate: avg(vals('heartRate', true)),
+      maxHeartRate: vals('heartRate', true).length ? Math.max(...vals('heartRate', true)) : undefined,
+      avgCadence: avg(vals('cadence', true)),
+    };
+  });
 }

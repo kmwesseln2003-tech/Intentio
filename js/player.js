@@ -1,11 +1,11 @@
 // Workout picker and player screen.
-import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796502971';
-import { LIBRARY } from './library.js?v=1796502971';
-import { drawWorkout } from './chart.js?v=1796502971';
-import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796502971';
-import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796502971';
-import { loadProfile, saveProfile } from './profile.js?v=1796502971';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796502971';
+import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796503988';
+import { LIBRARY } from './library.js?v=1796503988';
+import { drawWorkout } from './chart.js?v=1796503988';
+import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796503988';
+import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796503988';
+import { loadProfile, saveProfile } from './profile.js?v=1796503988';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796503988';
 
 const $ = (id) => document.getElementById(id);
 const CUSTOM_KEY = 'intentio.workouts';
@@ -221,30 +221,19 @@ export function setupPlayer(deps) {
       : run.lowCadence ? 'Cadence low: target eased. Spin above 70 rpm'
       : run.rampLeft > 0 ? 'Easing back in…' : '';
     $('power-target').textContent = run.target === null ? '' : `/ ${run.target}`;
-    drawWorkout($('player-chart'), run.workout, { elapsed: run.elapsed, samples: run.samples, ftp: run.ftp, intensity: run.intensity });
+    drawWorkout($('player-chart'), run.workout, { elapsed: run.elapsed, samples: run.samples, ftp: run.ftp, intensity: run.intensity, maxHr: run.profile.maxHr });
+    $('iv-progress').style.width = p.done ? '100%' : `${(p.into / p.interval.duration) * 100}%`;
+    deps.onTarget?.(run.paused || autoPaused ? null : run.target);
   }
 
   async function finish() {
     clearInterval(timer); timer = null;
     deps.erg.off();
-    $('player-controls').hidden = true;
-    $('summary').hidden = false;
     beep(660, 400);
-    deps.onRunChange(false);
     const samples = run.samples;
     const sum = summarize(samples, run.ftp);
     sum.timeInZones = hrZoneRanges(run.profile) ? timeInZones(samples, run.profile) : null;
     sum.hrEfficiency = hrEfficiency(samples);
-    renderZoneBar($('summary-zones'), sum.timeInZones);
-    $('summary-text').textContent = [
-      `Time ${formatTime(sum.duration)}`,
-      sum.avgPower ? `avg ${sum.avgPower} W` : null,
-      sum.normalizedPower ? `NP ${sum.normalizedPower} W` : null,
-      sum.avgHeartRate ? `${sum.avgHeartRate} bpm` : null,
-      `${sum.kilojoules} kJ`,
-      sum.tss ? `TSS ${sum.tss}` : null,
-    ].filter(Boolean).join(' · ');
-    if (samples.length < 60) { $('summary-saved').textContent = 'Under a minute, so not saved.'; return; }
     const ride = {
       id: `ride-${startedAt}`,
       name: run.workout.name,
@@ -254,28 +243,28 @@ export function setupPlayer(deps) {
       laps: lapsFromSamples(samples),
       summary: sum,
     };
+    ride.lapLabels = ride.laps.map((l) => run.workout.intervals[samples[l.startIndex].iv]?.label);
+    close();
+    if (samples.length < 60) { deps.onFinished?.(ride, 'Under a minute, so not saved.', false); return; }
     try {
       await saveRide(ride);
-      $('summary-saved').textContent = 'Saved to Ride history.';
-      deps.onRideSaved?.(ride);
+      deps.onFinished?.(ride, 'Saved to Ride history.', true);
     } catch (err) {
-      $('summary-saved').textContent = `Couldn't save this ride: ${err.message}`;
+      deps.onFinished?.(ride, `Couldn't save this ride: ${err.message}`, false);
     }
   }
 
   function close() {
-    $('summary-zones').innerHTML = '';
     clearInterval(timer); timer = null;
     if (run && !run.done) deps.erg.off();
     run = null;
     $('player').hidden = true;
-    $('summary').hidden = true;
-    $('player-controls').hidden = false;
     $('workout-picker').hidden = false;
     $('power-target').textContent = '';
     deps.onRunChange(false);
     renderList();
   }
+
 
   $('start-workout').addEventListener('click', start);
   $('pause').addEventListener('click', () => { if (run.paused) run.resume(); else run.pause(); applyTarget(); render(); });
@@ -287,7 +276,6 @@ export function setupPlayer(deps) {
     if (run.samples.length < 60) { close(); return; }
     finish();
   });
-  $('close-summary').addEventListener('click', close);
   window.addEventListener('resize', () => (run ? render() : renderList()));
 
   renderList();

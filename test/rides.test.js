@@ -31,3 +31,20 @@ test('fit filename is safe', () => {
   const name = fitFilename({ startedAt: new Date(2026, 11, 5, 7, 5).getTime(), name: 'Sweet spot 3×10 / test' });
   assert.equal(name, 'Intentio_2026-12-05_0705_Sweet-spot-3-10-test.fit');
 });
+
+import { powerZone, timeInPowerZones, lapStats } from '../js/rides.js';
+test('power zones and lap stats', () => {
+  assert.equal(powerZone(100, 200), 1);
+  assert.equal(powerZone(200, 200), 4);
+  assert.equal(powerZone(300, 200), 6);
+  assert.equal(powerZone(0, 200), null);
+  const s = [
+    { iv: 0, power: 100, target: 100, heartRate: 120, cadence: 90 },
+    { iv: 0, power: 110, target: 100, heartRate: 0, cadence: 0 },
+    { iv: 1, power: 250, target: 240, heartRate: 150, cadence: 95 },
+  ];
+  assert.deepEqual(timeInPowerZones(s, 200), [2, 0, 0, 0, 0, 1]);
+  const laps = lapStats(s, [{ startIndex: 0, endIndex: 1 }, { startIndex: 2, endIndex: 2 }]);
+  assert.deepEqual(laps[0], { index: 1, iv: 0, duration: 2, avgPower: 105, avgTarget: 100, avgHeartRate: 120, maxHeartRate: 120, avgCadence: 90 });
+  assert.equal(laps[1].avgPower, 250);
+});

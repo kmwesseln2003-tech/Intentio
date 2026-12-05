@@ -1,9 +1,9 @@
 // Ride history list and .fit export.
-import { listRides, getRide, deleteRide, fitFilename } from './rides.js?v=1796502971';
-import { encodeFit } from './fit.js?v=1796502971';
-import { formatTime } from './workouts.js?v=1796502971';
-import { renderZoneBar } from './player.js?v=1796502971';
-import { efTrend } from './zones.js?v=1796502971';
+import { listRides, getRide, deleteRide, fitFilename } from './rides.js?v=1796503988';
+import { encodeFit } from './fit.js?v=1796503988';
+import { formatTime } from './workouts.js?v=1796503988';
+import { renderZoneBar } from './player.js?v=1796503988';
+import { efTrend } from './zones.js?v=1796503988';
 
 const $ = (id) => document.getElementById(id);
 
@@ -27,7 +27,9 @@ export async function exportFit(ride) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-export async function renderHistory() {
+let handlers = {};
+export async function renderHistory(opts) {
+  if (opts) handlers = opts;
   let rides = [];
   try { rides = await listRides(); } catch { /* storage unavailable */ }
   const list = $('ride-list');
@@ -51,6 +53,10 @@ export async function renderHistory() {
       s.hrEfficiency && `EF ${s.hrEfficiency.ef.toFixed(2)}`, s.hrEfficiency && `drift ${s.hrEfficiency.decoupling}%`,
     ].filter(Boolean).join(' · ');
     renderZoneBar(li.querySelector('.zone-bar'), s.timeInZones);
+    li.querySelector('.ride-info').addEventListener('click', async () => {
+      const full = await getRide(ride.id);
+      if (full) handlers.onOpen?.(full);
+    });
     li.querySelector('.fit').addEventListener('click', async (e) => {
       try { await exportFit(ride); } catch (err) { e.target.textContent = 'Export failed'; console.error(err); }
     });
