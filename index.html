@@ -37,8 +37,28 @@
     </div>
   </section>
 
+  <section class="erg" id="erg">
+    <div class="erg-head">
+      <div>
+        <div class="device-title">ERG mode</div>
+        <div class="device-status" id="erg-status">Connect the trainer to use ERG</div>
+      </div>
+      <button id="erg-toggle" class="secondary" disabled>Turn on</button>
+    </div>
+    <div class="erg-controls">
+      <button class="step" data-step="-25" disabled>−25</button>
+      <button class="step" data-step="-5" disabled>−5</button>
+      <label class="target">
+        <input id="erg-target" type="number" inputmode="numeric" min="0" max="2000" step="5" value="150" disabled>
+        <span>W target</span>
+      </label>
+      <button class="step" data-step="5" disabled>+5</button>
+      <button class="step" data-step="25" disabled>+25</button>
+    </div>
+  </section>
+
   <main class="metrics">
-    <div class="metric power"><div class="value" id="power">--</div><div class="label">watts</div></div>
+    <div class="metric power"><div class="value" id="power">--</div><div class="label">watts <span id="power-target"></span></div></div>
     <div class="metric"><div class="value" id="cadence">--</div><div class="label">rpm</div></div>
     <div class="metric hr"><div class="value" id="heartRate">--</div><div class="label">bpm</div></div>
     <div class="metric"><div class="value" id="speed">--</div><div class="label">km/h</div></div>

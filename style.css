@@ -34,3 +34,17 @@ button:disabled { opacity: 0.5; }
 @media (orientation: landscape) and (min-width: 900px) {
   .metrics { grid-template-columns: repeat(4, 1fr); }
 }
+
+.erg { background: var(--card); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.erg-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.erg.on { outline: 2px solid var(--power); }
+.erg-controls { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.erg-controls .step { min-width: 64px; background: #2b303b; font-size: 1.1rem; }
+.target { display: flex; align-items: baseline; gap: 6px; color: var(--muted); }
+.target input {
+  width: 4.5ch; background: transparent; color: var(--power); border: 0; border-bottom: 2px solid #2b303b;
+  font-size: 2.4rem; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; -moz-appearance: textfield;
+}
+.target input::-webkit-outer-spin-button, .target input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.target input:disabled { color: var(--muted); }
+#power-target { color: var(--power); text-transform: none; letter-spacing: 0; }

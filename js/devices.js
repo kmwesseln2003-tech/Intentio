@@ -3,9 +3,15 @@ import {
   parseHeartRate, parseIndoorBikeData, parseCyclingPower,
   RevolutionTracker, wheelRpmToKmh,
 } from './parsers.js';
+import {
+  ftmsRequestControl, ftmsStart, ftmsFlatRoad, ftmsSetTargetPower, parseFtmsResponse,
+  parsePowerRange, FTMS_OP, WAHOO_CONTROL_UUID, wahooUnlock, wahooSetErg,
+} from './control.js';
 
 const FTMS = 0x1826;
 const INDOOR_BIKE_DATA = 0x2ad2;
+const FTMS_CONTROL_POINT = 0x2ad9;
+const SUPPORTED_POWER_RANGE = 0x2ad8;
 const CYCLING_POWER = 0x1818;
 const CYCLING_POWER_MEASUREMENT = 0x2a63;
 const HEART_RATE = 0x180d;
@@ -38,6 +44,7 @@ class BleDevice {
     await this.subscribe(server);
     this.readBattery(server);
     this.onStatus('connected', this.device.name);
+    await this.afterConnect?.(server);
   }
 
   async readBattery(server) {
@@ -67,6 +74,15 @@ class BleDevice {
 }
 
 export class Trainer extends BleDevice {
+  constructor(onData, onStatus, onControl = () => {}) {
+    super(onData, onStatus);
+    this.onControl = onControl; // called with { available, target, error }
+    this.control = null;        // 'FTMS' | 'Wahoo' | null
+    this.target = null;         // watts currently requested, or null for off
+    this.powerRange = { min: 0, max: 2000, step: 1 };
+    this.queue = Promise.resolve();
+  }
+
   async request() {
     await this.pick({
       filters: [{ services: [FTMS] }, { services: [CYCLING_POWER] }],
@@ -102,6 +118,83 @@ export class Trainer extends BleDevice {
     });
     await ch.startNotifications();
     this.protocol = 'Cycling Power';
+  }
+
+  // ---- ERG control ----
+
+  async afterConnect(server) {
+    this.control = null;
+    try {
+      await this.setupFtmsControl(server);
+    } catch {
+      try { await this.setupWahooControl(server); } catch { /* no control available */ }
+    }
+    this.onControl({ available: !!this.control, protocol: this.control, range: this.powerRange });
+    // After a reconnect, put the trainer back on the target it had.
+    if (this.control && this.target !== null) this.setTargetPower(this.target);
+  }
+
+  async setupFtmsControl(server) {
+    const svc = await server.getPrimaryService(FTMS);
+    const cp = await svc.getCharacteristic(FTMS_CONTROL_POINT);
+    try {
+      const range = await svc.getCharacteristic(SUPPORTED_POWER_RANGE);
+      this.powerRange = parsePowerRange(await range.readValue());
+    } catch { /* keep defaults */ }
+    // Indications must be on before the trainer will accept commands.
+    cp.addEventListener('characteristicvaluechanged', (e) => {
+      const r = parseFtmsResponse(e.target.value);
+      if (r && !r.ok && r.opCode === FTMS_OP.SET_TARGET_POWER) {
+        this.onControl({ available: true, error: `Trainer refused target: ${r.result}` });
+      }
+    });
+    await cp.startNotifications();
+    this.cp = cp;
+    await this.write(ftmsRequestControl());
+    await this.write(ftmsStart());
+    this.control = 'FTMS';
+  }
+
+  async setupWahooControl(server) {
+    const svc = await server.getPrimaryService(CYCLING_POWER);
+    const cp = await svc.getCharacteristic(WAHOO_CONTROL_UUID);
+    await cp.startNotifications();
+    this.cp = cp;
+    await this.write(wahooUnlock());
+    this.control = 'Wahoo';
+  }
+
+  // GATT allows one operation at a time, so commands go through a queue.
+  write(bytes) {
+    const run = () => this.cp.writeValueWithResponse
+      ? this.cp.writeValueWithResponse(bytes)
+      : this.cp.writeValue(bytes);
+    this.queue = this.queue.then(run, run);
+    return this.queue;
+  }
+
+  async setTargetPower(watts) {
+    this.target = watts;
+    if (!this.control || !this.device?.gatt.connected) return;
+    const cmd = this.control === 'FTMS' ? ftmsSetTargetPower(watts) : wahooSetErg(watts);
+    try {
+      await this.write(cmd);
+    } catch (err) {
+      this.onControl({ available: true, error: `Couldn't set target: ${err.message}` });
+    }
+  }
+
+  // Turning ERG off: switch to riding a flat road, so resistance follows your
+  // speed and gearing like a normal free ride.
+  async ergOff() {
+    this.target = null;
+    if (!this.control || !this.device?.gatt.connected) return;
+    try {
+      if (this.control === 'FTMS') await this.write(ftmsFlatRoad());
+      else await this.write(wahooSetErg(this.powerRange.min || 50));
+    } catch (err) {
+      this.onControl({ available: true, error: `Couldn't turn ERG off: ${err.message}` });
+    }
   }
 }
 
