@@ -144,7 +144,7 @@ body.building #workout-picker, body.building #history, body.running #builder { d
 .conn.connected { color: var(--ok); }
 .conn.connecting, .conn.reconnecting { color: var(--warn); }
 .tab { display: flex; flex-direction: column; gap: 16px; }
-body:not([data-tab="setup"]) #tab-setup, body:not([data-tab="ride"]) #tab-ride, body:not([data-tab="progress"]) #tab-progress, body:not([data-tab="rider"]) #tab-rider { display: none !important; }
+body:not([data-tab="setup"]) #tab-setup, body:not([data-tab="ride"]) #tab-ride, body:not([data-tab="progress"]) #tab-progress, body:not([data-tab="rider"]) #tab-rider, body:not([data-tab="settings"]) #tab-settings { display: none !important; }
 .ride-side { display: flex; flex-direction: column; gap: 16px; }
 body.running #live { display: none; }
 .live-chart { width: 100%; height: clamp(140px, 30vh, 320px); }
@@ -374,7 +374,7 @@ input[type="number"], input[type="text"], select { min-height: 44px; border-radi
 /* Smooth tab and screen transitions */
 @keyframes tabIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes rise { from { opacity: 0; transform: translateY(12px) scale(0.99); } to { opacity: 1; transform: none; } }
-body[data-tab="ride"] #tab-ride, body[data-tab="setup"] #tab-setup, body[data-tab="progress"] #tab-progress, body[data-tab="rider"] #tab-rider { animation: tabIn 0.28s var(--press); }
+body[data-tab="ride"] #tab-ride, body[data-tab="setup"] #tab-setup, body[data-tab="progress"] #tab-progress, body[data-tab="rider"] #tab-rider, body[data-tab="settings"] #tab-settings { animation: tabIn 0.28s var(--press); }
 #player:not([hidden]), #course-player:not([hidden]), #ride-detail:not([hidden]), #builder:not([hidden]) { animation: rise 0.32s var(--press); }
 body.cp-full .cp-map-wrap { animation: tabIn 0.25s var(--press); }
 .iv-progress span { transition: width 0.95s linear; }
@@ -519,3 +519,15 @@ body.cp-full .cp-attrib { bottom: clamp(70px, 12vh, 110px); }
 .pw-wrap .iv-target { font-size: clamp(1.4rem, 3.6vw, 2.2rem); }
 .pw-wrap .iv-progress { height: 5px; }
 .pw-wrap #iv-next, .pw-wrap .iv-sub { font-size: 0.8rem; }
+/* Settings screen */
+.icon-btn { min-width: 0; min-height: 0; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: #2b303b; color: var(--muted); box-shadow: none !important; border: 1px solid transparent; transition: background-color 0.25s, color 0.25s, transform 0.4s var(--press); }
+.icon-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon-btn.active { background: #1d2a44; color: #fff; border-color: var(--accent); transform: rotate(60deg); }
+.set-ic { margin-right: 4px; }
+.set-tips { margin: 4px 0 12px; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; color: var(--text); }
+.diag { display: flex; flex-direction: column; gap: 8px; }
+.set-rows { display: flex; flex-direction: column; gap: 8px; }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; background: #171b22; border: 1px solid #2b303b; border-radius: 12px; padding: 12px 14px; }
+.button-like { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border-radius: 12px; background: #2b303b; color: var(--text); text-decoration: none; font-weight: 600; white-space: nowrap; }
+.bt-help-link { align-self: flex-start; margin-top: -8px; }
+@media (max-width: 900px) { header #version { display: none; } }

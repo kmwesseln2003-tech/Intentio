@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f1115">
   <title>Intentio</title>
-  <link rel="stylesheet" href="style.css?v=1796573448">
+  <link rel="stylesheet" href="style.css?v=1796573503">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -23,7 +23,8 @@
     <button id="rider-btn" class="rider-chip" title="Rider profile"><span class="avatar sm" id="rider-chip-av"></span><span id="rider-chip-name"></span></button>
     <span class="conn" id="conn-trainer" title="Trainer">● Trainer</span>
     <span class="conn" id="conn-hr" title="Heart rate">● HR</span>
-    <span id="version" class="muted small-text">v73448</span>
+    <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    <span id="version" class="muted small-text">v73503</span>
     <span id="offline" class="muted small-text" hidden>Works offline</span>
   </header>
 
@@ -268,17 +269,7 @@
       <button id="hr-btn">Connect</button>
     </div>
   </section>
-
-  <details class="panel diag" id="diag">
-    <summary>Bluetooth trouble? Run a quick test</summary>
-    <div class="muted small-text" id="diag-info"></div>
-    <div class="row-gap">
-      <button class="secondary" data-diag="all">Show all devices</button>
-      <button class="secondary" data-diag="hr">Heart rate only</button>
-      <button class="secondary" data-diag="trainer">Trainer only</button>
-    </div>
-    <pre id="diag-out" class="diag-out"></pre>
-  </details>
+  <button id="bt-help-link" class="link small-text bt-help-link">Trouble connecting? Bluetooth help in Settings ›</button>
 
   <section class="panel" id="workout-picker">
     <div class="picker-head">
@@ -352,9 +343,33 @@
     </div>
   </section>
 
+  </div>
+
+  <div class="tab" id="tab-settings">
+  <section class="panel" id="bt-help">
+    <div class="picker-head">
+      <div class="device-title"><span class="set-ic">📶</span> Bluetooth troubleshooting</div>
+      <span class="muted small-text">Trainer or heart rate strap won't show up or connect?</span>
+    </div>
+    <ul class="set-tips">
+      <li>On iPad, open Intentio in <b>Bluefy</b>. Safari and Home Screen icons can't use Bluetooth.</li>
+      <li>Wake the KICKR by pedalling, and wet the Polar strap and put it on. The H10 sleeps when it's off your chest.</li>
+      <li>Close Zwift, the Wahoo app or Garmin on other devices nearby. A sensor connects to one app at a time.</li>
+      <li>Still stuck? Run a scan below to see what this device can find.</li>
+    </ul>
+    <div class="diag" id="diag">
+    <div class="muted small-text" id="diag-info"></div>
+    <div class="row-gap">
+      <button class="secondary" data-diag="all">Show all devices</button>
+      <button class="secondary" data-diag="hr">Heart rate only</button>
+      <button class="secondary" data-diag="trainer">Trainer only</button>
+    </div>
+    <pre id="diag-out" class="diag-out"></pre>
+    </div>
+  </section>
   <section class="panel" id="backup">
     <div class="picker-head">
-      <div class="device-title">Backup</div>
+      <div class="device-title"><span class="set-ic">💾</span> Backup</div>
       <span class="muted small-text">Rides, courses, workouts and settings in one file</span>
     </div>
     <div class="picker-actions">
@@ -365,6 +380,17 @@
       <input id="backup-file" type="file" accept=".json,application/json" hidden>
     </div>
     <div id="backup-msg" class="muted small-text"></div>
+  </section>
+  <section class="panel" id="app-info">
+    <div class="picker-head">
+      <div class="device-title"><span class="set-ic">ℹ️</span> App</div>
+      <span class="muted small-text" id="app-version"></span>
+    </div>
+    <div class="set-rows">
+      <div class="set-row"><div><b>Get the latest version</b><div class="muted small-text">Bluefy can hold on to an old copy. This reloads everything fresh.</div></div><button id="app-refresh" class="secondary">Reload latest</button></div>
+      <div class="set-row"><div><b>Demo mode</b><div class="muted small-text">Fake trainer and heart rate, for trying things without the bike.</div></div><a class="button-like secondary" id="app-demo" href="?demo">Open demo</a></div>
+      <div class="set-row"><div><b>Garmin Connect</b><div class="muted small-text">Import the .fit files you export from a ride.</div></div><a class="button-like secondary" href="https://connect.garmin.com/modern/import-data" target="_blank" rel="noopener">Import page ↗</a></div>
+    </div>
   </section>
   </div>
 
@@ -455,6 +481,6 @@
   </section>
   </div>
 
-  <script type="module" src="js/app.js?v=1796573448"></script>
+  <script type="module" src="js/app.js?v=1796573503"></script>
 </body>
 </html>
