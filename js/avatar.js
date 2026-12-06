@@ -4,7 +4,9 @@
 
 const WHEEL_R = 0.34, CRANK_R = 0.17;
 
-export function makeRider(THREE, { color = '#3b82f6', ghost = false, kit = {} } = {}) {
+export function makeRider(THREE, { color = '#3b82f6', ghost = false, kit = {}, style = 'blocky' } = {}) {
+  // 'blocky': a voxel-style rider (cube head with a pixel face, box limbs, square tubes).
+  const blocky = style !== 'smooth';
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const group = new THREE.Group();
   group.name = 'rider';
@@ -37,10 +39,11 @@ export function makeRider(THREE, { color = '#3b82f6', ghost = false, kit = {} } 
 
   // Shared geometries.
   const G = {
-    cyl: geo(new THREE.CylinderGeometry(1, 1, 1, 12)),
-    limb: geo(new THREE.CylinderGeometry(0.82, 1, 1, 12)),
-    ball: geo(new THREE.SphereGeometry(1, 16, 12)),
-    torso: geo(new THREE.CapsuleGeometry(0.15, 0.3, 6, 16)),
+    // Blocky swaps each round part for a box of the same size (radius r -> width 2r).
+    cyl: geo(blocky ? new THREE.BoxGeometry(2, 1, 2) : new THREE.CylinderGeometry(1, 1, 1, 12)),
+    limb: geo(blocky ? new THREE.BoxGeometry(2, 1, 2) : new THREE.CylinderGeometry(0.82, 1, 1, 12)),
+    ball: geo(blocky ? new THREE.BoxGeometry(2, 2, 2) : new THREE.SphereGeometry(1, 16, 12)),
+    torso: geo(blocky ? new THREE.BoxGeometry(0.3, 0.6, 0.17) : new THREE.CapsuleGeometry(0.15, 0.3, 6, 16)),
     box: geo(new THREE.BoxGeometry(1, 1, 1))
   };
   const UP = V(0, 1, 0), tmp = V(0, 0, 0);
@@ -91,7 +94,7 @@ export function makeRider(THREE, { color = '#3b82f6', ghost = false, kit = {} } 
   }
 
   // ---- Wheels: tyre torus + rim + 3 tri-spoke blades, spinning about x ----
-  const tyreG = geo(new THREE.TorusGeometry(WHEEL_R - 0.017, 0.018, 8, 40).rotateY(Math.PI / 2));
+  const tyreG = geo(new THREE.TorusGeometry(WHEEL_R - 0.017, blocky ? 0.022 : 0.018, blocky ? 4 : 8, blocky ? 20 : 40).rotateY(Math.PI / 2));
   const rimG = geo(new THREE.TorusGeometry(WHEEL_R - 0.05, 0.028, 6, 40).rotateY(Math.PI / 2).scale(0.45, 1, 1)); // deep-section rim
   const bladeG = geo(new THREE.BoxGeometry(0.012, WHEEL_R - 0.05, 0.045).translate(0, (WHEEL_R - 0.05) / 2, 0));
   const hubG = geo(new THREE.CylinderGeometry(0.03, 0.03, 0.1, 8).rotateZ(Math.PI / 2));
@@ -250,7 +253,70 @@ export function makeRider(THREE, { color = '#3b82f6', ghost = false, kit = {} } 
   }));
   legs.forEach((l) => { l.shoe.scale.set(0.042, 0.038, 0.125); l.sole.scale.set(0.07, 0.012, 0.23); l.calf.scale.set(0.052, 0.11, 0.055); l.quad.scale.set(0.068, 0.07, 0.07); });
   arms.forEach((r) => { r.hand.scale.set(0.035, 0.032, 0.05); r.thumb.scale.set(0.014, 0.014, 0.026); });
+
+  // ---- Blocky (voxel) look: square body and limbs, cube head with a pixel face ----
+  if (blocky) {
+    for (const o of [...upper.children]) if (o !== torso && o !== pelvis && o !== head) o.visible = false;
+    for (const o of [...head.children]) o.visible = false;
+    torso.position.set(0, TORSO / 2 + 0.02, 0.02);
+    torso.scale.set(1, TORSO / 0.6, 1);
+    pelvis.scale.set(0.155, 0.07, 0.09);
+    for (const l of legs) {
+      l.calf.visible = l.quad.visible = l.sole.visible = false;
+      l.thigh.userData.r = 0.062; l.shin.userData.r = 0.055;
+      l.knee.scale.setScalar(0.058);
+      l.shoe.scale.set(0.058, 0.035, 0.1);
+    }
+    for (const a of arms) {
+      a.thumb.visible = false;
+      a.upperArm.userData.r = 0.045; a.sleeve.userData.r = 0.05; a.fore.userData.r = 0.044;
+      a.elbow.scale.setScalar(0.046); a.shoulder.scale.setScalar(0.052);
+      a.hand.scale.set(0.046, 0.042, 0.05);
+    }
+    // Pixel textures (8x8) for the head cube's six faces.
+    const shade = (hex, f) => '#' + new THREE.Color(hex).multiplyScalar(f).getHexString();
+    const skin = kit.skin ?? '#e0ac84', hair = kit.hair ?? '#3b2a1e';
+    const pixels = (rows) => {
+      const pal = { s: skin, d: shade(skin, 0.8), m: shade(skin, 0.6), h: hair, k: '#111827', l: '#5b7cff', w: '#f4f5f7' };
+      const c = document.createElement('canvas');
+      c.width = c.height = 8;
+      const g = c.getContext('2d');
+      rows.forEach((row, y) => [...row].forEach((ch, x) => { g.fillStyle = pal[ch]; g.fillRect(x, y, 1, 1); }));
+      const t = new THREE.CanvasTexture(c);
+      t.magFilter = t.minFilter = THREE.NearestFilter;
+      t.generateMipmaps = false;
+      t.colorSpace = THREE.SRGBColorSpace;
+      texs.push(t);
+      const m = new THREE.MeshLambertMaterial({ map: t });
+      mats.push(m);
+      return m;
+    };
+    // Rows top to bottom. s skin, d/m darker skin, h hair, k shades, l lens glint.
+    const front = pixels(['hhhhhhhh', 'hhshhshh', 'ssssssss', 'kkkkkkkk', 'skklkkls', 'sssddsss', 'ssmmmmss', 'ssssssss']);
+    const side = pixels(['hhhhhhhh', 'hhhhhhhh', 'hhhhhssk', 'hhhhssss', 'hhhdssss', 'hhhdssss', 'hhssssss', 'hsssssss']);
+    const back = pixels(['hhhhhhhh', 'hhhhhhhh', 'hhhhhhhh', 'hhhhhhhh', 'hhhhhhhh', 'hhhhhhhh', 'shhhhhhs', 'ssssssss']);
+    const top = pixels(['hhhhhhhh', 'hhhhhhhh', 'hhhhhhhh', 'hhhhhhhh', 'hhhhhhhh', 'hhhhhhhh', 'hhhhhhhh', 'hhhhhhhh']);
+    const chin = pixels(['ssssssss', 'ssssssss', 'ssssssss', 'ssssssss', 'ssssssss', 'ssssssss', 'ssssssss', 'ssssssss']);
+    // Box faces: +x, -x, +y, -y, +z (face), -z.
+    const cube = mesh(geo(new THREE.BoxGeometry(0.22, 0.22, 0.22)), ghost ? ghostMat : [side, side, top, chin, front, back], head);
+    cube.position.set(0, 0.13, 0.03);
+    // Helmet: a slab on top with a stripe, plus a little peak at the front.
+    const lid = mesh(G.box, M.helmet, head);
+    lid.position.set(0, 0.255, 0.02); lid.scale.set(0.24, 0.05, 0.25);
+    const band = mesh(G.box, M.accent, head);
+    band.position.set(0, 0.258, 0.02); band.scale.set(0.06, 0.054, 0.254);
+    const peak = mesh(G.box, M.helmet, head);
+    peak.position.set(0, 0.235, 0.15); peak.scale.set(0.2, 0.02, 0.04);
+    // Jersey details: white collar and a stripe in your colour, darker.
+    const collarB = mesh(G.box, M.white, upper);
+    collarB.position.set(0, TORSO + 0.01, 0.02); collarB.scale.set(0.16, 0.02, 0.12);
+    const stripeB = mesh(G.box, mat(shade(color, 0.7)), upper);
+    stripeB.position.set(0, TORSO * 0.55, 0.02); stripeB.scale.set(0.305, 0.05, 0.175);
+    head.position.y = TORSO + 0.01;
+  }
   const mid = V(0, 0, 0), back = V(0, 0, 0);
+
+  const headY = head.position.y;
 
   // Two-bone IK: joint position bending towards `pole`.
   const dir = V(0, 0, 0), perp = V(0, 0, 0);
@@ -276,7 +342,7 @@ export function makeRider(THREE, { color = '#3b82f6', ghost = false, kit = {} } 
     upper.rotation.z = k * 0.035 * Math.sin(angle);
     upper.position.y = HIP.y + k * 0.008 * Math.abs(Math.cos(angle));
     head.rotation.z = -upper.rotation.z * 0.6;
-    head.position.y = TORSO + 0.05 + k * 0.006 * Math.sin(2 * angle);
+    head.position.y = headY + k * 0.006 * Math.sin(2 * angle);
     upper.updateMatrix();
 
     for (const l of legs) {

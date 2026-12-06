@@ -1,16 +1,16 @@
 // Courses: GPX import, course list in Setup, and the course ride screen.
-import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796581627';
-import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796581627';
-import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796581627';
-import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796581627';
-import { formatTime } from './workouts.js?v=1796581627';
-import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796581627';
-import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796581627';
-import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796581627';
-import { unlock, say, beep } from './audio.js?v=1796581627';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796581627';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796581627';
-import { loadKit } from './kit.js?v=1796581627';
+import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796582291';
+import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796582291';
+import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796582291';
+import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796582291';
+import { formatTime } from './workouts.js?v=1796582291';
+import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796582291';
+import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796582291';
+import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796582291';
+import { unlock, say, beep } from './audio.js?v=1796582291';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796582291';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796582291';
+import { loadKit } from './kit.js?v=1796582291';
 
 const $ = (id) => document.getElementById(id);
 const OPTS_KEY = 'intentio.courseOptions';
