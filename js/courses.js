@@ -1,15 +1,15 @@
 // Courses: GPX import, course list in Setup, and the course ride screen.
-import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796573673';
-import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796573673';
-import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796573673';
-import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796573673';
-import { formatTime } from './workouts.js?v=1796573673';
-import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796573673';
-import { createWorldView } from './worldview.js?v=1796573673';
-import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796573673';
-import { unlock, say, beep } from './audio.js?v=1796573673';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796573673';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796573673';
+import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796573843';
+import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796573843';
+import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796573843';
+import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796573843';
+import { formatTime } from './workouts.js?v=1796573843';
+import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796573843';
+import { createWorldView } from './worldview.js?v=1796573843';
+import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796573843';
+import { unlock, say, beep } from './audio.js?v=1796573843';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796573843';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796573843';
 
 const $ = (id) => document.getElementById(id);
 const OPTS_KEY = 'intentio.courseOptions';

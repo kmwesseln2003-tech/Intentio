@@ -5,11 +5,12 @@
 // points, or with no connection, get a made-up world. No API keys.
 // Same controller shape as courseview.js, so the course screen can swap them.
 import {
-  buildPath, pathPoint, roadIndex, terrain, spreadField, scatter, noiseForest, forestFromColor, isWaterColor,
+  buildPath, pathPoint, roadIndex, terrain, spreadField, scatter, noiseForest, forestFromColor, isWaterColor, urbanFromColor, noiseUrban,
   curvatureAt, smoothstep, lerp, fbm, hash, ROAD_HALF,
-} from './world.js?v=1796573673';
-import { demTiles, colorTiles } from './geodata.js?v=1796573673';
-import { makeRider } from './avatar.js?v=1796573673';
+} from './world.js?v=1796573843';
+import { demTiles, colorTiles } from './geodata.js?v=1796573843';
+import { makeRider } from './avatar.js?v=1796573843';
+import { detectClimbs } from './race.js?v=1796573843';
 
 let threePromise = null;
 const loadThree = () => (threePromise ??= import('../vendor/three/three.module.min.js').catch((err) => { threePromise = null; throw err; }));
@@ -185,6 +186,27 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
       bush: make([part(new T.IcosahedronGeometry(1.4, 0), '#5f9a3c', [0, 0.7, 0], [1.2, 0.8, 1.2])]),
       rock: make([part(new T.DodecahedronGeometry(1.1, 0), '#9a968c', [0, 0.35, 0], [1.3, 0.75, 1])]),
     };
+    // Houses: four wall colours, red / brown / slate roofs, door and windows on the front (+z).
+    const WALLS = ['#f3ead8', '#f6f1e9', '#e9d9a6', '#cfdde6'], ROOFS = ['#b4472f', '#8a5a3b', '#5b6573', '#a8432c'];
+    const box = (w, h, d) => new T.BoxGeometry(w, h, d);
+    const roof = (r, h) => new T.ConeGeometry(r, h, 4).rotateY(Math.PI / 4);
+    for (let v = 0; v < 4; v++) {
+      treeTemplates[`house${v}`] = make([
+        part(box(8, 4.6, 6), WALLS[v], [0, 2.3, 0]),
+        part(roof(6.1, 3.4), ROOFS[v], [0, 6.3, 0], [1.08, 1, 0.82]),
+        part(box(1.2, 2.2, 0.12), '#5b3b26', [0, 1.1, 3.02]),
+        part(box(1.3, 1.1, 0.12), '#33465c', [-2.6, 2.6, 3.02]),
+        part(box(1.3, 1.1, 0.12), '#33465c', [2.6, 2.6, 3.02]),
+      ]);
+      treeTemplates[`house2${v}`] = make([
+        part(box(7, 7.4, 7), WALLS[(v + 1) % 4], [0, 3.7, 0]),
+        part(roof(5.6, 3.6), ROOFS[(v + 2) % 4], [0, 9.2, 0]),
+        part(box(1.2, 2.2, 0.12), '#5b3b26', [0, 1.1, 3.52]),
+        part(box(1.1, 1.1, 0.12), '#33465c', [-2, 5.2, 3.52]),
+        part(box(1.1, 1.1, 0.12), '#33465c', [2, 5.2, 3.52]),
+        part(box(0.9, 2.4, 0.9), '#7a6a5a', [2, 9.6, -1.5]),
+      ]);
+    }
     return treeTemplates;
   }
 
@@ -192,15 +214,16 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
   function sceneryMesh(items, heightAt, bx = 0, bz = 0) {
     const tpl = templates();
     let n = 0;
-    for (const it of items) n += tpl[it.kind].pos.length;
+    const key = (it) => (it.v === undefined ? it.kind : `${it.kind}${it.v}`);
+    for (const it of items) n += tpl[key(it)].pos.length;
     if (!n) return null;
     const pos = new Float32Array(n), nor = new Float32Array(n), col = new Float32Array(n);
     let o = 0;
     for (const it of items) {
-      const t = tpl[it.kind];
+      const t = tpl[key(it)];
       const c = Math.cos(it.r), s = Math.sin(it.r), k = it.s;
       const y0 = heightAt(it.x, it.z) - 0.15;
-      const tint = 0.85 + ((it.x * 7.13 + it.z * 3.71) % 1 + 1) % 1 * 0.3;
+      const tint = it.v !== undefined ? 1 : 0.85 + ((it.x * 7.13 + it.z * 3.71) % 1 + 1) % 1 * 0.3;
       for (let i = 0; i < t.pos.length; i += 3) {
         const px = t.pos[i] * k, py = t.pos[i + 1] * k, pz = t.pos[i + 2] * k;
         pos[o + i] = it.x - bx + px * c + pz * s; pos[o + i + 1] = y0 + py; pos[o + i + 2] = it.z - bz - px * s + pz * c;
@@ -264,6 +287,8 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     // Trees and rocks: where the imagery shows woodland, or made-up groves.
     const forestImg = (x, z) => { const [la, lo] = latlon(x, z); const c = img14.sample(la, lo, tmpC); return c ? forestFromColor(c[0], c[1], c[2]) : made(x, z); };
     const made = noiseForest(path.seed);
+    const urbanImg = (x, z) => { const [la, lo] = latlon(x, z); const c = img14.sample(la, lo, tmpC); return c ? urbanFromColor(c[0], c[1], c[2]) : 0; };
+    const urban = real ? urbanImg : noiseUrban(path.seed);
     const forest = real ? forestImg : made;
     const hAt = (x, z) => {
       const fx = Math.min(SEG - 0.001, Math.max(0, (x - x0) / st)), fz = Math.min(SEG - 0.001, Math.max(0, (z - z0) / st));
@@ -276,7 +301,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
       const k = Math.min(N - 1, Math.max(0, gz)) * N + Math.min(N - 1, Math.max(0, gx));
       return water[k] || (real && H[k] > 2500);
     };
-    const items = scatter(x0, z0, TILE, { index: local, forest, seed: path.seed, spacing: 10, skip });
+    const items = scatter(x0, z0, TILE, { index: local, forest, urban, seed: path.seed, spacing: 10, skip });
     const trees = sceneryMesh(items, hAt, x0, z0);
     if (trees) group.add(trees);
     return group;
@@ -450,8 +475,8 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     const p = pathPoint(path, s, 0);
     const g = new THREE.Group();
     const w = ROAD_HALF * 2 + 1.5;
-    const legGeo = new THREE.BoxGeometry(0.5, 5.2, 0.5);
-    for (const side of [-1, 1]) { const leg = new THREE.Mesh(legGeo, mats.archLeg); leg.position.set(side * w / 2, 2.6, 0); g.add(leg); }
+    const legGeo = new THREE.BoxGeometry(0.5, 10, 0.5); // reaches down into lower ground beside the road
+    for (const side of [-1, 1]) { const leg = new THREE.Mesh(legGeo, mats.archLeg); leg.position.set(side * w / 2, 0.2, 0); g.add(leg); }
     const tex = labelTexture(text, colorBg, '#ffffff', 512, 96);
     disposables.push(tex);
     const m = new THREE.MeshLambertMaterial({ map: tex });
@@ -610,6 +635,13 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     back.add(sky);
     arch(0, 'START', '#ea580c');
     arch(path.distance, 'FINISH', '#0f766e');
+    // A banner at the foot and the top of each climb.
+    const climbOpts = course.id === 'intentio-world-loop' ? { minGain: 25 } : {};
+    detectClimbs(course, climbOpts).forEach((c, i, all) => {
+      const len = units === 'mi' ? `${(c.length / 1609.344).toFixed(1)} mi` : `${(c.length / 1000).toFixed(1)} km`;
+      arch(c.start, `CLIMB ${i + 1}/${all.length} · ${len} · ${c.avgGrade.toFixed(1)}%`, '#b91c1c');
+      if (c.end < path.distance - 30) arch(c.end, `SUMMIT ${i + 1}`, '#7c3aed');
+    });
     rider = makeRider(THREE, { color });
     scene.add(rider.group);
 
