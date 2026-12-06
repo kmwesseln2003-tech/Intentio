@@ -1,15 +1,15 @@
 // Courses: GPX import, course list in Setup, and the course ride screen.
-import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796574250';
-import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796574250';
-import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796574250';
-import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796574250';
-import { formatTime } from './workouts.js?v=1796574250';
-import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796574250';
-import { createWorldView, TIMES, TIME_LABELS } from './worldview.js?v=1796574250';
-import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796574250';
-import { unlock, say, beep } from './audio.js?v=1796574250';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796574250';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796574250';
+import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796574482';
+import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796574482';
+import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796574482';
+import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796574482';
+import { formatTime } from './workouts.js?v=1796574482';
+import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796574482';
+import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796574482';
+import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796574482';
+import { unlock, say, beep } from './audio.js?v=1796574482';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796574482';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796574482';
 
 const $ = (id) => document.getElementById(id);
 const OPTS_KEY = 'intentio.courseOptions';
@@ -293,6 +293,7 @@ export function setupCourses(deps) {
       units: loadProfile().units ?? 'mi',
       color: userLook(users[me] ?? { name: '?' }, me).color,
       time: store.get('intentio.worldTime') || 'auto',
+      weather: store.get('intentio.worldWeather') || 'clear',
       bots: store.get('intentio.worldBots') !== 'off',
       onZoom: (m, z) => { viewPrefs.zoom = { ...viewPrefs.zoom, [m]: z }; saveViewPrefs(); },
     });
@@ -354,6 +355,15 @@ export function setupCourses(deps) {
     const on = store.get('intentio.worldBots') === 'off';
     store.set('intentio.worldBots', on ? 'on' : 'off'); botsLabel();
     view?.setBots?.(on);
+  });
+  // Weather: Clear → Cloudy → Fog → Rain.
+  const wxLabel = () => { $('cp-wx').textContent = WEATHER_LABELS[store.get('intentio.worldWeather') || 'clear'] ?? WEATHER_LABELS.clear; };
+  wxLabel();
+  $('cp-wx').addEventListener('click', () => {
+    const cur = store.get('intentio.worldWeather') || 'clear';
+    const next = WEATHERS[(WEATHERS.indexOf(cur) + 1) % WEATHERS.length];
+    store.set('intentio.worldWeather', next); wxLabel();
+    view?.setWeather?.(next);
   });
   $('cp-tod').addEventListener('click', () => {
     const cur = store.get('intentio.worldTime') || 'auto';

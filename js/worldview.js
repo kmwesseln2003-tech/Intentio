@@ -7,11 +7,11 @@
 import {
   buildPath, pathPoint, roadIndex, terrain, spreadField, scatter, noiseForest, forestFromColor, isWaterColor, urbanFromColor, noiseUrban,
   curvatureAt, smoothstep, lerp, fbm, hash, ROAD_HALF,
-} from './world.js?v=1796574250';
-import { demTiles, colorTiles } from './geodata.js?v=1796574250';
-import { makeRider } from './avatar.js?v=1796574250';
-import { detectClimbs, speedForPower } from './race.js?v=1796574250';
-import { gradeAt } from './course.js?v=1796574250';
+} from './world.js?v=1796574482';
+import { demTiles, colorTiles } from './geodata.js?v=1796574482';
+import { makeRider } from './avatar.js?v=1796574482';
+import { detectClimbs, speedForPower } from './race.js?v=1796574482';
+import { gradeAt } from './course.js?v=1796574482';
 
 let threePromise = null;
 const loadThree = () => (threePromise ??= import('../vendor/three/three.module.min.js').catch((err) => { threePromise = null; throw err; }));
@@ -39,6 +39,15 @@ const LOOKS = {
 };
 export const TIMES = ['auto', 'day', 'golden', 'dusk', 'night'];
 export const TIME_LABELS = { auto: '🕒 Now', day: '☀️ Day', golden: '🌅 Golden', dusk: '🌆 Dusk', night: '🌙 Night' };
+// Weather: greys the sky, thickens the fog, dims the sun; rain adds falling streaks.
+export const WEATHERS = ['clear', 'cloudy', 'fog', 'rain'];
+export const WEATHER_LABELS = { clear: '🌤️ Clear', cloudy: '☁️ Cloudy', fog: '🌫️ Fog', rain: '🌧️ Rain' };
+const WEATHER = {
+  clear: { grey: 0, fog: 1, sun: 1, glow: 1 },
+  cloudy: { grey: 0.55, fog: 1.6, sun: 0.45, glow: 0.25 },
+  fog: { grey: 0.85, fog: 14, sun: 0.35, glow: 0.1, hideClouds: true },
+  rain: { grey: 0.7, fog: 3.2, sun: 0.3, glow: 0.05, rain: true },
+};
 /** 'auto' follows the clock: golden around 7 am and 6 pm, dusk after, night late. */
 export function resolveTime(mode, now = new Date()) {
   if (mode !== 'auto') return LOOKS[mode] ? mode : 'day';
@@ -67,9 +76,9 @@ export const BOTS = [
   { name: 'Brisk 3.2', wkg: 3.2, color: '#a855f7', lane: 0.9 },
 ];
 
-export function createWorldView(container, course, { zoom = {}, units = 'mi', color = '#3b82f6', time = 'auto', bots: botsOn = true, onZoom, onError } = {}) {
+export function createWorldView(container, course, { zoom = {}, units = 'mi', color = '#3b82f6', time = 'auto', weather = 'clear', bots: botsOn = true, onZoom, onError } = {}) {
   let destroyed = false, raf = 0;
-  let timeMode = time;
+  let timeMode = time, weatherMode = WEATHER[weather] ? weather : 'clear', rain = null;
   let bots = [];        // { cfg, d, rider, tag }
   let showBots = botsOn;
   let mini = null, miniAt = 0, miniBase = null;
@@ -735,23 +744,66 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     timeMode = mode;
     if (!sky) return;
     const name = resolveTime(mode);
-    const L = LOOKS[name];
+    const W = WEATHER[weatherMode];
+    // Overcast: pull each sky colour toward its own grey (a little darker).
+    const grey = (c) => { const l = (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) * (1 - W.grey * 0.15); return c.map((v) => v + (l - v) * W.grey); };
+    const L0 = LOOKS[name];
+    const L = { ...L0, top: grey(L0.top), mid: grey(L0.mid), hor: grey(L0.hor), glow: L0.glow.map((v) => v * W.glow) };
     const u = sky.userData.mat.uniforms;
     u.top.value.set(...L.top); u.mid.value.set(...L.mid); u.hor.value.set(...L.hor); u.glow.value.set(...L.glow);
-    u.stars.value = L.stars ?? 0;
+    u.stars.value = (L.stars ?? 0) * (1 - W.grey);
     // Sun keeps its compass direction; only its height changes.
     const az = Math.atan2(SUN[2], SUN[0]), el = (L.sunEl * Math.PI) / 180;
     const dir = new THREE.Vector3(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az));
     u.sun.value.copy(dir);
     const fog = new THREE.Color(...L.hor);
     scene.fog.color.copy(fog); back.background = fog;
-    scene.fog.density = L.fog ?? 0.00026;
+    scene.fog.density = (L.fog ?? 0.00026) * W.fog;
     for (const l of lights) {
       l.hemi.color.set(L.hemi[0]); l.hemi.groundColor.set(L.hemi[1]); l.hemi.intensity = L.hemi[2];
-      l.sun.color.set(L.light[0]); l.sun.intensity = L.light[1];
+      l.sun.color.set(L.light[0]); l.sun.intensity = L.light[1] * W.sun;
+      l.hemi.intensity *= 1 + (1 - W.sun) * 0.35; // flatter, more even light under cloud
       l.sun.position.copy(dir).multiplyScalar(10).setY(Math.max(0.15, dir.y) * 10);
     }
     sky.userData.cloudMat.emissive.set(L.cloud); sky.userData.cloudMat.color.set(L.cloudColor ?? '#ffffff');
+    sky.userData.cloudMat.emissive.lerp(new THREE.Color(...L.hor), W.grey * 0.6);
+    for (const c of sky.children) if (c.isGroup) c.visible = !W.hideClouds;
+    if (W.rain && !rain) rain = makeRain();
+    if (rain) rain.visible = !!W.rain;
+  }
+
+  // Rain: short streaks in a box that follows the camera, falling and wrapping.
+  const RAIN_N = 1400, RAIN_BOX = [36, 18, 36];
+  function makeRain() {
+    const pos = new Float32Array(RAIN_N * 6);
+    const seed = new Float32Array(RAIN_N * 3);
+    for (let i = 0; i < RAIN_N; i++) { seed[i * 3] = Math.random(); seed[i * 3 + 1] = Math.random(); seed[i * 3 + 2] = Math.random(); }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.LineBasicMaterial({ color: '#c8d4e2', transparent: true, opacity: 0.45, fog: false, depthWrite: false });
+    const lines = new THREE.LineSegments(geo, mat);
+    lines.frustumCulled = false;
+    lines.userData = { seed, fall: 0 };
+    disposables.push(geo, mat);
+    scene.add(lines);
+    return lines;
+  }
+  function updateRain(dt) {
+    if (!rain?.visible) return;
+    const { seed } = rain.userData;
+    rain.userData.fall = (rain.userData.fall + dt * 9) % RAIN_BOX[1];
+    const pos = rain.geometry.attributes.position.array;
+    const [bx, by, bz] = RAIN_BOX, c = camera.position, f = rain.userData.fall;
+    // Wrap each streak into the box around the camera so it never runs out.
+    const wrap = (v, size, at) => at - size / 2 + ((((v - at + size / 2) % size) + size) % size);
+    for (let i = 0; i < RAIN_N; i++) {
+      const x = wrap(seed[i * 3] * bx, bx, c.x), z = wrap(seed[i * 3 + 2] * bz, bz, c.z);
+      const y = c.y - by / 2 + ((((seed[i * 3 + 1] * by - f) % by) + by) % by);
+      const o = i * 6;
+      pos[o] = x; pos[o + 1] = y; pos[o + 2] = z;
+      pos[o + 3] = x + 0.04; pos[o + 4] = y + 0.7; pos[o + 5] = z;
+    }
+    rain.geometry.attributes.position.needsUpdate = true;
   }
 
   // ---------- setup ----------
@@ -880,6 +932,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
       ghostRider.update(dt, { cadence: null, speedMps: v });
     } else if (ghostRider) { ghostRider.dispose(); ghostRider = null; }
     updateBots(dt);
+    updateRain(dt);
     if (mini && now - miniAt > 500) { miniAt = now; drawMini(); }
 
     // Chase camera: on the road behind you, a little above, looking past you up the road.
@@ -938,6 +991,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     setMode() {}, setBase() {}, setScenery() {},
     setGhost(d) { ghostDist = d ?? null; },
     setTime(mode) { applyTime(mode); },
+    setWeather(mode) { weatherMode = WEATHER[mode] ? mode : 'clear'; applyTime(timeMode); },
     setBots(on) { showBots = on; },
     setMinimap(canvas) { mini = canvas; miniBase = null; },
     setBottomInset(px) { bottomInset = px; resize(); },

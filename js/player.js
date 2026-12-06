@@ -1,18 +1,18 @@
 // Workout picker and player screen.
-import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796574250';
-import { NORWEGIAN } from './library-norwegian.js?v=1796574250';
-import { TRI } from './library-tri.js?v=1796574250';
-import { LIBRARY } from './library.js?v=1796574250';
-import { flash } from './ui.js?v=1796574250';
-import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796574250';
-import { powerBests } from './progress.js?v=1796574250';
-import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796574250';
-import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796574250';
-import { loadProfile, saveProfile } from './profile.js?v=1796574250';
-import { unlock, beep, say, spokenDuration } from './audio.js?v=1796574250';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796574250';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796574250';
-import { createWorldView, TIMES, TIME_LABELS } from './worldview.js?v=1796574250';
+import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796574482';
+import { NORWEGIAN } from './library-norwegian.js?v=1796574482';
+import { TRI } from './library-tri.js?v=1796574482';
+import { LIBRARY } from './library.js?v=1796574482';
+import { flash } from './ui.js?v=1796574482';
+import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796574482';
+import { powerBests } from './progress.js?v=1796574482';
+import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796574482';
+import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796574482';
+import { loadProfile, saveProfile } from './profile.js?v=1796574482';
+import { unlock, beep, say, spokenDuration } from './audio.js?v=1796574482';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796574482';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796574482';
+import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796574482';
 
 const $ = (id) => document.getElementById(id);
 const CUSTOM_KEY = 'intentio.workouts';
@@ -73,6 +73,7 @@ export function setupPlayer(deps) {
       color: userLook(users[me] ?? { name: '?' }, me).color,
       zoom: load('intentio.workoutWorldZoom', {}),
       time: store.get('intentio.worldTime') || 'auto',
+      weather: store.get('intentio.worldWeather') || 'clear',
       bots: store.get('intentio.worldBots') !== 'off',
       onZoom: (m, z) => save('intentio.workoutWorldZoom', { [m]: z }),
     });
@@ -89,15 +90,25 @@ export function setupPlayer(deps) {
     b.addEventListener('click', () => { store.set(WORLD_KEY, b.dataset.pw); showWorld(); });
   }
   window.addEventListener('resize', () => world?.resize());
-  const todLabel = () => { $('pw-tod').textContent = TIME_LABELS[store.get('intentio.worldTime') || 'auto']; };
+  const short = (el, label) => { const [icon, ...word] = label.split(' '); el.textContent = icon; el.title = word.join(' '); };
+  const todLabel = () => short($('pw-tod'), TIME_LABELS[store.get('intentio.worldTime') || 'auto']);
   todLabel();
   // Other riders (steady W/kg pacers) on or off.
-  const botsLabel = () => { $('pw-bots').textContent = store.get('intentio.worldBots') === 'off' ? '👥 Off' : '👥 On'; };
+  const botsLabel = () => short($('pw-bots'), store.get('intentio.worldBots') === 'off' ? '🚫 Riders off' : '👥 Riders on');
   botsLabel();
   $('pw-bots').addEventListener('click', () => {
     const on = store.get('intentio.worldBots') === 'off';
     store.set('intentio.worldBots', on ? 'on' : 'off'); botsLabel();
     world?.setBots?.(on);
+  });
+  // Weather: Clear → Cloudy → Fog → Rain.
+  const wxLabel = () => short($('pw-wx'), WEATHER_LABELS[store.get('intentio.worldWeather') || 'clear'] ?? WEATHER_LABELS.clear);
+  wxLabel();
+  $('pw-wx').addEventListener('click', () => {
+    const cur = store.get('intentio.worldWeather') || 'clear';
+    const next = WEATHERS[(WEATHERS.indexOf(cur) + 1) % WEATHERS.length];
+    store.set('intentio.worldWeather', next); wxLabel();
+    world?.setWeather?.(next);
   });
   $('pw-tod').addEventListener('click', () => {
     const cur = store.get('intentio.worldTime') || 'auto';
@@ -107,7 +118,7 @@ export function setupPlayer(deps) {
   });
   $('pw-zoom-in').addEventListener('click', () => world?.zoomBy(0.5));
   $('pw-zoom-out').addEventListener('click', () => world?.zoomBy(-0.5));
-  window.addEventListener('intentio:profile', todLabel);
+  window.addEventListener('intentio:profile', () => { todLabel(); wxLabel(); });
 
   function renderProfile() {
     const p = loadProfile();
