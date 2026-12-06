@@ -1,18 +1,18 @@
 // Workout picker and player screen.
-import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796573843';
-import { NORWEGIAN } from './library-norwegian.js?v=1796573843';
-import { TRI } from './library-tri.js?v=1796573843';
-import { LIBRARY } from './library.js?v=1796573843';
-import { flash } from './ui.js?v=1796573843';
-import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796573843';
-import { powerBests } from './progress.js?v=1796573843';
-import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796573843';
-import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796573843';
-import { loadProfile, saveProfile } from './profile.js?v=1796573843';
-import { unlock, beep, say, spokenDuration } from './audio.js?v=1796573843';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796573843';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796573843';
-import { createWorldView } from './worldview.js?v=1796573843';
+import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796574009';
+import { NORWEGIAN } from './library-norwegian.js?v=1796574009';
+import { TRI } from './library-tri.js?v=1796574009';
+import { LIBRARY } from './library.js?v=1796574009';
+import { flash } from './ui.js?v=1796574009';
+import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796574009';
+import { powerBests } from './progress.js?v=1796574009';
+import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796574009';
+import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796574009';
+import { loadProfile, saveProfile } from './profile.js?v=1796574009';
+import { unlock, beep, say, spokenDuration } from './audio.js?v=1796574009';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796574009';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796574009';
+import { createWorldView, TIMES, TIME_LABELS } from './worldview.js?v=1796574009';
 
 const $ = (id) => document.getElementById(id);
 const CUSTOM_KEY = 'intentio.workouts';
@@ -72,6 +72,7 @@ export function setupPlayer(deps) {
       units: loadProfile().units ?? 'mi',
       color: userLook(users[me] ?? { name: '?' }, me).color,
       zoom: load('intentio.workoutWorldZoom', {}),
+      time: store.get('intentio.worldTime') || 'auto',
       onZoom: (m, z) => save('intentio.workoutWorldZoom', { [m]: z }),
     });
     world = v;
@@ -87,6 +88,17 @@ export function setupPlayer(deps) {
     b.addEventListener('click', () => { store.set(WORLD_KEY, b.dataset.pw); showWorld(); });
   }
   window.addEventListener('resize', () => world?.resize());
+  const todLabel = () => { $('pw-tod').textContent = TIME_LABELS[store.get('intentio.worldTime') || 'auto']; };
+  todLabel();
+  $('pw-tod').addEventListener('click', () => {
+    const cur = store.get('intentio.worldTime') || 'auto';
+    const next = TIMES[(TIMES.indexOf(cur) + 1) % TIMES.length];
+    store.set('intentio.worldTime', next); todLabel();
+    world?.setTime?.(next);
+  });
+  $('pw-zoom-in').addEventListener('click', () => world?.zoomBy(0.5));
+  $('pw-zoom-out').addEventListener('click', () => world?.zoomBy(-0.5));
+  window.addEventListener('intentio:profile', todLabel);
 
   function renderProfile() {
     const p = loadProfile();

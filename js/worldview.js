@@ -7,10 +7,10 @@
 import {
   buildPath, pathPoint, roadIndex, terrain, spreadField, scatter, noiseForest, forestFromColor, isWaterColor, urbanFromColor, noiseUrban,
   curvatureAt, smoothstep, lerp, fbm, hash, ROAD_HALF,
-} from './world.js?v=1796573843';
-import { demTiles, colorTiles } from './geodata.js?v=1796573843';
-import { makeRider } from './avatar.js?v=1796573843';
-import { detectClimbs } from './race.js?v=1796573843';
+} from './world.js?v=1796574009';
+import { demTiles, colorTiles } from './geodata.js?v=1796574009';
+import { makeRider } from './avatar.js?v=1796574009';
+import { detectClimbs } from './race.js?v=1796574009';
 
 let threePromise = null;
 const loadThree = () => (threePromise ??= import('../vendor/three/three.module.min.js').catch((err) => { threePromise = null; throw err; }));
@@ -25,6 +25,30 @@ const SUN = [0.45, 0.62, -0.64];
 
 export const DEFAULT_WORLD_ZOOM = 6.5; // chase camera distance (m)
 
+// Times of day: sky gradient (linear RGB), sun height (degrees), lights and fog.
+const LOOKS = {
+  day: { top: [0.13, 0.42, 0.86], mid: [0.45, 0.70, 0.95], hor: [0.80, 0.89, 0.96], glow: [1, 0.92, 0.75], sunEl: 38,
+    hemi: [0xd8ecff, 0x5d6b45, 1.25], light: [0xfff1d8, 2.1], cloud: '#c9d6e6' },
+  golden: { top: [0.10, 0.24, 0.60], mid: [0.52, 0.52, 0.68], hor: [1.0, 0.66, 0.40], glow: [1, 0.62, 0.30], sunEl: 9,
+    hemi: [0xffd6a8, 0x4d4432, 0.9], light: [0xffb46e, 2.2], cloud: '#e0a27c', fog: 0.0003 },
+  dusk: { top: [0.03, 0.05, 0.18], mid: [0.24, 0.14, 0.33], hor: [0.80, 0.36, 0.28], glow: [1, 0.45, 0.25], sunEl: 2,
+    hemi: [0xa290c0, 0x3a3040, 0.62], light: [0xff8c52, 1.1], cloud: '#7c4c66', cloudColor: '#d8b0b8', fog: 0.00034, stars: 0.4 },
+  night: { top: [0.004, 0.008, 0.03], mid: [0.02, 0.035, 0.09], hor: [0.07, 0.10, 0.18], glow: [0.5, 0.6, 0.9], sunEl: 34,
+    hemi: [0x7088c0, 0x202838, 0.5], light: [0xb0c0ff, 0.55], cloud: '#1e2638', cloudColor: '#56607a', fog: 0.0004, stars: 1 },
+};
+export const TIMES = ['auto', 'day', 'golden', 'dusk', 'night'];
+export const TIME_LABELS = { auto: '🕒 Now', day: '☀️ Day', golden: '🌅 Golden', dusk: '🌆 Dusk', night: '🌙 Night' };
+/** 'auto' follows the clock: golden around 7 am and 6 pm, dusk after, night late. */
+export function resolveTime(mode, now = new Date()) {
+  if (mode !== 'auto') return LOOKS[mode] ? mode : 'day';
+  const h = now.getHours() + now.getMinutes() / 60;
+  if (h >= 6 && h < 7.5) return 'golden';
+  if (h >= 7.5 && h < 17.5) return 'day';
+  if (h >= 17.5 && h < 19) return 'golden';
+  if (h >= 19 && h < 20.5) return 'dusk';
+  return 'night';
+}
+
 // sRGB byte → linear float, for vertex colours.
 const LIN = new Float32Array(256).map((_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 const lin = (v) => LIN[Math.max(0, Math.min(255, Math.round(v)))];
@@ -35,8 +59,10 @@ const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), pa
  *   ready, update(distanceM, speedKmh, cadence), setGhost(d), resize(), setBottomInset(px),
  *   zoomBy(delta), destroy(); setMode/setBase/setScenery are accepted and ignored.
  */
-export function createWorldView(container, course, { zoom = {}, units = 'mi', color = '#3b82f6', onZoom, onError } = {}) {
+export function createWorldView(container, course, { zoom = {}, units = 'mi', color = '#3b82f6', time = 'auto', onZoom, onError } = {}) {
   let destroyed = false, raf = 0;
+  let timeMode = time;
+  const lights = [];
   let THREE, renderer, scene, back, camera, sky, rider, ghostRider = null, sunLight;
   let path, index, ground, proj = null;
   let dem13 = null, dem12 = null, dem10 = null, img14 = null, img11 = null, real = false;
@@ -494,16 +520,22 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     const geo = new THREE.SphereGeometry(30000, 24, 12);
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { sun: { value: new THREE.Vector3(...SUN).normalize() } },
+      uniforms: {
+        sun: { value: new THREE.Vector3(...SUN).normalize() },
+        top: { value: new THREE.Vector3() }, mid: { value: new THREE.Vector3() }, hor: { value: new THREE.Vector3() },
+        glow: { value: new THREE.Vector3() }, stars: { value: 0 },
+      },
       vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize((modelMatrix*vec4(position,1.0)).xyz - cameraPosition); gl_Position = projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.0); gl_Position.z = gl_Position.w; }',
-      fragmentShader: `uniform vec3 sun; varying vec3 vDir;
+      fragmentShader: `uniform vec3 sun, top, mid, hor, glow; uniform float stars; varying vec3 vDir;
+        float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,45.164))) * 43758.5453); }
         void main(){
-          vec3 top = vec3(0.13,0.42,0.86), mid = vec3(0.45,0.70,0.95), hor = vec3(0.80,0.89,0.96);
-          float t = max(vDir.y, 0.0);
+          vec3 dir = normalize(vDir);
+          float t = max(dir.y, 0.0);
           vec3 c = mix(hor, mid, smoothstep(0.0, 0.18, t));
           c = mix(c, top, smoothstep(0.18, 0.8, t));
-          float d = max(dot(normalize(vDir), sun), 0.0);
-          c += vec3(1.0,0.92,0.75) * (pow(d, 900.0) * 2.0 + pow(d, 12.0) * 0.18);
+          float d = max(dot(dir, sun), 0.0);
+          c += glow * (pow(d, 900.0) * 2.0 + pow(d, 12.0) * 0.18 + pow(d, 3.0) * 0.08 * (1.0 - t));
+          if (stars > 0.0) c += vec3(0.9) * stars * step(0.9975, hash(floor(dir * 420.0))) * smoothstep(0.05, 0.3, t);
           gl_FragColor = vec4(c, 1.0);
           #include <colorspace_fragment>
         }`,
@@ -515,6 +547,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     g.add(dome);
     // Low-poly clouds far away (they move with you, like the sun).
     const cloudMat = new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#c9d6e6', flatShading: true, fog: false });
+    g.userData = { mat, cloudMat };
     const puff = new THREE.IcosahedronGeometry(1, 0);
     disposables.push(cloudMat, puff);
     const rand = (() => { let s = (path.seed % 99991) + 1; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
@@ -590,6 +623,30 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     farBusy = false;
   }
 
+  // ---------- time of day ----------
+  function applyTime(mode) {
+    timeMode = mode;
+    if (!sky) return;
+    const name = resolveTime(mode);
+    const L = LOOKS[name];
+    const u = sky.userData.mat.uniforms;
+    u.top.value.set(...L.top); u.mid.value.set(...L.mid); u.hor.value.set(...L.hor); u.glow.value.set(...L.glow);
+    u.stars.value = L.stars ?? 0;
+    // Sun keeps its compass direction; only its height changes.
+    const az = Math.atan2(SUN[2], SUN[0]), el = (L.sunEl * Math.PI) / 180;
+    const dir = new THREE.Vector3(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az));
+    u.sun.value.copy(dir);
+    const fog = new THREE.Color(...L.hor);
+    scene.fog.color.copy(fog); back.background = fog;
+    scene.fog.density = L.fog ?? 0.00026;
+    for (const l of lights) {
+      l.hemi.color.set(L.hemi[0]); l.hemi.groundColor.set(L.hemi[1]); l.hemi.intensity = L.hemi[2];
+      l.sun.color.set(L.light[0]); l.sun.intensity = L.light[1];
+      l.sun.position.copy(dir).multiplyScalar(10).setY(Math.max(0.15, dir.y) * 10);
+    }
+    sky.userData.cloudMat.emissive.set(L.cloud); sky.userData.cloudMat.color.set(L.cloudColor ?? '#ffffff');
+  }
+
   // ---------- setup ----------
   const ready = (async () => {
     THREE = await loadThree();
@@ -617,10 +674,11 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     back.fog = scene.fog;
     back.background = fogColor;
     for (const sc of [scene, back]) {
-      sc.add(new THREE.HemisphereLight(0xd8ecff, 0x5d6b45, 1.25));
+      const hemi = new THREE.HemisphereLight(0xd8ecff, 0x5d6b45, 1.25);
       sunLight = new THREE.DirectionalLight(0xfff1d8, 2.1);
       sunLight.position.set(...SUN);
-      sc.add(sunLight);
+      sc.add(hemi, sunLight);
+      lights.push({ hemi, sun: sunLight });
     }
     scene.background = null;
     renderer.autoClear = false;
@@ -633,6 +691,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     disposables.push(...Object.values(mats));
     sky = makeSky();
     back.add(sky);
+    applyTime(timeMode);
     arch(0, 'START', '#ea580c');
     arch(path.distance, 'FINISH', '#0f766e');
     // A banner at the foot and the top of each climb.
@@ -769,6 +828,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     },
     setMode() {}, setBase() {}, setScenery() {},
     setGhost(d) { ghostDist = d ?? null; },
+    setTime(mode) { applyTime(mode); },
     setBottomInset(px) { bottomInset = px; resize(); },
     resize,
     zoomBy(delta) {

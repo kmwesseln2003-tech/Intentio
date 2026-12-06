@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f1115">
   <title>Intentio</title>
-  <link rel="stylesheet" href="style.css?v=1796573843">
+  <link rel="stylesheet" href="style.css?v=1796574009">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -24,7 +24,7 @@
     <span class="conn" id="conn-trainer" title="Trainer">● Trainer</span>
     <span class="conn" id="conn-hr" title="Heart rate">● HR</span>
     <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-    <span id="version" class="muted small-text">v73843</span>
+    <span id="version" class="muted small-text">v74009</span>
     <span id="offline" class="muted small-text" hidden>Works offline</span>
   </header>
 
@@ -83,7 +83,8 @@
         <button data-pw="off">Numbers only</button>
       </div>
     </div>
-    <div class="pw-wrap" id="pw-wrap" hidden><div id="pw-map" class="cp-map"></div><div class="cp-map-msg muted small-text" id="pw-msg"></div></div>
+    <div class="pw-wrap" id="pw-wrap" hidden><div id="pw-map" class="cp-map"></div><div class="cp-map-msg muted small-text" id="pw-msg"></div>
+      <div class="cp-tools"><button id="pw-tod" class="cp-tool cp-tod" aria-label="Time of day">🕒 Now</button><button id="pw-zoom-out" class="cp-tool" aria-label="Zoom out">−</button><button id="pw-zoom-in" class="cp-tool" aria-label="Zoom in">+</button></div></div>
     <div class="interval" id="interval">
       <div class="iv-label" id="iv-label"></div>
       <div class="iv-ring">
@@ -155,6 +156,7 @@
           <button data-view="world">World</button>
           <button data-view="profile">Numbers only</button>
         </div>
+        <button id="cp-tod" class="cp-tool cp-tod" aria-label="Time of day">🕒 Now</button>
         <button id="cp-zoom-out" class="cp-tool" aria-label="Zoom out">−</button>
         <button id="cp-zoom-in" class="cp-tool" aria-label="Zoom in">+</button>
         <button id="cp-full" class="cp-tool" aria-label="Full screen">⤢</button>
@@ -481,6 +483,6 @@
   </section>
   </div>
 
-  <script type="module" src="js/app.js?v=1796573843"></script>
+  <script type="module" src="js/app.js?v=1796574009"></script>
 </body>
 </html>
