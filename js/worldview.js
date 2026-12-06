@@ -7,10 +7,11 @@
 import {
   buildPath, pathPoint, roadIndex, terrain, spreadField, scatter, noiseForest, forestFromColor, isWaterColor, urbanFromColor, noiseUrban,
   curvatureAt, smoothstep, lerp, fbm, hash, ROAD_HALF,
-} from './world.js?v=1796574009';
-import { demTiles, colorTiles } from './geodata.js?v=1796574009';
-import { makeRider } from './avatar.js?v=1796574009';
-import { detectClimbs } from './race.js?v=1796574009';
+} from './world.js?v=1796574147';
+import { demTiles, colorTiles } from './geodata.js?v=1796574147';
+import { makeRider } from './avatar.js?v=1796574147';
+import { detectClimbs, speedForPower } from './race.js?v=1796574147';
+import { gradeAt } from './course.js?v=1796574147';
 
 let threePromise = null;
 const loadThree = () => (threePromise ??= import('../vendor/three/three.module.min.js').catch((err) => { threePromise = null; throw err; }));
@@ -59,9 +60,18 @@ const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), pa
  *   ready, update(distanceM, speedKmh, cadence), setGhost(d), resize(), setBottomInset(px),
  *   zoomBy(delta), destroy(); setMode/setBase/setScenery are accepted and ignored.
  */
-export function createWorldView(container, course, { zoom = {}, units = 'mi', color = '#3b82f6', time = 'auto', onZoom, onError } = {}) {
+// Riders to keep you company: they hold a steady W/kg, slower up hills and faster down.
+export const BOTS = [
+  { name: 'Easy 2.0', wkg: 2.0, color: '#22c55e', lane: 0.2 },
+  { name: 'Steady 2.6', wkg: 2.6, color: '#f97316', lane: 2.9 },
+  { name: 'Brisk 3.2', wkg: 3.2, color: '#a855f7', lane: 0.9 },
+];
+
+export function createWorldView(container, course, { zoom = {}, units = 'mi', color = '#3b82f6', time = 'auto', bots: botsOn = true, onZoom, onError } = {}) {
   let destroyed = false, raf = 0;
   let timeMode = time;
+  let bots = [];        // { cfg, d, rider, tag }
+  let showBots = botsOn;
   const lights = [];
   let THREE, renderer, scene, back, camera, sky, rider, ghostRider = null, sunLight;
   let path, index, ground, proj = null;
@@ -623,6 +633,62 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     farBusy = false;
   }
 
+  // ---------- other riders ----------
+  function nameTag(text, color) {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 64;
+    const g = c.getContext('2d');
+    g.fillStyle = 'rgba(11,14,20,0.72)';
+    g.beginPath(); (g.roundRect ? g.roundRect(4, 8, 248, 48, 14) : g.rect(4, 8, 248, 48)); g.fill();
+    g.fillStyle = color; g.beginPath(); g.arc(30, 32, 9, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff'; g.font = '700 26px -apple-system, system-ui, sans-serif'; g.textBaseline = 'middle';
+    g.fillText(text, 48, 33, 196);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, fog: false }));
+    sp.scale.set(2.4, 0.6, 1);
+    sp.position.y = 2.25;
+    return sp;
+  }
+  function updateBots(dt) {
+    if (!showBots) {
+      for (const b of bots) { b.tag.material.map.dispose(); b.tag.material.dispose(); b.rider.dispose(); }
+      bots = [];
+      return;
+    }
+    if (!bots.length) {
+      bots = BOTS.map((cfg, i) => {
+        const r = makeRider(THREE, { color: cfg.color });
+        const tag = nameTag(`${cfg.name} W/kg`, cfg.color);
+        r.group.add(tag);
+        scene.add(r.group);
+        // Start just up the road: the easy one furthest ahead (you'll catch it), the brisk one closest.
+        const d = Math.min(path.distance, shown + [70, 30, 10][i % 3]);
+        return { cfg, d, rider: r, tag, v: speedForPower(cfg.wkg * 75, gradeAt(course, d), { mass: 84 }) };
+      });
+    }
+    const moving = speed > 0.5; // they wait when you stop, like a paused game
+    for (const b of bots) {
+      if (moving && b.d < path.distance) {
+        const want = speedForPower(b.cfg.wkg * 75, gradeAt(course, b.d), { mass: 84 });
+        b.v += (want - b.v) * Math.min(1, dt * 0.6);
+        b.d = Math.min(path.distance, b.d + b.v * dt);
+      } else b.v *= 0.9;
+      // Pull over a little when passing close to you.
+      const gap = b.d - shown;
+      const side = Math.abs(gap) < 3 && Math.abs(b.cfg.lane - LANE) < 1.2 ? (b.cfg.lane < LANE ? -1 : 1) * 1.3 : 0;
+      b.lane = (b.lane ?? b.cfg.lane) + (b.cfg.lane + side - (b.lane ?? b.cfg.lane)) * Math.min(1, dt * 2);
+      const far = Math.abs(gap) > 400; // tiny beyond this, and each rider costs draw calls
+      b.rider.group.visible = !far;
+      if (far) continue;
+      const w1 = pathPoint(path, b.d - 0.5, b.lane), w2 = pathPoint(path, b.d + 0.5, b.lane), m = pathPoint(path, b.d, b.lane);
+      const y = (w1.y + w2.y) / 2 + 0.06;
+      b.rider.group.position.set(m.x, y, m.z);
+      b.rider.group.lookAt(m.x + (w2.x - w1.x) * 3, y + (w2.y - w1.y) * 3, m.z + (w2.z - w1.z) * 3);
+      b.rider.update(dt, { cadence: b.v > 1 ? 88 : 0, speedMps: b.v });
+    }
+  }
+
   // ---------- time of day ----------
   function applyTime(mode) {
     timeMode = mode;
@@ -713,7 +779,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     for (const t of buildQueue.filter((q) => q.pri < 500)) buildOne(t);
     buildFar(p0.x, p0.z);
     if (destroyed) return;
-    if (new URLSearchParams(location.search).has('demo')) window.intentioWorld = { scene, back, camera, renderer, path, real, get shown() { return shown; }, jump(d) { jumpBy = d - dist; dist = shown = d; camPos.set = false; } };
+    if (new URLSearchParams(location.search).has('demo')) window.intentioWorld = { get bots() { return bots.map((b) => [b.cfg.name, Math.round(b.d), b.v.toFixed(1), b.rider.group.visible]); }, scene, back, camera, renderer, path, real, get shown() { return shown; }, jump(d) { jumpBy = d - dist; dist = shown = d; camPos.set = false; } };
     raf = requestAnimationFrame(frame);
   })();
   ready.catch((err) => onError?.(err));
@@ -772,6 +838,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
       ghostRider.group.lookAt(g.x + (g2.x - g1.x) * 3, gy + (g2.y - g1.y) * 3, g.z + (g2.z - g1.z) * 3);
       ghostRider.update(dt, { cadence: null, speedMps: v });
     } else if (ghostRider) { ghostRider.dispose(); ghostRider = null; }
+    updateBots(dt);
 
     // Chase camera: on the road behind you, a little above, looking past you up the road.
     camDistShown += (camDist - camDistShown) * k(0.2);
@@ -829,6 +896,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     setMode() {}, setBase() {}, setScenery() {},
     setGhost(d) { ghostDist = d ?? null; },
     setTime(mode) { applyTime(mode); },
+    setBots(on) { showBots = on; },
     setBottomInset(px) { bottomInset = px; resize(); },
     resize,
     zoomBy(delta) {
@@ -842,6 +910,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
       for (const sc of [scene, back]) sc.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
       for (const d of disposables) d.dispose?.();
       rider?.dispose(); ghostRider?.dispose();
+      for (const b of bots) { b.tag.material.map.dispose(); b.tag.material.dispose(); b.rider.dispose(); }
       renderer.dispose();
       renderer.forceContextLoss?.();
       renderer.domElement.remove();

@@ -1,18 +1,18 @@
 // Workout picker and player screen.
-import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796574009';
-import { NORWEGIAN } from './library-norwegian.js?v=1796574009';
-import { TRI } from './library-tri.js?v=1796574009';
-import { LIBRARY } from './library.js?v=1796574009';
-import { flash } from './ui.js?v=1796574009';
-import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796574009';
-import { powerBests } from './progress.js?v=1796574009';
-import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796574009';
-import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796574009';
-import { loadProfile, saveProfile } from './profile.js?v=1796574009';
-import { unlock, beep, say, spokenDuration } from './audio.js?v=1796574009';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796574009';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796574009';
-import { createWorldView, TIMES, TIME_LABELS } from './worldview.js?v=1796574009';
+import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796574147';
+import { NORWEGIAN } from './library-norwegian.js?v=1796574147';
+import { TRI } from './library-tri.js?v=1796574147';
+import { LIBRARY } from './library.js?v=1796574147';
+import { flash } from './ui.js?v=1796574147';
+import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796574147';
+import { powerBests } from './progress.js?v=1796574147';
+import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796574147';
+import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796574147';
+import { loadProfile, saveProfile } from './profile.js?v=1796574147';
+import { unlock, beep, say, spokenDuration } from './audio.js?v=1796574147';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796574147';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796574147';
+import { createWorldView, TIMES, TIME_LABELS } from './worldview.js?v=1796574147';
 
 const $ = (id) => document.getElementById(id);
 const CUSTOM_KEY = 'intentio.workouts';
@@ -73,6 +73,7 @@ export function setupPlayer(deps) {
       color: userLook(users[me] ?? { name: '?' }, me).color,
       zoom: load('intentio.workoutWorldZoom', {}),
       time: store.get('intentio.worldTime') || 'auto',
+      bots: store.get('intentio.worldBots') !== 'off',
       onZoom: (m, z) => save('intentio.workoutWorldZoom', { [m]: z }),
     });
     world = v;
@@ -90,6 +91,14 @@ export function setupPlayer(deps) {
   window.addEventListener('resize', () => world?.resize());
   const todLabel = () => { $('pw-tod').textContent = TIME_LABELS[store.get('intentio.worldTime') || 'auto']; };
   todLabel();
+  // Other riders (steady W/kg pacers) on or off.
+  const botsLabel = () => { $('pw-bots').textContent = store.get('intentio.worldBots') === 'off' ? '👥 Off' : '👥 On'; };
+  botsLabel();
+  $('pw-bots').addEventListener('click', () => {
+    const on = store.get('intentio.worldBots') === 'off';
+    store.set('intentio.worldBots', on ? 'on' : 'off'); botsLabel();
+    world?.setBots?.(on);
+  });
   $('pw-tod').addEventListener('click', () => {
     const cur = store.get('intentio.worldTime') || 'auto';
     const next = TIMES[(TIMES.indexOf(cur) + 1) % TIMES.length];

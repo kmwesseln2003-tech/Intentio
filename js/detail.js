@@ -1,14 +1,14 @@
 // Post-ride summary screen: stats, power/HR graph, time in zones, lap table.
-import { drawLive } from './chart.js?v=1796574009';
-import { formatTime } from './workouts.js?v=1796574009';
-import { timeInPowerZones, lapStats, POWER_ZONES } from './rides.js?v=1796574009';
-import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796574009';
-import { distanceText, elevText } from './profile.js?v=1796574009';
-import { getCourse } from './rides.js?v=1796574009';
-import { detectClimbs } from './race.js?v=1796574009';
-import { hrDrift } from './drift.js?v=1796574009';
-import { targetCompliance, climbEfforts } from './review.js?v=1796574009';
-import { createCourseView, hasCoordinates } from './courseview.js?v=1796574009';
+import { drawLive } from './chart.js?v=1796574147';
+import { formatTime } from './workouts.js?v=1796574147';
+import { timeInPowerZones, lapStats, POWER_ZONES } from './rides.js?v=1796574147';
+import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796574147';
+import { distanceText, elevText } from './profile.js?v=1796574147';
+import { getCourse } from './rides.js?v=1796574147';
+import { detectClimbs } from './race.js?v=1796574147';
+import { hrDrift } from './drift.js?v=1796574147';
+import { targetCompliance, climbEfforts } from './review.js?v=1796574147';
+import { createCourseView, hasCoordinates } from './courseview.js?v=1796574147';
 
 const $ = (id) => document.getElementById(id);
 
