@@ -2,7 +2,8 @@
 // Tiles need no API key: Esri World Imagery / World Street Map for the ground,
 // AWS Terrain Tiles (terrarium) for 3D relief. MapLibre loads only when a map
 // view is opened, so the profile view and the rest of the app stay light.
-import { positionAt, headingAt } from './course.js?v=1796565884';
+import { positionAt, headingAt } from './course.js?v=1796566507';
+import { treePoints, markerPoints, sceneryImages, markerImage, pxPerMeter, TREE_IMAGE_H } from './scenery.js?v=1796566507';
 
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
 const TILES = {
@@ -49,11 +50,15 @@ function turn(a, b) { return ((b - a + 540) % 360) - 180; }
  * Create a course view in `container`. Returns a controller:
  *   ready      Promise that rejects if MapLibre or WebGL can't start
  *   update(distanceMeters, speedKmh)   call on every ride tick
- *   setMode('map' | '3d'), setBase('satellite' | 'street'), resize(), destroy()
+ *   setMode('map' | '3d'), setBase('satellite' | 'street'), setScenery(on), resize(), destroy()
+ * With `scenery` on, the 3D view draws the route as a real road with grass verges,
+ * roadside trees and distance posts instead of a coloured line.
  */
 export const DEFAULT_ZOOM = { map: 15, '3d': 17.4 };
 
-export function createCourseView(container, course, { mode = 'map', base = 'satellite', zoom = {}, onError, onZoom } = {}) {
+export function createCourseView(container, course, { mode = 'map', base = 'satellite', zoom = {}, scenery = true, units = 'mi', onError, onZoom } = {}) {
+  let sceneryData = false; // trees and posts are generated the first time they're needed
+  let styleReady = false;
   const zooms = { ...DEFAULT_ZOOM, ...zoom };
   let map = null;
   let rider = null;
@@ -82,12 +87,17 @@ export function createCourseView(container, course, { mode = 'map', base = 'sate
   let camZoom = zooms[mode]; // glides toward zooms[mode] after a +/− tap
 
   const start = positionAt(course, 0);
+  // Line widths / icon sizes in real meters: doubles with every zoom level.
+  const meters = (m, minPx = 0) => ['interpolate', ['exponential', 2], ['zoom'],
+    10, Math.max(minPx, m * pxPerMeter(10, start.lat)), 22, Math.max(minPx, m * pxPerMeter(22, start.lat))];
+  const sized = (perPx) => ['interpolate', ['exponential', 2], ['zoom'],
+    10, ['*', perPx, pxPerMeter(10, start.lat)], 22, ['*', perPx, pxPerMeter(22, start.lat)]];
 
   const ready = loadLib().then((maplibregl) => {
     if (destroyed) return;
     const style = {
       version: 8,
-      sky: { 'sky-color': '#6fa8dc', 'horizon-color': '#d6e6f3', 'sky-horizon-blend': 0.7, 'fog-color': '#d6e6f3', 'horizon-fog-blend': 0.4, 'fog-ground-blend': 0.85, 'atmosphere-blend': 0 },
+      sky: { 'sky-color': '#4a8bd0', 'horizon-color': '#dce9f3', 'sky-horizon-blend': 0.6, 'fog-color': '#dfe8ef', 'horizon-fog-blend': 0.5, 'fog-ground-blend': 0.7, 'atmosphere-blend': 0 },
       sources: {
         // tileSize 128 makes MapLibre fetch one zoom level deeper than it would for
         // 256 px tiles, so each image pixel lands on about one screen pixel on a
@@ -96,13 +106,32 @@ export function createCourseView(container, course, { mode = 'map', base = 'sate
         dem: { type: 'raster-dem', tiles: [TERRAIN], tileSize: 256, maxzoom: 15, encoding: 'terrarium' },
         route: { type: 'geojson', data: lineFrom(course, 0, course.distance) },
         ridden: { type: 'geojson', data: lineFrom(course, 0, 0) },
+        trees: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, maxzoom: 14, buffer: 16 },
+        posts: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
       },
       layers: [
         { id: 'base', type: 'raster', source: 'base', paint: { 'raster-contrast': 0.08, 'raster-fade-duration': 0 } },
         { id: 'hillshade', type: 'hillshade', source: 'dem', layout: { visibility: 'none' }, paint: { 'hillshade-exaggeration': 0.35, 'hillshade-shadow-color': '#1a2433', 'hillshade-highlight-color': '#ffffff', 'hillshade-accent-color': '#3a4a5c' } },
+        // Scenery (3D only): grass verge, white edge lines, asphalt, dashed centre line.
+        { id: 'verge', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round', visibility: 'none' }, paint: { 'line-color': '#5d7d34', 'line-width': meters(15), 'line-blur': meters(4), 'line-opacity': 0.55 } },
+        { id: 'road-edge', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round', visibility: 'none' }, paint: { 'line-color': '#ebe7dc', 'line-width': meters(7.4) } },
+        { id: 'road', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round', visibility: 'none' }, paint: { 'line-color': '#4b4f55', 'line-width': meters(6.6) } },
+        { id: 'road-center', type: 'line', source: 'route', layout: { 'line-join': 'round', visibility: 'none' }, paint: { 'line-color': '#f1cf4a', 'line-width': meters(0.3, 1), 'line-dasharray': [10, 20] } },
         { id: 'route-casing', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#0b1220', 'line-width': 8, 'line-opacity': 0.6 } },
         { id: 'route', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#38bdf8', 'line-width': 5 } },
         { id: 'ridden', type: 'line', source: 'ridden', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#f97316', 'line-width': 5 } },
+        // Billboard trees: stand upright facing the camera, sized in real meters (`s`).
+        { id: 'trees', type: 'symbol', source: 'trees', layout: {
+          visibility: 'none', 'icon-image': ['concat', 'tree-', ['get', 'kind']], 'icon-anchor': 'bottom',
+          'icon-size': sized(['/', ['get', 's'], TREE_IMAGE_H]),
+          'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-z-order': 'viewport-y',
+          'icon-pitch-alignment': 'viewport', 'icon-rotation-alignment': 'viewport',
+        } },
+        { id: 'posts', type: 'symbol', source: 'posts', layout: {
+          visibility: 'none', 'icon-image': ['concat', 'post-', ['to-string', ['get', 'n']]], 'icon-anchor': 'bottom',
+          'icon-size': sized(3.4 / 56), 'icon-allow-overlap': true, 'icon-ignore-placement': true,
+          'icon-pitch-alignment': 'viewport', 'icon-rotation-alignment': 'viewport',
+        } },
       ],
     };
     map = new maplibregl.Map({
@@ -133,14 +162,36 @@ export function createCourseView(container, course, { mode = 'map', base = 'sate
     return new Promise((resolve) => map.once('load', () => {
       if (destroyed) return resolve();
       container.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
+      for (const [name, data] of Object.entries(sceneryImages())) map.addImage(name, data, { pixelRatio: 2 });
+      styleReady = true;
       applyMode();
       raf = requestAnimationFrame(frame);
       resolve();
     }));
   });
 
+  const SCENERY = ['verge', 'road-edge', 'road', 'road-center', 'trees', 'posts'];
+  const ROUTE = ['route-casing', 'route', 'ridden'];
+  function applyScenery() {
+    const on = scenery && mode === '3d';
+    if (on && !sceneryData) {
+      sceneryData = true;
+      const posts = markerPoints(course, units);
+      for (const f of posts.features) {
+        const name = `post-${f.properties.n}`;
+        if (!map.hasImage(name)) map.addImage(name, markerImage(f.properties.label), { pixelRatio: 2 });
+      }
+      map.getSource('posts')?.setData(posts);
+      map.getSource('trees')?.setData(treePoints(course));
+    }
+    for (const id of SCENERY) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+    for (const id of ROUTE) map.setLayoutProperty(id, 'visibility', on ? 'none' : 'visible');
+    map.setPaintProperty('base', 'raster-saturation', on ? 0.15 : 0);
+  }
+
   function applyMode() {
     if (!map) return;
+    applyScenery();
     camZoom = zooms[mode];
     const p = positionAt(course, shown) ?? start;
     container.parentElement?.classList.toggle('is3d', mode === '3d');
@@ -216,6 +267,7 @@ export function createCourseView(container, course, { mode = 'map', base = 'sate
       tickAt = performance.now();
     },
     setMode(m) { if (m !== mode) { mode = m; applyMode(); } },
+    setScenery(on) { scenery = on; if (map && styleReady) applyScenery(); },
     setBase(b) {
       base = b;
       if (!map) return;

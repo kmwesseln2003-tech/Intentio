@@ -73,6 +73,18 @@ World Street Map and terrain from AWS Terrain Tiles, drawn with [MapLibre GL](ht
 courses without coordinates (the built-in sample, or GPX imported before this feature: import again),
 the ride uses the elevation profile.
 
+**Scenery.** In 3D the route is drawn as a real road (asphalt, white edges, dashed centre line) with grass
+verges, roadside trees in groves and open stretches, and a post every mile or km. The trees are made up
+(the same for a course every time), not taken from map data. Turn it off in Setup → Course scenery.
+
+**Google 3D.** With your own Google Maps key (Setup → Course scenery has the steps), a **Google 3D**
+button rides the course through Google's Photorealistic 3D Tiles: real buildings, trees and hills, with a
+faint blue line on the road ahead. Each time the view opens counts as one Map Tiles API "root tileset"
+request (Google's free allowance is about 1,000 a month, and one lasts up to 3 hours). The key is kept on
+the device (and in backups), never in the repo. If the key fails, the ride drops back to the regular 3D
+view and says why. Drawn with three.js and 3d-tiles-renderer, bundled into `vendor/tiles3d`
+(`scripts/vendor/build-tiles3d.sh` rebuilds it).
+
 ### Ramp test and Norwegian-method workouts
 
 - **Ramp test (FTP):** power rises 6% of FTP each minute. It ends by itself when your power drops off (or press
