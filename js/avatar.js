@@ -4,7 +4,7 @@
 
 const WHEEL_R = 0.34, CRANK_R = 0.17;
 
-export function makeRider(THREE, { color = '#3b82f6', ghost = false } = {}) {
+export function makeRider(THREE, { color = '#3b82f6', ghost = false, kit = {} } = {}) {
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const group = new THREE.Group();
   group.name = 'rider';
@@ -23,8 +23,9 @@ export function makeRider(THREE, { color = '#3b82f6', ghost = false } = {}) {
     return m;
   };
   const M = {
-    frame: mat('#2b2f36'), accent: mat(color), jersey: mat(color), black: mat('#16181c'),
-    skin: mat('#e0ac84'), white: mat('#f4f5f7'), metal: mat('#9aa3ad'), tyre: mat('#1d1f22')
+    frame: mat(kit.frame ?? '#2b2f36'), accent: mat(color), jersey: mat(color), black: mat('#16181c'),
+    skin: mat(kit.skin ?? '#e0ac84'), white: mat('#f4f5f7'), metal: mat('#9aa3ad'), tyre: mat('#1d1f22'),
+    helmet: mat(kit.helmet ?? '#f4f5f7'), shorts: mat(kit.shorts ?? '#16181c')
   };
   const mesh = (g, m, parent = group) => {
     const o = new THREE.Mesh(g, m);
@@ -160,7 +161,7 @@ export function makeRider(THREE, { color = '#3b82f6', ghost = false } = {}) {
   const chest = mesh(G.box, M.jersey, upper);  // broader shoulder block
   chest.position.set(0, TORSO - 0.08, 0.02);
   chest.scale.set(0.34, 0.14, 0.18);
-  const pelvis = mesh(G.box, M.black, upper);
+  const pelvis = mesh(G.box, M.shorts, upper);
   pelvis.position.set(0, 0.04, 0.02);
   pelvis.scale.set(0.27, 0.13, 0.18);
   upper.rotation.x = lean;
@@ -175,7 +176,7 @@ export function makeRider(THREE, { color = '#3b82f6', ghost = false } = {}) {
   skull.position.set(0, 0.1, 0.03);
   skull.scale.set(0.095, 0.11, 0.1);
   const helmetG = geo(new THREE.SphereGeometry(1, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2));
-  const helmet = mesh(helmetG, M.white, head);
+  const helmet = mesh(helmetG, M.helmet, head);
   helmet.position.set(0, 0.12, 0.01);
   helmet.scale.set(0.115, 0.1, 0.15);
   helmet.rotation.x = 0.35;
@@ -193,7 +194,7 @@ export function makeRider(THREE, { color = '#3b82f6', ghost = false } = {}) {
   const joint = (m, r) => { const o = mesh(G.ball, m); o.scale.setScalar(r); return o; };
   const legs = [1, -1].map((s) => ({
     s, hip: V(s * 0.09, HIP.y, HIP.z),
-    thigh: limb(M.black, 0.062), shin: limb(M.skin, 0.042),
+    thigh: limb(M.shorts, 0.062), shin: limb(M.skin, 0.042),
     knee: joint(M.skin, 0.047), shoe: mesh(G.box, M.black)
   }));
   const arms = [1, -1].map((s, i) => ({

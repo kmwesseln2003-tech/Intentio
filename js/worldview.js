@@ -7,14 +7,14 @@
 import {
   buildPath, pathPoint, roadIndex, terrain, spreadField, scatter, noiseForest, forestFromColor, isWaterColor, urbanFromColor, noiseUrban,
   curvatureAt, smoothstep, lerp, fbm, hash, ROAD_HALF,
-} from './world.js?v=1796574482';
-import { demTiles, colorTiles } from './geodata.js?v=1796574482';
-import { makeRider } from './avatar.js?v=1796574482';
-import { detectClimbs, speedForPower } from './race.js?v=1796574482';
-import { gradeAt } from './course.js?v=1796574482';
+} from './world.js?v=1796578708';
+import { demTiles, colorTiles } from './geodata.js?v=1796578708';
+import { makeRider } from './avatar.js?v=1796578708';
+import { detectClimbs, speedForPower } from './race.js?v=1796578708';
+import { gradeAt } from './course.js?v=1796578708';
 
 let threePromise = null;
-const loadThree = () => (threePromise ??= import('../vendor/three/three.module.min.js').catch((err) => { threePromise = null; throw err; }));
+export const loadThree = () => (threePromise ??= import('../vendor/three/three.module.min.js').catch((err) => { threePromise = null; throw err; }));
 
 const TILE = 200;          // terrain tile size (m)
 const SEG = 32;            // grid cells per tile side (6.25 m)
@@ -76,7 +76,7 @@ export const BOTS = [
   { name: 'Brisk 3.2', wkg: 3.2, color: '#a855f7', lane: 0.9 },
 ];
 
-export function createWorldView(container, course, { zoom = {}, units = 'mi', color = '#3b82f6', time = 'auto', weather = 'clear', bots: botsOn = true, onZoom, onError } = {}) {
+export function createWorldView(container, course, { zoom = {}, units = 'mi', color = '#3b82f6', time = 'auto', weather = 'clear', kit = {}, bots: botsOn = true, onZoom, onError } = {}) {
   let destroyed = false, raf = 0;
   let timeMode = time, weatherMode = WEATHER[weather] ? weather : 'clear', rain = null;
   let bots = [];        // { cfg, d, rider, tag }
@@ -860,7 +860,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
       arch(c.start, `CLIMB ${i + 1}/${all.length} · ${len} · ${c.avgGrade.toFixed(1)}%`, '#b91c1c');
       if (c.end < path.distance - 30) arch(c.end, `SUMMIT ${i + 1}`, '#7c3aed');
     });
-    rider = makeRider(THREE, { color });
+    rider = makeRider(THREE, { color, kit });
     scene.add(rider.group);
 
     resize();

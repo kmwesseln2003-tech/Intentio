@@ -541,3 +541,11 @@ body.cp-full .cp-attrib { bottom: clamp(70px, 12vh, 110px); }
 .cp-minimap { position: absolute; right: 12px; bottom: calc(clamp(80px, 14vh, 130px) + 8px); width: clamp(120px, 13vw, 170px); height: clamp(120px, 13vw, 170px);
   z-index: 2; border-radius: 12px; background: rgba(11, 14, 20, 0.6); pointer-events: none; }
 @media (max-width: 1000px), (orientation: portrait) { body.cp-full .cp-minimap { display: none !important; } }
+
+/* Bike and kit (Rider tab) */
+.kit-wrap { display: grid; grid-template-columns: minmax(180px, 260px) 1fr; gap: 18px; align-items: center; }
+.kit-preview { width: 100%; aspect-ratio: 1; border-radius: 14px; background: radial-gradient(circle at 50% 40%, #2a3a52, #111827 75%); display: block; }
+.kit-rows { display: grid; gap: 12px; }
+.kit-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.kit-row .kit-k { width: 64px; font-size: 0.85rem; color: var(--muted, #9ca3af); }
+@media (max-width: 640px) { .kit-wrap { grid-template-columns: 1fr; } .kit-preview { max-width: 240px; margin: 0 auto; } }
