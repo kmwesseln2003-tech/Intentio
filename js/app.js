@@ -1,17 +1,17 @@
-import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796572866';
-import { clampTarget } from './control.js?v=1796572866';
-import { setupPlayer } from './player.js?v=1796572866';
-import { renderProgress } from './progressview.js?v=1796572866';
-import { setupBackup } from './backup.js?v=1796572866';
-import { renderHistory, exportFit } from './history.js?v=1796572866';
-import { hrZone, HR_ZONES } from './zones.js?v=1796572866';
-import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG } from './profile.js?v=1796572866';
-import { drawLive, zoneColor } from './chart.js?v=1796572866';
-import { setupCourses } from './courses.js?v=1796572866';
-import { showRideDetail, hideRideDetail } from './detail.js?v=1796572866';
-import { store } from './users.js?v=1796572866';
-import { animateNumber } from './ui.js?v=1796572866';
-import { setupRiders } from './riders.js?v=1796572866';
+import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796573088';
+import { clampTarget } from './control.js?v=1796573088';
+import { setupPlayer } from './player.js?v=1796573088';
+import { renderProgress } from './progressview.js?v=1796573088';
+import { setupBackup } from './backup.js?v=1796573088';
+import { renderHistory, exportFit } from './history.js?v=1796573088';
+import { hrZone, HR_ZONES } from './zones.js?v=1796573088';
+import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG } from './profile.js?v=1796573088';
+import { drawLive, zoneColor } from './chart.js?v=1796573088';
+import { setupCourses } from './courses.js?v=1796573088';
+import { showRideDetail, hideRideDetail } from './detail.js?v=1796573088';
+import { store } from './users.js?v=1796573088';
+import { animateNumber } from './ui.js?v=1796573088';
+import { setupRiders } from './riders.js?v=1796573088';
 
 let profile = loadProfile();
 let lowCadenceSince = null;
@@ -353,6 +353,7 @@ function showTab(name) {
   document.body.dataset.tab = name;
   document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
   $('rider-btn').classList.toggle('active', name === 'rider');
+  $('settings-btn').classList.toggle('active', name === 'settings');
   sessionStorage.setItem('intentio.tab', name);
   window.dispatchEvent(new Event('resize')); // redraw charts at their new size
   if (name === 'progress') { showProgress(true); renderHistory(); }
@@ -372,6 +373,15 @@ document.addEventListener('gesturestart', (e) => { if (!e.target.closest?.('#cp-
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && document.body.classList.contains('running')) keepScreenOn(); });
 riders = setupRiders({ isRiding: () => document.body.classList.contains('running'), onShowRider: () => showTab('rider') });
 document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+$('settings-btn').addEventListener('click', () => showTab(document.body.dataset.tab === 'settings' ? 'setup' : 'settings'));
+$('bt-help-link').addEventListener('click', () => showTab('settings'));
+$('app-version').textContent = `Version ${$('version').textContent}`;
+$('app-refresh').addEventListener('click', () => {
+  const q = new URLSearchParams(location.search);
+  q.set('v', String(Date.now()));
+  location.replace(`${location.pathname}?${q}`);
+});
+if (new URLSearchParams(location.search).has('demo')) { $('app-demo').textContent = 'Leave demo'; $('app-demo').href = location.pathname; }
 document.querySelectorAll('.conn').forEach((c) => c.addEventListener('click', () => showTab('setup')));
 showTab(sessionStorage.getItem('intentio.tab') || 'setup');
 
