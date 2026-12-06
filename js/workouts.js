@@ -20,7 +20,7 @@
 //   ]
 // }
 
-import { hrZoneRanges, HrTargetController, HR_ZONE_POWER_GUESS, HR_ZONES } from './zones.js?v=1796582291';
+import { hrZoneRanges, HrTargetController, HR_ZONE_POWER_GUESS, HR_ZONES } from './zones.js?v=1796584594';
 
 const pct = (v) => (v > 3 ? v / 100 : v); // accept 90 or 0.9
 
@@ -51,6 +51,7 @@ export function fromJson(obj) {
   if (!out.length) throw new Error('Workout has no steps');
   const w = { name: obj.name ?? 'Workout', description: obj.description ?? '', intervals: out };
   if (obj.test) w.test = obj.test;
+  if (obj.race) w.race = { distance: Number(obj.race.distance) };
   if (obj.source) w.source = obj.source;
   return w;
 }

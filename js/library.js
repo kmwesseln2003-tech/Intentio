@@ -104,4 +104,10 @@ export const LIBRARY = [
       { minutes: 1, power: 50, label: 'Cool down' },
     ],
   },
+  // Bot races: rivals sized to your FTP on a road with two climbs and an uphill finish.
+  // The trainer follows the road's grade; your speed comes from your watts.
+  ...[['race-6mi', 'Sprint race · 6 mi', 9656, 'Short and sharp: about 15 to 20 minutes. Go with the attacks and save something for the uphill finish.'],
+    ['race-12mi', 'Road race · 12 mi', 19312, 'About 30 to 40 minutes against five rivals around your FTP. Sit in the draft, follow the climbers, sprint up the final kick.'],
+    ['race-25mi', 'Long race · 25 mi', 40234, 'An hour or more. Pace it like a real race: the rivals attack, then pay for it.']]
+    .map(([id, name, distance, description]) => ({ id, name, description, group: 'Bot races', race: { distance }, steps: [{ minutes: 300, free: true, label: 'Race' }] })),
 ];

@@ -7,11 +7,11 @@
 import {
   buildPath, pathPoint, roadIndex, terrain, spreadField, scatter, noiseForest, forestFromColor, isWaterColor, urbanFromColor, noiseUrban,
   curvatureAt, smoothstep, lerp, fbm, hash, ROAD_HALF,
-} from './world.js?v=1796582291';
-import { demTiles, colorTiles } from './geodata.js?v=1796582291';
-import { makeRider } from './avatar.js?v=1796582291';
-import { detectClimbs, speedForPower } from './race.js?v=1796582291';
-import { gradeAt } from './course.js?v=1796582291';
+} from './world.js?v=1796584594';
+import { demTiles, colorTiles } from './geodata.js?v=1796584594';
+import { makeRider } from './avatar.js?v=1796584594';
+import { detectClimbs, speedForPower } from './race.js?v=1796584594';
+import { gradeAt } from './course.js?v=1796584594';
 
 let threePromise = null;
 export const loadThree = () => (threePromise ??= import('../vendor/three/three.module.min.js').catch((err) => { threePromise = null; throw err; }));
@@ -76,7 +76,8 @@ export const BOTS = [
   { name: 'Brisk 3.2', wkg: 3.2, color: '#a855f7', lane: 0.9 },
 ];
 
-export function createWorldView(container, course, { zoom = {}, units = 'mi', color = '#3b82f6', time = 'auto', weather = 'clear', kit = {}, bots: botsOn = true, onZoom, onError } = {}) {
+export function createWorldView(container, course, { zoom = {}, units = 'mi', color = '#3b82f6', time = 'auto', weather = 'clear', kit = {}, bots: botsOn = true, botMode = 'pacers', race = null, onZoom, onError } = {}) {
+  // botMode: 'pacers' (steady W/kg riders), 'traffic' (random riders passing and being passed), 'race' (the rivals in `race`).
   let destroyed = false, raf = 0;
   let timeMode = time, weatherMode = WEATHER[weather] ? weather : 'clear', rain = null;
   let bots = [];        // { cfg, d, rider, tag }
@@ -660,34 +661,76 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     sp.position.y = 2.25;
     return sp;
   }
+  const dropBot = (b) => { b.tag.material.map.dispose(); b.tag.material.dispose(); b.rider.dispose(); };
+  function addBot(cfg, d, v = 0, extra = {}) {
+    const r = makeRider(THREE, { color: cfg.color, kit: cfg.kit });
+    const tag = nameTag(cfg.label ?? cfg.name, cfg.color);
+    r.group.add(tag);
+    scene.add(r.group);
+    const b = { cfg, d, v, rider: r, tag, lane: cfg.lane, ...extra };
+    bots.push(b);
+    return b;
+  }
+
+  // Random riders for free rides and workouts: some catch and pass you, some you reel in.
+  const TRAFFIC_NAMES = ['Alex', 'Sam', 'Jordan', 'Casey', 'Riley', 'Morgan', 'Quinn', 'Avery', 'Drew', 'Kai', 'Rowan', 'Jamie', 'Sky', 'Reese', 'Emery', 'Noa', 'Luca', 'Ines', 'Tomas', 'Mira'];
+  const TRAFFIC_COLORS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#06b6d4', '#6366f1', '#a855f7', '#ec4899', '#f4f5f7', '#111827', '#84cc16'];
+  const TRAFFIC_KIT = { frame: ['#2b2f36', '#f4f5f7', '#b91c1c', '#1d4ed8', '#ca8a04'], helmet: ['#f4f5f7', '#16181c', '#ef4444', '#3b82f6'], skin: ['#f3d2b8', '#e0ac84', '#c68a5e', '#a0673f', '#7a4a2a', '#4f2f1c'], hair: ['#3b2a1e', '#111827', '#a16207', '#78350f', '#d6d3d1'] };
+  let trafficAt = 0, trafficT = 0, refSpeed = 7;
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  function spawnTraffic() {
+    const passer = Math.random() < 0.55;
+    const name = pick(TRAFFIC_NAMES.filter((n) => !bots.some((b) => b.cfg.name === n)));
+    const cfg = { name, color: pick(TRAFFIC_COLORS), lane: passer ? 2.9 + Math.random() * 0.4 : 0.4 + Math.random() * 0.4,
+      kit: { frame: pick(TRAFFIC_KIT.frame), helmet: pick(TRAFFIC_KIT.helmet), skin: pick(TRAFFIC_KIT.skin), hair: pick(TRAFFIC_KIT.hair) } };
+    const factor = passer ? 1.16 + Math.random() * 0.2 : 0.7 + Math.random() * 0.16;
+    const d = passer ? shown - 70 - Math.random() * 50 : shown + 160 + Math.random() * 160;
+    addBot(cfg, Math.max(0, Math.min(path.distance - 5, d)), refSpeed * factor, { factor });
+  }
+
   function updateBots(dt) {
-    if (!showBots) {
-      for (const b of bots) { b.tag.material.map.dispose(); b.tag.material.dispose(); b.rider.dispose(); }
-      bots = [];
-      return;
-    }
-    if (!bots.length) {
-      bots = BOTS.map((cfg, i) => {
-        const r = makeRider(THREE, { color: cfg.color });
-        const tag = nameTag(`${cfg.name} W/kg`, cfg.color);
-        r.group.add(tag);
-        scene.add(r.group);
-        // Start just up the road: the easy one furthest ahead (you'll catch it), the brisk one closest.
-        const d = Math.min(path.distance, shown + [70, 30, 10][i % 3]);
-        return { cfg, d, rider: r, tag, v: speedForPower(cfg.wkg * 75, gradeAt(course, d), { mass: 84 }) };
-      });
-    }
-    const moving = speed > 0.5; // they wait when you stop, like a paused game
-    for (const b of bots) {
-      if (moving && b.d < path.distance) {
-        const want = speedForPower(b.cfg.wkg * 75, gradeAt(course, b.d), { mass: 84 });
-        b.v += (want - b.v) * Math.min(1, dt * 0.6);
+    if (!showBots) { for (const b of bots) dropBot(b); bots = []; return; }
+    const moving = speed > 0.5;
+    if (botMode === 'race' && race) {
+      if (!bots.length) for (const rv of race.riders) addBot({ name: rv.name, color: rv.color, lane: rv.lane, kit: rv.kit }, rv.d, 0, { src: rv });
+      // The race moves once a second; glide each rival along at its speed in between.
+      const since = Math.min(1.5, (performance.now() - tickAt) / 1000);
+      for (const b of bots) {
+        const want = b.src.finished !== null && b.src.d >= race.distance ? race.distance + 4 + b.src.i * 1.5 : b.src.d + b.src.v * since;
+        b.d += (want - b.d) * (Math.abs(want - b.d) > 50 ? 1 : Math.min(1, dt * 3));
+        b.v = b.src.v;
+      }
+    } else if (botMode === 'traffic') {
+      if (!trafficT) refSpeed = Math.max(speed, 6);
+      refSpeed += (Math.max(speed, 6) - refSpeed) * Math.min(1, dt * 0.5);
+      trafficT += dt;
+      if (trafficT > trafficAt && bots.length < 5) { spawnTraffic(); trafficAt = trafficT + (bots.length < 2 ? 4 : 14 + Math.random() * 22); }
+      for (const b of [...bots]) {
+        const g = gradeAt(course, Math.max(0, b.d));
+        const want = refSpeed * b.factor * (1 - Math.max(-0.15, Math.min(0.15, g * 0.025)));
+        b.v += (want - b.v) * Math.min(1, dt * 0.5);
         b.d = Math.min(path.distance, b.d + b.v * dt);
-      } else b.v *= 0.9;
+        const gap = b.d - shown;
+        if (gap > 420 || gap < -260 || b.d >= path.distance) { dropBot(b); bots = bots.filter((x) => x !== b); }
+      }
+    } else {
+      if (!bots.length) BOTS.forEach((cfg, i) => {
+        const d = Math.min(path.distance, shown + [70, 30, 10][i % 3]);
+        addBot({ ...cfg, label: `${cfg.name} W/kg` }, d, speedForPower(cfg.wkg * 75, gradeAt(course, d), { mass: 84 }));
+      });
+      for (const b of bots) {
+        if (moving && b.d < path.distance) {
+          const want = speedForPower(b.cfg.wkg * 75, gradeAt(course, b.d), { mass: 84 });
+          b.v += (want - b.v) * Math.min(1, dt * 0.6);
+          b.d = Math.min(path.distance, b.d + b.v * dt);
+        } else b.v *= 0.9; // they wait when you stop, like a paused game
+      }
+    }
+    for (const b of bots) {
       // Pull over a little when passing close to you.
       const gap = b.d - shown;
       const side = Math.abs(gap) < 3 && Math.abs(b.cfg.lane - LANE) < 1.2 ? (b.cfg.lane < LANE ? -1 : 1) * 1.3 : 0;
-      b.lane = (b.lane ?? b.cfg.lane) + (b.cfg.lane + side - (b.lane ?? b.cfg.lane)) * Math.min(1, dt * 2);
+      b.lane += (b.cfg.lane + side - b.lane) * Math.min(1, dt * 2);
       const far = Math.abs(gap) > 400; // tiny beyond this, and each rider costs draw calls
       // Hidden while right between the camera and you, so nobody blocks your view.
       const inCam = gap < -1.2 && gap > -(camDistShown + 2);
@@ -1007,7 +1050,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
       for (const sc of [scene, back]) sc.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
       for (const d of disposables) d.dispose?.();
       rider?.dispose(); ghostRider?.dispose();
-      for (const b of bots) { b.tag.material.map.dispose(); b.tag.material.dispose(); b.rider.dispose(); }
+      for (const b of bots) dropBot(b);
       renderer.dispose();
       renderer.forceContextLoss?.();
       renderer.domElement.remove();

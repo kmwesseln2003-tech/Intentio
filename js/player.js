@@ -1,19 +1,21 @@
 // Workout picker and player screen.
-import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796582291';
-import { NORWEGIAN } from './library-norwegian.js?v=1796582291';
-import { TRI } from './library-tri.js?v=1796582291';
-import { LIBRARY } from './library.js?v=1796582291';
-import { flash } from './ui.js?v=1796582291';
-import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796582291';
-import { powerBests } from './progress.js?v=1796582291';
-import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796582291';
-import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796582291';
-import { loadProfile, saveProfile } from './profile.js?v=1796582291';
-import { unlock, beep, say, spokenDuration } from './audio.js?v=1796582291';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796582291';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796582291';
-import { loadKit } from './kit.js?v=1796582291';
-import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796582291';
+import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796584594';
+import { NORWEGIAN } from './library-norwegian.js?v=1796584594';
+import { TRI } from './library-tri.js?v=1796584594';
+import { LIBRARY } from './library.js?v=1796584594';
+import { flash } from './ui.js?v=1796584594';
+import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796584594';
+import { powerBests } from './progress.js?v=1796584594';
+import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796584594';
+import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796584594';
+import { loadProfile, saveProfile } from './profile.js?v=1796584594';
+import { unlock, beep, say, spokenDuration } from './audio.js?v=1796584594';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796584594';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796584594';
+import { loadKit } from './kit.js?v=1796584594';
+import { createRace } from './botrace.js?v=1796584594';
+import { gradeAt } from './course.js?v=1796584594';
+import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796584594';
 
 const $ = (id) => document.getElementById(id);
 const CUSTOM_KEY = 'intentio.workouts';
@@ -54,6 +56,8 @@ export function setupPlayer(deps) {
   let distance = 0;
   let startedAt = 0;
   let world = null;
+  let race = null;       // bot race in progress (see botrace.js)
+  const worldCourse = () => race?.course ?? loopCourse();
   const worldOn = () => store.get(WORLD_KEY) !== 'off';
 
   // ---- World view during workouts ----
@@ -69,14 +73,16 @@ export function setupPlayer(deps) {
     if (world) { world.resize(); return; }
     const users = listUsers();
     const me = Math.max(0, users.findIndex((u) => u.id === currentUser()));
-    const v = createWorldView($('pw-map'), loopCourse(), {
+    const v = createWorldView($('pw-map'), worldCourse(), {
       units: loadProfile().units ?? 'mi',
       color: userLook(users[me] ?? { name: '?' }, me).color,
       zoom: load('intentio.workoutWorldZoom', {}),
       time: store.get('intentio.worldTime') || 'auto',
       weather: store.get('intentio.worldWeather') || 'clear',
       kit: loadKit(),
-      bots: store.get('intentio.worldBots') !== 'off',
+      bots: race ? true : store.get('intentio.worldBots') !== 'off',
+      botMode: race ? 'race' : 'traffic',
+      race,
       onZoom: (m, z) => save('intentio.workoutWorldZoom', { [m]: z }),
     });
     world = v;
@@ -170,7 +176,7 @@ export function setupPlayer(deps) {
       li.innerHTML = `
         <div class="wi-head">
           <span class="wi-name"></span>
-          <span class="wi-time">${formatTime(totalDuration(item.workout))}</span>
+          <span class="wi-time">${item.workout.race ? `${loadProfile().units === 'km' ? `${Math.round(item.workout.race.distance / 1000)} km` : `${Math.round(item.workout.race.distance / 1609.344)} mi`} · 🏁 vs 5` : formatTime(totalDuration(item.workout))}</span>
         </div>
         <canvas class="wi-chart"></canvas>
         <div class="wi-desc"></div>`;
@@ -261,6 +267,12 @@ export function setupPlayer(deps) {
     run = new WorkoutRun(selected.workout, { ftp: ftp(), profile: loadProfile() });
     lastTarget = undefined; idleSince = null; autoPaused = false; announced = -1; rampFail = 0;
     distance = 0; startedAt = Date.now();
+    const prof = loadProfile();
+    race = selected.workout.race ? createRace({ ftp: ftp(), weight: prof.weight ?? 75, distance: selected.workout.race.distance }) : null;
+    $('race-podium').hidden = true;
+    if (race && new URLSearchParams(location.search).has('demo')) window.intentioRace = { race, skip(m) { const was = distance; distance = Math.min(race.distance - 1, distance + m); for (const r of race.riders) r.d = Math.min(race.distance - 5, distance + Math.max(-40, Math.min(40, r.d - was))); } }; // testing
+    $('race-board').hidden = !race;
+    $('pw-bots').hidden = !!race;
     $('workout-picker').hidden = true;
     $('player').hidden = false;
     $('player-name').textContent = selected.workout.name;
@@ -288,11 +300,19 @@ export function setupPlayer(deps) {
     if (wasAutoPaused && !autoPaused) run.resume(); // ease power back in
 
     const before = run.position.index;
-    if (!autoPaused && !run.paused) {
-      distance += ((r.speed ?? 0) / 3.6) * dt;
-      run.tick(dt, { at: Date.now(), power: r.power, cadence: r.cadence, heartRate: r.heartRate, speed: r.speed, distance });
+    let speed = r.speed;
+    if (race && race.done) speed = 0;
+    else if (race && !run.paused) {
+      // Racing: your speed comes from your watts on the race road (with drafting), same physics as the rivals.
+      speed = race.step(dt, { d: distance, power: autoPaused ? 0 : r.power ?? 0 }) * 3.6;
     }
-    world?.update(distance % loopCourse().distance, autoPaused || run.paused ? 0 : r.speed, r.cadence);
+    if (!autoPaused && !run.paused && !(race?.done)) {
+      distance += ((speed ?? 0) / 3.6) * dt;
+      if (race) distance = Math.min(distance, race.distance);
+      run.tick(dt, { at: Date.now(), power: r.power, cadence: r.cadence, heartRate: r.heartRate, speed, distance });
+    }
+    world?.update(race ? distance : distance % loopCourse().distance, autoPaused || run.paused ? 0 : speed, r.cadence);
+    if (race && !race.done && distance >= race.distance) finishRace();
     const p = run.position;
     if (p.index !== before && !run.done) { beep(1320, 250); announceNow(p); flash($('player'), 'iv-flash', 1200); }
     else if (!p.done && p.remaining <= 10.5 && p.remaining > 4 && p.interval.duration > 20 && announced !== p.index && !run.paused && !autoPaused) announceNext(p);
@@ -336,7 +356,7 @@ export function setupPlayer(deps) {
     return { key: 'off', send: () => deps.erg.off() };
   }
   function renderFree() {
-    const on = inFree();
+    const on = inFree() && !race;
     $('free-ctl').hidden = !on;
     if (!on) return;
     for (const b of document.querySelectorAll('#free-mode button')) b.classList.toggle('on', b.dataset.mode === free.mode);
@@ -360,6 +380,13 @@ export function setupPlayer(deps) {
   });
 
   function applyTarget() {
+    if (race && !race.done && !run.paused && !autoPaused) {
+      // The trainer follows the race road's grade (to the nearest 0.5%) if it can simulate.
+      const g = Math.round(gradeAt(race.course, Math.min(distance, race.distance)) * 2) / 2;
+      const key = deps.erg.canSimulate?.() ? `rg${g}` : 'off';
+      if (key !== lastTarget) { lastTarget = key; if (key === 'off') deps.erg.off(); else deps.erg.grade(g); }
+      return;
+    }
     if (inFree() && !run.paused && !autoPaused) {
       const cmd = freeCommand();
       if (cmd.key !== lastTarget) { lastTarget = cmd.key; cmd.send(); }
@@ -373,6 +400,7 @@ export function setupPlayer(deps) {
 
   function render() {
     renderFree();
+    if (race) { renderRace(); return; }
     const p = run.position;
     const next = run.workout.intervals[p.index + 1];
     $('iv-label').textContent = p.done ? 'Done!' : p.interval.label;
@@ -413,6 +441,59 @@ export function setupPlayer(deps) {
     deps.onTarget?.(run.paused || autoPaused ? null : run.target);
   }
 
+  // ---- Bot race ----
+  const raceUnits = () => loadProfile().units ?? 'mi';
+  const distText = (m) => raceUnits() === 'mi' ? `${(m / 1609.344).toFixed(m < 1609 ? 2 : 1)} mi` : `${(m / 1000).toFixed(m < 1000 ? 2 : 1)} km`;
+  const gapText = (s) => `${s < 0 ? '−' : '+'}${Math.floor(Math.abs(s) / 60) ? `${Math.floor(Math.abs(s) / 60)}:${String(Math.round(Math.abs(s) % 60)).padStart(2, '0')}` : `${Math.round(Math.abs(s))} s`}`;
+  function renderRace() {
+    const list = race.standings();
+    const me = list.findIndex((x) => x.me);
+    const left = Math.max(0, race.distance - distance);
+    const ahead = list[me - 1], behind = list[me + 1];
+    $('iv-label').textContent = race.done ? 'Finished!' : left < 1000 ? 'Final kilometre!' : 'Bot race';
+    $('iv-remaining').textContent = formatTime(run.samples.length);
+    $('iv-target').textContent = `P${me + 1} of ${list.length}`;
+    const meV = Math.max(race.me.v, 4);
+    $('iv-sub').textContent = race.done ? '' : [
+      ahead ? ((ahead.d - distance) / meV < 1 ? `On ${ahead.name}'s wheel` : `${gapText((ahead.d - distance) / meV).replace('+', '')} to ${ahead.name}`) : 'Leading!',
+      behind ? `${gapText((distance - behind.d) / meV).replace('+', '')} on ${behind.name}` : '',
+      race.me.drafting ? 'In the draft' : '',
+    ].filter(Boolean).join(' · ');
+    $('iv-next').textContent = race.done ? '' : `${distText(left)} to go`;
+    $('elapsed').textContent = `${distText(distance)} of ${distText(race.distance)}`;
+    $('iv-progress').style.width = `${(distance / race.distance) * 100}%`;
+    const ring = $('iv-ring');
+    ring.style.stroke = me === 0 ? '#facc15' : '#3b82f6';
+    ring.style.strokeDashoffset = String(RING * (1 - distance / race.distance));
+    $('pause').textContent = run.paused ? 'Resume' : 'Pause';
+    $('pause').classList.toggle('secondary', !run.paused);
+    $('player-state').textContent = run.paused ? 'Paused (the race waits for you)' : autoPaused ? 'Pedal to keep racing' : '';
+    $('power-target').textContent = '';
+    drawLive($('player-chart'), run.samples, { ftp: run.ftp, maxHr: run.profile.maxHr, windowSec: 600, now: run.samples[run.samples.length - 1]?.at ?? Date.now() });
+    // Race board: everyone with their gap to the leader.
+    $('race-board').innerHTML = list.map((x, i) => `<li class="${x.me ? 'me' : ''}"><b>${i + 1}</b><i style="background:${x.color ?? 'var(--accent, #3b82f6)'}"></i><span>${x.name}</span><em>${i === 0 ? (x.finished !== null ? formatTime(Math.round(x.finished)) : '') : gapText(x.gap)}</em></li>`).join('');
+  }
+  function finishRace() {
+    race.finish(run.samples.length);
+    deps.erg.off();
+    lastTarget = 'off';
+    const list = race.standings();
+    const place = list.findIndex((x) => x.me) + 1;
+    say(place === 1 ? 'You won the race!' : `You finished ${['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth'][place] ?? `in place ${place}`}.`);
+    beep(place === 1 ? 1320 : 880, 600);
+    const podium = list.slice(0, 3);
+    $('race-podium').innerHTML = `
+      <div class="rp-title">${place === 1 ? '🏆 You won!' : place <= 3 ? `🥈 Podium: P${place}` : `P${place} of ${list.length}`}</div>
+      <div class="rp-steps">${[1, 0, 2].map((i) => podium[i] ? `<div class="rp-step rp-${i + 1}${podium[i].me ? ' me' : ''}"><span class="rp-name">${podium[i].name}</span><span class="rp-time">${formatTime(Math.round(podium[i].finished))}</span><span class="rp-block">${i + 1}</span></div>` : '').join('')}</div>
+      <ol class="rp-list">${list.map((x) => `<li class="${x.me ? 'me' : ''}"><span>${x.name}</span><em>${formatTime(Math.round(x.finished))}</em></li>`).join('')}</ol>
+      <button id="rp-save">Save ride</button>`;
+    run.workout = { ...run.workout, name: `${run.workout.name} · P${place} of ${list.length}` };
+    render();
+    $('race-podium').hidden = false;
+    $('rp-save').addEventListener('click', () => finish());
+    if (!worldOn()) finish(); // no World on screen to show the podium
+  }
+
   async function finish() {
     clearInterval(timer); timer = null;
     deps.erg.off();
@@ -448,6 +529,8 @@ export function setupPlayer(deps) {
 
   function close() {
     clearInterval(timer); timer = null;
+    race = null;
+    $('race-board').hidden = true; $('race-podium').hidden = true; $('pw-bots').hidden = false;
     world?.destroy(); world = null;
     if (run && !run.done) deps.erg.off();
     run = null;

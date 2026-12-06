@@ -549,3 +549,28 @@ body.cp-full .cp-attrib { bottom: clamp(70px, 12vh, 110px); }
 .kit-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .kit-row .kit-k { width: 64px; font-size: 0.85rem; color: var(--muted, #9ca3af); }
 @media (max-width: 640px) { .kit-wrap { grid-template-columns: 1fr; } .kit-preview { max-width: 240px; margin: 0 auto; } }
+
+/* Bot race: standings board over the World, podium at the finish */
+.race-board { position: absolute; right: 12px; top: 64px; z-index: 3; list-style: none; margin: 0; padding: 6px; min-width: 190px; border-radius: 12px; background: rgba(11, 14, 20, 0.72); backdrop-filter: blur(6px); font-size: 0.85rem; }
+.race-board li { display: grid; grid-template-columns: 18px 10px 1fr auto; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 8px; color: #e5e7eb; }
+.race-board li.me { background: rgba(59, 130, 246, 0.35); color: #fff; font-weight: 700; }
+.race-board b { color: #9ca3af; font-weight: 600; text-align: right; }
+.race-board i { width: 10px; height: 10px; border-radius: 3px; }
+.race-board em { font-style: normal; color: #9ca3af; font-variant-numeric: tabular-nums; }
+.race-podium { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: rgba(11, 14, 20, 0.6); backdrop-filter: blur(3px); color: #fff; text-align: center; }
+.race-podium[hidden] { display: none; }
+.rp-title { font-size: 1.8rem; font-weight: 800; }
+.rp-steps { display: flex; align-items: flex-end; gap: 8px; }
+.rp-step { display: flex; flex-direction: column; align-items: center; width: 118px; }
+.rp-name { font-weight: 700; font-size: 0.9rem; }
+.rp-time { color: #cbd5e1; font-size: 0.8rem; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+.rp-block { width: 100%; display: flex; align-items: flex-start; justify-content: center; padding-top: 6px; font-size: 1.6rem; font-weight: 800; border-radius: 8px 8px 0 0; background: #475569; }
+.rp-1 .rp-block { height: 92px; background: #ca8a04; }
+.rp-2 .rp-block { height: 66px; background: #94a3b8; }
+.rp-3 .rp-block { height: 46px; background: #b45309; }
+.rp-step.me .rp-name { color: #93c5fd; }
+.rp-list { list-style: decimal inside; margin: 0; padding: 8px 14px; border-radius: 10px; background: rgba(0, 0, 0, 0.35); font-size: 0.85rem; text-align: left; min-width: 220px; }
+.rp-list li { display: list-item; }
+.rp-list li span { display: inline-block; min-width: 130px; }
+.rp-list li em { font-style: normal; color: #cbd5e1; }
+.rp-list li.me { color: #93c5fd; font-weight: 700; }
