@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f1115">
   <title>Intentio</title>
-  <link rel="stylesheet" href="style.css?v=1796566507">
+  <link rel="stylesheet" href="style.css?v=1796572866">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -23,7 +23,7 @@
     <button id="rider-btn" class="rider-chip" title="Rider profile"><span class="avatar sm" id="rider-chip-av"></span><span id="rider-chip-name"></span></button>
     <span class="conn" id="conn-trainer" title="Trainer">● Trainer</span>
     <span class="conn" id="conn-hr" title="Heart rate">● HR</span>
-    <span id="version" class="muted small-text">v66507</span>
+    <span id="version" class="muted small-text">v72866</span>
     <span id="offline" class="muted small-text" hidden>Works offline</span>
   </header>
 
@@ -124,12 +124,9 @@
     </div>
     <div class="cp-viewbar">
       <div class="seg" id="cp-views" role="group" aria-label="Course view">
-        <button data-view="profile">Profile</button>
-        <button data-view="map">Map</button>
-        <button data-view="3d">3D</button>
-        <button data-view="photo" hidden>Google 3D</button>
+        <button data-view="world">World</button>
+        <button data-view="profile">Numbers only</button>
       </div>
-      <button id="cp-base" class="secondary small" hidden>Street</button>
     </div>
     <div class="cp-map-wrap" id="cp-map-wrap" hidden>
       <div id="cp-map" class="cp-map"></div>
@@ -147,12 +144,10 @@
       </div>
       <div class="cp-climb cp-o-climb" id="cp-o-climb" hidden><div class="cp-climb-text"></div><div class="cp-climb-bar"><span></span></div></div>
       <div class="cp-map-msg muted small-text" id="cp-map-msg"></div>
-      <div class="cp-attrib" id="cp-attrib" hidden><b>Google</b> <span id="cp-attrib-data"></span></div>
       <div class="cp-tools">
         <div class="seg cp-full-only" id="cp-views-full" role="group" aria-label="Course view">
-          <button data-view="map">Map</button>
-          <button data-view="3d">3D</button>
-          <button data-view="photo" hidden>Google 3D</button>
+          <button data-view="world">World</button>
+          <button data-view="profile">Numbers only</button>
         </div>
         <button id="cp-zoom-out" class="cp-tool" aria-label="Zoom out">−</button>
         <button id="cp-zoom-in" class="cp-tool" aria-label="Zoom in">+</button>
@@ -166,6 +161,10 @@
         <div class="cp-m"><span class="cp-mv" id="cp-m-speed">--</span><span class="cp-mk" id="cp-m-speed-unit">km/h</span></div>
         <div class="cp-m"><span class="cp-mv" id="cp-m-time">0:00</span><span class="cp-mk">time</span></div>
         <button id="cp-m-pause" class="cp-tool cp-m-pause">Pause</button>
+      </div>
+      <div class="cp-m-chart cp-full-only">
+        <span class="cp-m-chart-label">Power · last 10 min <i class="cp-hr-key">heart rate</i></span>
+        <canvas id="cp-m-chart" class="cp-m-chart-canvas"></canvas>
       </div>
       <div class="cp-m-ahead cp-full-only">
         <span class="cp-m-ahead-label" id="cp-m-ahead-label">Next 2 km</span>
@@ -323,36 +322,6 @@
     <div id="course-msg" class="muted small-text"></div>
   </section>
 
-  <section class="panel" id="scenery">
-    <div class="picker-head">
-      <div class="device-title">Course scenery</div>
-      <span class="muted small-text">How courses look in Map and 3D</span>
-    </div>
-    <div class="settings">
-      <label class="ftp check"><input id="scenery-on" type="checkbox"> Roadside trees, grass verges and a real road in the 3D view</label>
-    </div>
-    <div class="device-title small-title">Google 3D (real buildings, trees and hills)</div>
-    <div class="muted small-text" id="gkey-status"></div>
-    <div class="row-gap">
-      <input id="gkey" class="key-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your Google Maps API key">
-      <button id="gkey-save" class="secondary">Save key</button>
-      <button id="gkey-remove" class="secondary" hidden>Remove</button>
-    </div>
-    <details class="small-text">
-      <summary>How to get a free key (about 10 minutes)</summary>
-      <ol class="key-steps">
-        <li>Open <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">console.cloud.google.com</a>, sign in, and create a project (for example "Intentio").</li>
-        <li>Turn on billing for it (<a href="https://console.cloud.google.com/billing" target="_blank" rel="noopener">Billing</a>). Google asks for a card, but riding stays inside the free monthly allowance: about 1,000 openings of Google 3D a month, and one opening lasts up to 3 hours. Setting a $1 budget alert there is a good safety net.</li>
-        <li>Enable the <a href="https://console.cloud.google.com/apis/library/tile.googleapis.com" target="_blank" rel="noopener">Map Tiles API</a>.</li>
-        <li>Go to <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credentials</a>, tap <b>Create credentials → API key</b>, then edit the key:
-          under <b>Application restrictions</b> pick <b>Websites</b> and add <code id="gkey-site"></code>;
-          under <b>API restrictions</b> pick <b>Restrict key</b> and tick <b>Map Tiles API</b>. Save.</li>
-        <li>Copy the key, paste it above and tap <b>Save key</b>. A <b>Google 3D</b> button then shows up next to Map and 3D on course rides.</li>
-      </ol>
-      <div class="muted">The key stays on this device (and in backups). It is never put in the app's public code. Changes to a key can take a few minutes to start working.</div>
-    </details>
-  </section>
-
   <section class="panel" id="builder" hidden>
     <div class="picker-head">
       <div class="device-title" id="builder-title">New workout</div>
@@ -481,6 +450,6 @@
   </section>
   </div>
 
-  <script type="module" src="js/app.js?v=1796566507"></script>
+  <script type="module" src="js/app.js?v=1796572866"></script>
 </body>
 </html>

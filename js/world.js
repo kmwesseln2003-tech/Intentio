@@ -1,0 +1,347 @@
+// The ride world's layout: road path, terrain height and scenery placement.
+// Pure math (no Three.js, no DOM), so it runs in Node tests too.
+// World coordinates are meters: x = east, z = south (so north is -z), y = up,
+// with the course start at x = z = 0.
+
+export const M_PER_DEG = 111320;
+const RAD = Math.PI / 180;
+
+export function hash(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+
+export function rng(seed) {
+  let s = seed >>> 0 || 1;
+  return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
+}
+
+// ---- Noise ----
+function lattice(ix, iy, seed) {
+  let h = (Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 1442695041)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+const fade = (t) => t * t * (3 - 2 * t);
+
+/** Smooth value noise in [0, 1]. */
+export function noise2(x, y, seed = 0) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = fade(x - ix), fy = fade(y - iy);
+  const a = lattice(ix, iy, seed), b = lattice(ix + 1, iy, seed);
+  const c = lattice(ix, iy + 1, seed), d = lattice(ix + 1, iy + 1, seed);
+  return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+}
+
+/** Fractal noise in about [0, 1]. */
+export function fbm(x, y, seed = 0, octaves = 4) {
+  let sum = 0, amp = 0.5, norm = 0, f = 1;
+  for (let o = 0; o < octaves; o++) {
+    sum += noise2(x * f, y * f, seed + o * 17) * amp;
+    norm += amp; amp *= 0.5; f *= 2.03;
+  }
+  return sum / norm;
+}
+
+export const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const lerp = (a, b, t) => a + (b - a) * t;
+
+// ---- Geography ----
+/** Flat local projection around the course start. */
+export function projection(lat0, lon0) {
+  const kx = M_PER_DEG * Math.cos(lat0 * RAD);
+  return {
+    lat0, lon0,
+    toXZ: (lat, lon) => [(lon - lon0) * kx, -(lat - lat0) * M_PER_DEG],
+    toLatLon: (x, z) => [lat0 - z / M_PER_DEG, lon0 + x / kx],
+  };
+}
+
+/** Web Mercator: fractional tile coordinates of a point at zoom z. */
+export function tileXY(lat, lon, z) {
+  const n = 2 ** z;
+  const x = ((lon + 180) / 360) * n;
+  const s = Math.sin(lat * RAD);
+  const y = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n;
+  return [x, y];
+}
+
+/** Terrarium-encoded elevation (AWS Terrain Tiles) from an RGB pixel. */
+export const terrarium = (r, g, b) => r * 256 + g + b / 256 - 32768;
+
+// ---- Road path ----
+/**
+ * The road's centre line, one point every `course.step` meters of course distance.
+ * Real courses follow their GPS shape (lightly smoothed); courses without GPS points
+ * get a gently winding made-up road. Height is the course's own elevation.
+ */
+export function buildPath(course) {
+  const step = course.step;
+  const n = course.ele.length;
+  const x = new Float32Array(n), z = new Float32Array(n), y = new Float32Array(n);
+  const geo = Boolean(course.lat?.length >= n);
+  const seed = hash(`${course.id ?? course.name}:${course.distance}`);
+  let proj = null;
+  if (geo) {
+    proj = projection(course.lat[0], course.lon[0]);
+    const rx = new Float32Array(n), rz = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const [a, b] = proj.toXZ(course.lat[i], course.lon[i]); rx[i] = a; rz[i] = b; }
+    // Moving average over ±3 points takes out GPS jitter but keeps the corners.
+    for (let i = 0; i < n; i++) {
+      let sx = 0, sz = 0, c = 0;
+      for (let k = Math.max(0, i - 3); k <= Math.min(n - 1, i + 3); k++) { sx += rx[k]; sz += rz[k]; c++; }
+      x[i] = sx / c; z[i] = sz / c;
+    }
+  } else {
+    // Heading wanders slowly with distance, so the road bends but rarely loops.
+    let px = 0, pz = 0;
+    for (let i = 0; i < n; i++) {
+      x[i] = px; z[i] = pz;
+      const s = i * step;
+      const h = (fbm(s / 2600, 0.5, seed, 3) - 0.5) * 7 + (noise2(s / 380, 3.7, seed + 5) - 0.5) * 1.6;
+      px += Math.sin(h) * step; pz -= Math.cos(h) * step;
+    }
+  }
+  for (let i = 0; i < n; i++) y[i] = course.ele[i];
+  // Unit tangent (direction of travel) from neighbours two points either side.
+  const tx = new Float32Array(n), tz = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(0, i - 2), b = Math.min(n - 1, i + 2);
+    let dx = x[b] - x[a], dz = z[b] - z[a];
+    const L = Math.hypot(dx, dz) || 1;
+    tx[i] = dx / L; tz[i] = dz / L;
+  }
+  let minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i < n; i++) { minY = Math.min(minY, y[i]); maxY = Math.max(maxY, y[i]); }
+  return { n, step, x, y, z, tx, tz, geo, proj, seed, distance: course.distance, minY, maxY };
+}
+
+/** Point on the path at course distance s, `side` meters to the right of the centre line. */
+export function pathPoint(path, s, side = 0) {
+  const f = Math.min(Math.max(0, s), (path.n - 1) * path.step) / path.step;
+  const i = Math.min(path.n - 2, Math.floor(f));
+  const t = Math.max(0, f - i);
+  const L = (a) => a[i] + (a[i + 1] - a[i]) * t;
+  let tx = L(path.tx), tz = L(path.tz);
+  const m = Math.hypot(tx, tz) || 1; tx /= m; tz /= m;
+  // right = forward × up = (-tz, 0, tx)
+  return { x: L(path.x) - tz * side, y: L(path.y), z: L(path.z) + tx * side, tx, tz };
+}
+
+/** Heading change per meter around s (positive = turning right). */
+export function curvatureAt(path, s, span = 15) {
+  const a = pathPoint(path, s - span), b = pathPoint(path, s + span);
+  const cross = a.tx * b.tz - a.tz * b.tx;
+  const dot = a.tx * b.tx + a.tz * b.tz;
+  return Math.atan2(cross, dot) / (2 * span);
+}
+
+// ---- Nearest road lookup ----
+const CELL = 32;
+const key = (cx, cz) => (cx + 50000) * 100000 + (cz + 50000);
+
+/** Spatial index of the path's segments. near(x, z, R) → { d, y, s, i } or null. */
+export function roadIndex(path) {
+  const grid = new Map();
+  for (let i = 0; i < path.n - 1; i++) {
+    const cx = Math.floor((path.x[i] + path.x[i + 1]) / 2 / CELL), cz = Math.floor((path.z[i] + path.z[i + 1]) / 2 / CELL);
+    const k = key(cx, cz);
+    let a = grid.get(k);
+    if (!a) grid.set(k, (a = []));
+    a.push(i);
+  }
+  function near(px, pz, R = 160) {
+    const r = Math.ceil((R + path.step) / CELL);
+    const cx = Math.floor(px / CELL), cz = Math.floor(pz / CELL);
+    let best = null, bd = R * R;
+    for (let i = cx - r; i <= cx + r; i++) {
+      for (let j = cz - r; j <= cz + r; j++) {
+        const a = grid.get(key(i, j));
+        if (!a) continue;
+        for (const s of a) {
+          const x0 = path.x[s], z0 = path.z[s], dx = path.x[s + 1] - x0, dz = path.z[s + 1] - z0;
+          const L2 = dx * dx + dz * dz || 1;
+          const t = Math.min(1, Math.max(0, ((px - x0) * dx + (pz - z0) * dz) / L2));
+          const qx = x0 + dx * t - px, qz = z0 + dz * t - pz;
+          const d2 = qx * qx + qz * qz;
+          if (d2 < bd) { bd = d2; best = { i: s, t }; }
+        }
+      }
+    }
+    if (!best) return null;
+    const { i, t } = best;
+    return { d: Math.sqrt(bd), y: path.y[i] + (path.y[i + 1] - path.y[i]) * t, s: (i + t) * path.step, i };
+  }
+  /**
+   * The same lookup limited to road segments within R of a box: much faster when
+   * many points in that box are looked up (a terrain tile). Points outside the box
+   * may miss segments.
+   */
+  function local(x0, z0, x1, z1, R = 160) {
+    const segs = [];
+    const seen = new Set();
+    const pad = R + path.step;
+    for (let i = Math.floor((x0 - pad) / CELL); i <= Math.floor((x1 + pad) / CELL); i++) {
+      for (let j = Math.floor((z0 - pad) / CELL); j <= Math.floor((z1 + pad) / CELL); j++) {
+        const a = grid.get(key(i, j));
+        if (a) for (const s of a) if (!seen.has(s)) { seen.add(s); segs.push(s); }
+      }
+    }
+    return {
+      count: segs.length,
+      near(px, pz, r = R) {
+        let bi = -1, bt = 0, bd = r * r;
+        for (const s of segs) {
+          const x0s = path.x[s], z0s = path.z[s];
+          // quick reject on the segment start (segments are ~step long)
+          const ex = x0s - px, ez = z0s - pz;
+          if (ex * ex + ez * ez > (r + path.step + 1) ** 2) continue;
+          const dx = path.x[s + 1] - x0s, dz = path.z[s + 1] - z0s;
+          const L2 = dx * dx + dz * dz || 1;
+          const t = Math.min(1, Math.max(0, ((px - x0s) * dx + (pz - z0s) * dz) / L2));
+          const qx = x0s + dx * t - px, qz = z0s + dz * t - pz;
+          const d2 = qx * qx + qz * qz;
+          if (d2 < bd) { bd = d2; bi = s; bt = t; }
+        }
+        if (bi < 0) return null;
+        return { d: Math.sqrt(bd), y: path.y[bi] + (path.y[bi + 1] - path.y[bi]) * bt, s: (bi + bt) * path.step, i: bi };
+      },
+    };
+  }
+  return { near, local };
+}
+
+/**
+ * A smooth field over the whole area that spreads a per-road-point value outward
+ * (the value of the nearest road point, then blurred). Used for the ground level
+ * far from the road.
+ */
+export function spreadField(path, values, { cell = 160, margin = 5000, blur = 3 } = {}) {
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  for (let i = 0; i < path.n; i++) { x0 = Math.min(x0, path.x[i]); x1 = Math.max(x1, path.x[i]); z0 = Math.min(z0, path.z[i]); z1 = Math.max(z1, path.z[i]); }
+  x0 -= margin; z0 -= margin; x1 += margin; z1 += margin;
+  const W = Math.ceil((x1 - x0) / cell) + 1, H = Math.ceil((z1 - z0) / cell) + 1;
+  const dist = new Float32Array(W * H).fill(Infinity);
+  let val = new Float32Array(W * H);
+  for (let i = 0; i < path.n; i++) {
+    const gx = Math.round((path.x[i] - x0) / cell), gz = Math.round((path.z[i] - z0) / cell);
+    const k = gz * W + gx;
+    const d = Math.hypot(path.x[i] - (x0 + gx * cell), path.z[i] - (z0 + gz * cell));
+    if (d < dist[k]) { dist[k] = d; val[k] = values[i]; }
+  }
+  // Two-pass chamfer: carry the nearest value outward.
+  const D1 = cell, D2 = cell * Math.SQRT2;
+  const relax = (k, j, w) => { if (dist[j] + w < dist[k]) { dist[k] = dist[j] + w; val[k] = val[j]; } };
+  for (let gz = 0; gz < H; gz++) for (let gx = 0; gx < W; gx++) {
+    const k = gz * W + gx;
+    if (gx > 0) relax(k, k - 1, D1);
+    if (gz > 0) { relax(k, k - W, D1); if (gx > 0) relax(k, k - W - 1, D2); if (gx < W - 1) relax(k, k - W + 1, D2); }
+  }
+  for (let gz = H - 1; gz >= 0; gz--) for (let gx = W - 1; gx >= 0; gx--) {
+    const k = gz * W + gx;
+    if (gx < W - 1) relax(k, k + 1, D1);
+    if (gz < H - 1) { relax(k, k + W, D1); if (gx < W - 1) relax(k, k + W + 1, D2); if (gx > 0) relax(k, k + W - 1, D2); }
+  }
+  for (let b = 0; b < blur; b++) {
+    const out = new Float32Array(W * H);
+    for (let gz = 0; gz < H; gz++) for (let gx = 0; gx < W; gx++) {
+      let s = 0, c = 0;
+      for (let j = Math.max(0, gz - 1); j <= Math.min(H - 1, gz + 1); j++) for (let i = Math.max(0, gx - 1); i <= Math.min(W - 1, gx + 1); i++) { s += val[j * W + i]; c++; }
+      out[gz * W + gx] = s / c;
+    }
+    val = out;
+  }
+  return (x, z) => {
+    const fx = Math.min(W - 1.001, Math.max(0, (x - x0) / cell)), fz = Math.min(H - 1.001, Math.max(0, (z - z0) / cell));
+    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+    const a = val[j * W + i], b = val[j * W + i + 1], c = val[(j + 1) * W + i], d = val[(j + 1) * W + i + 1];
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  };
+}
+
+// ---- Terrain ----
+export const ROAD_HALF = 5;      // road texture half-width incl. shoulders (m)
+const FLAT = ROAD_HALF - 0.2;    // ground under the road is flattened out to here
+
+/**
+ * Terrain height function for a course.
+ * opts.dem(x, z) → real ground height (m) or null when not loaded; opts.demOffset: smooth
+ * field of (real ground − course elevation) so the road sits on the real hills.
+ * Without real data, hills are made up, rising away from the road.
+ */
+export function terrain(path, index, { dem = null, demOffset = null } = {}) {
+  const relief = path.maxY - path.minY;
+  const amp = Math.min(140, 22 + relief * 0.35);
+  const base = spreadField(path, path.y);
+  const seed = path.seed;
+  function made(x, z, nr) {
+    const d = nr ? nr.d : 1e9;
+    const ground = nr ? lerp(nr.y, base(x, z), smoothstep(8, 160, d)) : base(x, z);
+    const hills = (fbm(x / 520, z / 520, seed, 4) * 1.35 - 0.38) * amp * smoothstep(12, 300, d);
+    const bumps = (fbm(x / 60, z / 60, seed + 9, 2) - 0.5) * 3 * smoothstep(7, 40, d);
+    return ground + hills + bumps;
+  }
+  /** Height at (x, z). Pass a nearRoad result if you already have one. */
+  function height(x, z, nr = index.near(x, z, 160)) {
+    let h;
+    let real = dem ? dem(x, z) : null;
+    if (real !== null && real !== undefined && real < 0) real = -1.5; // sea: flat water, not the sea floor
+    if (real !== null && real !== undefined) {
+      const off = demOffset(x, z);
+      h = real - off;
+      if (nr) h = lerp(nr.y, h, smoothstep(6, 45, nr.d));
+    } else h = made(x, z, nr);
+    if (nr) h = lerp(nr.y - 0.3, h, smoothstep(FLAT, FLAT + 4.5, nr.d));
+    return h;
+  }
+  return { height, amp, offsetAt: demOffset ?? (() => 0) };
+}
+
+// ---- Scenery placement ----
+/**
+ * Trees and rocks in a square tile [x0, x0+size) × [z0, z0+size).
+ * forest(x, z) → 0..1 woodland amount (real imagery or noise). Returns [{ x, z, kind, s, r }].
+ */
+export function scatter(x0, z0, size, { index, forest, seed, spacing = 9, skip = () => false }) {
+  const out = [];
+  const rand = rng(hash(`${seed}:${Math.round(x0)}:${Math.round(z0)}`));
+  for (let gz = 0; gz < size; gz += spacing) {
+    for (let gx = 0; gx < size; gx += spacing) {
+      const x = x0 + gx + rand() * spacing, z = z0 + gz + rand() * spacing;
+      const w = forest(x, z);
+      const p = 0.012 + 0.85 * w * w;
+      if (rand() > p) continue;
+      const nr = index.near(x, z, 14);
+      if (nr && nr.d < 9 + rand() * 4) continue;
+      if (skip(x, z)) continue;
+      const r = rand();
+      let kind;
+      if (w < 0.15 && r < 0.25) kind = 'rock';
+      else kind = r < 0.2 + w * 0.4 ? 'pine' : r < 0.82 ? 'round' : 'bush';
+      const s = kind === 'bush' ? 0.7 + rand() * 0.6 : kind === 'rock' ? 0.5 + rand() * 1.4 : 0.75 + rand() * 0.7;
+      out.push({ x, z, kind, s, r: rand() * Math.PI * 2 });
+    }
+  }
+  return out;
+}
+
+/** Made-up woodland amount (0..1) when there's no imagery. */
+export function noiseForest(seed) {
+  return (x, z) => smoothstep(0.42, 0.7, fbm(x / 380, z / 380, seed + 31, 3));
+}
+
+/**
+ * Woodland amount from a ground colour (satellite pixel, 0..255): dark, green-leaning
+ * pixels are trees; bright, grey or blue ones are fields, rock, towns or water.
+ */
+export function forestFromColor(r, g, b) {
+  const lum = 0.3 * r + 0.59 * g + 0.11 * b;
+  const green = g - (r + b) / 2;
+  if (b > g + 6 && b > r) return 0;               // water
+  return smoothstep(-2, 10, green) * smoothstep(125, 60, lum);
+}
+
+/** Water from a ground colour: blue-leaning and fairly dark, or very flat dark. */
+export const isWaterColor = (r, g, b) => b > r + 8 && b >= g - 2 && (r + g + b) / 3 < 120;
