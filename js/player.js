@@ -1,17 +1,17 @@
 // Workout picker and player screen.
-import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796565386';
-import { NORWEGIAN } from './library-norwegian.js?v=1796565386';
-import { TRI } from './library-tri.js?v=1796565386';
-import { LIBRARY } from './library.js?v=1796565386';
-import { flash } from './ui.js?v=1796565386';
-import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796565386';
-import { powerBests } from './progress.js?v=1796565386';
-import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796565386';
-import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796565386';
-import { loadProfile, saveProfile } from './profile.js?v=1796565386';
-import { unlock, beep, say, spokenDuration } from './audio.js?v=1796565386';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796565386';
-import { store } from './users.js?v=1796565386';
+import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796566394';
+import { NORWEGIAN } from './library-norwegian.js?v=1796566394';
+import { TRI } from './library-tri.js?v=1796566394';
+import { LIBRARY } from './library.js?v=1796566394';
+import { flash } from './ui.js?v=1796566394';
+import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796566394';
+import { powerBests } from './progress.js?v=1796566394';
+import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796566394';
+import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796566394';
+import { loadProfile, saveProfile } from './profile.js?v=1796566394';
+import { unlock, beep, say, spokenDuration } from './audio.js?v=1796566394';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796566394';
+import { store } from './users.js?v=1796566394';
 
 const $ = (id) => document.getElementById(id);
 const CUSTOM_KEY = 'intentio.workouts';

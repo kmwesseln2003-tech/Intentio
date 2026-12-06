@@ -417,3 +417,15 @@ body.running #quick-free { display: none; }
 .cl-folder .cl-name::before { content: '📁 '; }
 .cl-folder.open .cl-name::before { content: '📂 '; }
 .cl-move { margin-left: auto; font-size: 0.8rem; padding: 2px 4px; max-width: 9em; }
+
+/* Google 3D (photorealistic tiles) view */
+.pv-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.cp-attrib { position: absolute; right: 6px; bottom: 4px; z-index: 2; max-width: 70%; font-size: 0.68rem; line-height: 1.3; color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9); pointer-events: none; text-align: right; }
+.cp-attrib b { font-size: 0.85rem; letter-spacing: 0.01em; }
+body.cp-full .cp-attrib { bottom: clamp(70px, 12vh, 110px); }
+.key-input { flex: 1; min-width: 220px; font-family: ui-monospace, Menlo, monospace; }
+.key-steps { margin: 6px 0 0; padding-left: 20px; }
+.key-steps li { margin: 4px 0; }
+.key-steps code { font-size: 0.85em; word-break: break-all; }
+.small-title { margin-top: 12px; font-size: 0.95rem; }

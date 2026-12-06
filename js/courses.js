@@ -1,15 +1,16 @@
 // Courses: GPX import, course list in Setup, and the course ride screen.
-import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796565386';
-import { drawProfile, gradeColor } from './chart.js?v=1796565386';
-import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796565386';
-import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796565386';
-import { formatTime } from './workouts.js?v=1796565386';
-import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796565386';
-import { createCourseView, hasCoordinates } from './courseview.js?v=1796565386';
-import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796565386';
-import { unlock, say, beep } from './audio.js?v=1796565386';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796565386';
-import { store } from './users.js?v=1796565386';
+import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796566394';
+import { drawProfile, gradeColor } from './chart.js?v=1796566394';
+import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796566394';
+import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796566394';
+import { formatTime } from './workouts.js?v=1796566394';
+import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796566394';
+import { createCourseView, hasCoordinates } from './courseview.js?v=1796566394';
+import { createPhotoView, googleKey, setGoogleKey } from './photoview.js?v=1796566394';
+import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796566394';
+import { unlock, say, beep } from './audio.js?v=1796566394';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796566394';
+import { store } from './users.js?v=1796566394';
 
 const $ = (id) => document.getElementById(id);
 const OPTS_KEY = 'intentio.courseOptions';
@@ -37,6 +38,34 @@ export function setupCourses(deps) {
   let climbs = [], ghost = null, cued = new Set(), finishEta = null, etaAt = 0;
   const viewPrefs = (() => { try { return { view: 'map', base: 'satellite', ...JSON.parse(store.get(VIEW_KEY)) }; } catch { return { view: 'map', base: 'satellite' }; } })();
   const saveViewPrefs = () => store.set(VIEW_KEY, JSON.stringify(viewPrefs));
+
+  // ---- Setup: course scenery + Google 3D key ----
+  function showKeyState(note = '') {
+    const has = Boolean(googleKey());
+    $('gkey-status').textContent = note || (has
+      ? 'Key saved. Pick Google 3D on a course ride.'
+      : 'Add a key to ride courses through Google\'s photorealistic 3D. Without one, the Map and 3D views work as before.');
+    $('gkey-remove').hidden = !has;
+    $('gkey').value = '';
+    $('gkey').placeholder = has ? `Saved key …${googleKey().slice(-4)}` : 'Paste your Google Maps API key';
+    for (const b of document.querySelectorAll('button[data-view="photo"]')) b.hidden = !has;
+  }
+  $('gkey-site').textContent = `${location.origin}/*`;
+  $('scenery-on').checked = viewPrefs.scenery !== false;
+  $('scenery-on').addEventListener('change', () => {
+    viewPrefs.scenery = $('scenery-on').checked; saveViewPrefs();
+    if (view && view.kind !== 'photo') view.setScenery?.(viewPrefs.scenery);
+  });
+  $('gkey-save').addEventListener('click', () => {
+    const k = $('gkey').value.trim();
+    if (!/^[\w-]{20,}$/.test(k)) { showKeyState("That doesn't look like a Google API key (it usually starts with AIza)."); return; }
+    setGoogleKey(k); showKeyState();
+  });
+  $('gkey-remove').addEventListener('click', () => {
+    setGoogleKey(''); showKeyState();
+    if (viewPrefs.view === 'photo') { viewPrefs.view = '3d'; saveViewPrefs(); }
+  });
+  showKeyState();
   const opts = { difficulty: 0.5, mode: 'sim', effort: 0.7, pace: null, ...(JSON.parse(store.get(OPTS_KEY) || '{}')) };
   const saveOpts = () => store.set(OPTS_KEY, JSON.stringify(opts));
 
@@ -275,30 +304,50 @@ export function setupCourses(deps) {
     if (mode !== 'profile' && !canMap) mode = 'profile';
     if (remember) { viewPrefs.view = mode; saveViewPrefs(); }
     viewMode = mode;
+    if (mode === 'photo' && !googleKey()) mode = '3d';
     for (const b of document.querySelectorAll('#cp-views button, #cp-views-full button')) {
       b.classList.toggle('on', b.dataset.view === mode);
       if (b.dataset.view !== 'profile') b.disabled = !canMap;
+      if (b.dataset.view === 'photo') b.hidden = !googleKey();
     }
     const onMap = mode !== 'profile';
     document.body.classList.toggle('cp-mapview', onMap);
     $('cp-map-wrap').hidden = !onMap;
-    $('cp-base').hidden = !onMap;
+    $('cp-base').hidden = !onMap || mode === 'photo';
+    $('cp-attrib').hidden = mode !== 'photo';
     $('cp-base').textContent = viewPrefs.base === 'satellite' ? 'Street' : 'Satellite';
     if (!onMap) { setFull(false); if (run) render(); return; }
+    const wantPhoto = mode === 'photo';
+    if (view && (view.kind === 'photo') !== wantPhoto) destroyView();
     if (view) { view.setMode(mode); view.resize(); if (run) render(); return; }
     if (!navigator.onLine) { fallBack('No internet connection, so the map is off. Showing the elevation profile.'); return; }
-    mapMsg('Loading map…');
-    const v = createCourseView($('cp-map'), course, {
-      mode, base: viewPrefs.base, zoom: viewPrefs.zoom,
+    mapMsg(wantPhoto ? 'Loading Google 3D…' : 'Loading map…');
+    const common = {
+      zoom: viewPrefs.zoom,
       onZoom: (m, z) => { viewPrefs.zoom = { ...viewPrefs.zoom, [m]: z }; saveViewPrefs(); },
       onError: () => { if (view === v) mapMsg('Some map tiles did not load. Check the connection.'); },
-    });
+    };
+    const v = wantPhoto
+      ? createPhotoView($('cp-map'), course, { ...common, onAttribution: (t) => { $('cp-attrib-data').textContent = t; } })
+      : createCourseView($('cp-map'), course, { ...common, mode, base: viewPrefs.base, scenery: viewPrefs.scenery !== false, units: loadProfile().units ?? 'mi' });
     view = v;
     if (full) requestAnimationFrame(() => v.setBottomInset(metricsInset()));
     if (run) render();
     v.ready.then(() => { if (view === v) mapMsg(''); }).catch((err) => {
       if (view !== v) return;
       console.warn('Map failed', err);
+      if (wantPhoto) {
+        destroyView();
+        setView('3d', { remember: false });
+        const note = err?.userMessage ?? "Google 3D couldn't start, so here's the regular 3D view.";
+        const shownIn = view;
+        shownIn?.ready.then(() => {
+          if (view !== shownIn) return;
+          mapMsg(note);
+          setTimeout(() => { if (view === shownIn) mapMsg(''); }, 10000);
+        }).catch(() => {});
+        return;
+      }
       fallBack("The map couldn't start on this device, so here's the elevation profile.");
     });
   }
