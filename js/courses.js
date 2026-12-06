@@ -1,16 +1,17 @@
 // Courses: GPX import, course list in Setup, and the course ride screen.
-import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796582291';
-import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796582291';
-import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796582291';
-import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796582291';
-import { formatTime } from './workouts.js?v=1796582291';
-import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796582291';
-import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796582291';
-import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796582291';
-import { unlock, say, beep } from './audio.js?v=1796582291';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796582291';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796582291';
-import { loadKit } from './kit.js?v=1796582291';
+import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796585022';
+import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796585022';
+import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796585022';
+import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796585022';
+import { formatTime } from './workouts.js?v=1796585022';
+import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796585022';
+import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796585022';
+import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796585022';
+import { unlock, say, beep } from './audio.js?v=1796585022';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796585022';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796585022';
+import { setupHud } from './hud.js?v=1796585022';
+import { loadKit } from './kit.js?v=1796585022';
 
 const $ = (id) => document.getElementById(id);
 const OPTS_KEY = 'intentio.courseOptions';
@@ -35,6 +36,7 @@ export function setupCourses(deps) {
   let selected = null;
   let run = null, course = null, timer = null, startedAt = 0, lastSent = null, idleSince = null, autoPaused = false;
   let view = null, viewMode = 'profile', full = false;
+  const hud = setupHud(document.getElementById('cp-map-wrap')); // movable ride numbers (full screen)
   let climbs = [], ghost = null, cued = new Set(), finishEta = null, etaAt = 0;
   const viewPrefs = (() => { try { return { view: 'world', base: 'satellite', ...JSON.parse(store.get(VIEW_KEY)) }; } catch { return { view: 'world', base: 'satellite' }; } })();
   // Two ride visuals now: the World, or no world (just the numbers and the profile).
@@ -334,6 +336,7 @@ export function setupCourses(deps) {
     if (on === full) return;
     full = on;
     document.body.classList.toggle('cp-full', on);
+    if (!on) hud.setEditing(false);
     const doc = document;
     if (on) doc.documentElement.requestFullscreen?.().catch(() => {});
     else if (doc.fullscreenElement) doc.exitFullscreen?.().catch(() => {});
@@ -344,6 +347,7 @@ export function setupCourses(deps) {
       if (run) render();
     });
   }
+  $('cp-layout').addEventListener('click', () => hud.toggleEdit());
   $('cp-full').addEventListener('click', () => setFull(true));
   $('cp-exit-full').addEventListener('click', () => setFull(false));
   $('cp-zoom-in').addEventListener('click', () => view?.zoomBy(0.5));

@@ -1,19 +1,19 @@
 // Workout picker and player screen.
-import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796582291';
-import { NORWEGIAN } from './library-norwegian.js?v=1796582291';
-import { TRI } from './library-tri.js?v=1796582291';
-import { LIBRARY } from './library.js?v=1796582291';
-import { flash } from './ui.js?v=1796582291';
-import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796582291';
-import { powerBests } from './progress.js?v=1796582291';
-import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796582291';
-import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796582291';
-import { loadProfile, saveProfile } from './profile.js?v=1796582291';
-import { unlock, beep, say, spokenDuration } from './audio.js?v=1796582291';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796582291';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796582291';
-import { loadKit } from './kit.js?v=1796582291';
-import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796582291';
+import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796585022';
+import { NORWEGIAN } from './library-norwegian.js?v=1796585022';
+import { TRI } from './library-tri.js?v=1796585022';
+import { LIBRARY } from './library.js?v=1796585022';
+import { flash } from './ui.js?v=1796585022';
+import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796585022';
+import { powerBests } from './progress.js?v=1796585022';
+import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796585022';
+import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796585022';
+import { loadProfile, saveProfile } from './profile.js?v=1796585022';
+import { unlock, beep, say, spokenDuration } from './audio.js?v=1796585022';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796585022';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796585022';
+import { loadKit } from './kit.js?v=1796585022';
+import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796585022';
 
 const $ = (id) => document.getElementById(id);
 const CUSTOM_KEY = 'intentio.workouts';

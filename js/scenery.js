@@ -1,7 +1,7 @@
 // Game-style scenery for the 3D course view: roadside trees and distance posts,
 // generated along the route (no map data needed), plus the images to draw them.
 // The same course always gets the same trees.
-import { positionAt, headingAt } from './course.js?v=1796582291';
+import { positionAt, headingAt } from './course.js?v=1796585022';
 
 const M_PER_DEG = 111320;
 const RAD = Math.PI / 180;
