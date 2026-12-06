@@ -409,3 +409,11 @@ body.running #quick-free { display: none; }
 .rd-hold .in { background: #22c55e; } .rd-hold .under { background: #38bdf8; } .rd-hold .over { background: #f97316; }
 .laps tr.on td { background: rgba(56, 189, 248, 0.12); }
 .laps tr[data-i] { cursor: pointer; }
+
+/* Course folders */
+.cl-folder .cl-toggle { background: none !important; box-shadow: none !important; border: 0; transform: none !important; padding: 6px 2px; font: inherit; color: inherit; display: flex; align-items: baseline; gap: 6px; width: 100%; text-align: left; }
+.cl-folder .cl-arrow::before { content: '▸'; display: inline-block; width: 1em; transition: transform 0.15s; }
+.cl-folder.open .cl-arrow::before { transform: rotate(90deg); }
+.cl-folder .cl-name::before { content: '📁 '; }
+.cl-folder.open .cl-name::before { content: '📂 '; }
+.cl-move { margin-left: auto; font-size: 0.8rem; padding: 2px 4px; max-width: 9em; }
