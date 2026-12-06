@@ -279,7 +279,7 @@ export function terrain(path, index, { dem = null, demOffset = null } = {}) {
   function made(x, z, nr) {
     const d = nr ? nr.d : 1e9;
     const ground = nr ? lerp(nr.y, base(x, z), smoothstep(8, 160, d)) : base(x, z);
-    const hills = (fbm(x / 520, z / 520, seed, 4) * 1.35 - 0.38) * amp * smoothstep(12, 300, d);
+    const hills = (fbm(x / 520, z / 520, seed, 4) * 1.35 - 0.38) * amp * smoothstep(12, 150, d); // must be fully on by 160 m, the lookup range
     const bumps = (fbm(x / 60, z / 60, seed + 9, 2) - 0.5) * 3 * smoothstep(7, 40, d);
     return ground + hills + bumps;
   }

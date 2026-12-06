@@ -1,20 +1,36 @@
 // Workout picker and player screen.
-import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796573088';
-import { NORWEGIAN } from './library-norwegian.js?v=1796573088';
-import { TRI } from './library-tri.js?v=1796573088';
-import { LIBRARY } from './library.js?v=1796573088';
-import { flash } from './ui.js?v=1796573088';
-import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796573088';
-import { powerBests } from './progress.js?v=1796573088';
-import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796573088';
-import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796573088';
-import { loadProfile, saveProfile } from './profile.js?v=1796573088';
-import { unlock, beep, say, spokenDuration } from './audio.js?v=1796573088';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796573088';
-import { store } from './users.js?v=1796573088';
+import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796573503';
+import { NORWEGIAN } from './library-norwegian.js?v=1796573503';
+import { TRI } from './library-tri.js?v=1796573503';
+import { LIBRARY } from './library.js?v=1796573503';
+import { flash } from './ui.js?v=1796573503';
+import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796573503';
+import { powerBests } from './progress.js?v=1796573503';
+import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796573503';
+import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796573503';
+import { loadProfile, saveProfile } from './profile.js?v=1796573503';
+import { unlock, beep, say, spokenDuration } from './audio.js?v=1796573503';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796573503';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796573503';
+import { createWorldView } from './worldview.js?v=1796573503';
 
 const $ = (id) => document.getElementById(id);
 const CUSTOM_KEY = 'intentio.workouts';
+const WORLD_KEY = 'intentio.workoutWorld';
+
+// The world you ride in during workouts and free rides: a long made-up loop of
+// gentle rolling road (it's only scenery; ERG and free-ride targets stay in charge).
+let loop = null;
+function loopCourse() {
+  if (loop) return loop;
+  const distance = 120000, ele = [];
+  for (let d = 0; d <= distance; d += 10) {
+    const k = d / 1000;
+    ele.push(Math.round((260 + 22 * Math.sin(k / 3.1) + 9 * Math.sin(k / 0.9 + 1.3) + 4 * Math.sin(k * 2.7)) * 10) / 10);
+  }
+  loop = { id: 'intentio-world-loop', name: 'Intentio loop', step: 10, ele, distance };
+  return loop;
+}
 
 const load = (key, fallback) => {
   try { return JSON.parse(store.get(key)) ?? fallback; } catch { return fallback; }
@@ -36,6 +52,41 @@ export function setupPlayer(deps) {
   const RING = 2 * Math.PI * 54;
   let distance = 0;
   let startedAt = 0;
+  let world = null;
+  const worldOn = () => store.get(WORLD_KEY) !== 'off';
+
+  // ---- World view during workouts ----
+  function showWorld() {
+    const on = !!run && worldOn();
+    for (const b of document.querySelectorAll('#pw-views button')) b.classList.toggle('on', (b.dataset.pw === 'world') === on);
+    $('pw-wrap').hidden = !on;
+    // The interval card floats over the world, or sits in the page as before.
+    const card = $('interval');
+    if (on && card.parentElement !== $('pw-wrap')) $('pw-wrap').append(card);
+    if (!on && card.parentElement === $('pw-wrap')) $('pw-wrap').after(card);
+    if (!on) { world?.destroy(); world = null; return; }
+    if (world) { world.resize(); return; }
+    const users = listUsers();
+    const me = Math.max(0, users.findIndex((u) => u.id === currentUser()));
+    const v = createWorldView($('pw-map'), loopCourse(), {
+      units: loadProfile().units ?? 'mi',
+      color: userLook(users[me] ?? { name: '?' }, me).color,
+      zoom: load('intentio.workoutWorldZoom', {}),
+      onZoom: (m, z) => save('intentio.workoutWorldZoom', { [m]: z }),
+    });
+    world = v;
+    $('pw-msg').innerHTML = '<span>Building the world…</span>';
+    v.ready.then(() => { if (world === v) $('pw-msg').innerHTML = ''; }).catch((err) => {
+      console.warn('World failed', err);
+      if (world !== v) return;
+      v.destroy(); world = null;
+      store.set(WORLD_KEY, 'off'); showWorld();
+    });
+  }
+  for (const b of document.querySelectorAll('#pw-views button')) {
+    b.addEventListener('click', () => { store.set(WORLD_KEY, b.dataset.pw); showWorld(); });
+  }
+  window.addEventListener('resize', () => world?.resize());
 
   function renderProfile() {
     const p = loadProfile();
@@ -183,6 +234,7 @@ export function setupPlayer(deps) {
     deps.keepScreenOn();
     applyTarget();
     render();
+    showWorld();
     let last = performance.now();
     timer = setInterval(() => {
       const now = performance.now();
@@ -206,6 +258,7 @@ export function setupPlayer(deps) {
       distance += ((r.speed ?? 0) / 3.6) * dt;
       run.tick(dt, { at: Date.now(), power: r.power, cadence: r.cadence, heartRate: r.heartRate, speed: r.speed, distance });
     }
+    world?.update(distance % loopCourse().distance, autoPaused || run.paused ? 0 : r.speed, r.cadence);
     const p = run.position;
     if (p.index !== before && !run.done) { beep(1320, 250); announceNow(p); flash($('player'), 'iv-flash', 1200); }
     else if (!p.done && p.remaining <= 10.5 && p.remaining > 4 && p.interval.duration > 20 && announced !== p.index && !run.paused && !autoPaused) announceNext(p);
@@ -361,6 +414,7 @@ export function setupPlayer(deps) {
 
   function close() {
     clearInterval(timer); timer = null;
+    world?.destroy(); world = null;
     if (run && !run.done) deps.erg.off();
     run = null;
     $('player').hidden = true;

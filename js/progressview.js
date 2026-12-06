@@ -1,8 +1,8 @@
 // Progress tab: renders training load, weekly TSS, power bests and FTP history.
-import { hrDrift } from './drift.js?v=1796573088';
-import { listRidesFull } from './rides.js?v=1796573088';
-import { loadProfile, saveProfile, ftpHistory } from './profile.js?v=1796573088';
-import { trainingLoad, weeklyTotals, bestsAcross, estimateFtp, powerBests, drawLoad, drawWeekly, drawFtp, BEST_DURATIONS } from './progress.js?v=1796573088';
+import { hrDrift } from './drift.js?v=1796573503';
+import { listRidesFull } from './rides.js?v=1796573503';
+import { loadProfile, saveProfile, ftpHistory } from './profile.js?v=1796573503';
+import { trainingLoad, weeklyTotals, bestsAcross, estimateFtp, powerBests, drawLoad, drawWeekly, drawFtp, BEST_DURATIONS } from './progress.js?v=1796573503';
 
 const $ = (id) => document.getElementById(id);
 const bestsCache = new Map(); // ride id -> bests (rides don't change once saved)

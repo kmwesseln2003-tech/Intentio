@@ -504,6 +504,21 @@ body.cp-full .cp-attrib { bottom: clamp(70px, 12vh, 110px); }
 .small-title { margin-top: 12px; font-size: 0.95rem; }
 .cp-map .wv-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 
+/* Workouts in the World: the interval card floats over the ride world. */
+.pw-views { margin-left: auto; }
+.pw-wrap { position: relative; height: clamp(300px, 56vh, 680px); border-radius: 12px; overflow: hidden; margin-bottom: 10px;
+  background: linear-gradient(#5b97cf, #d6e6f3 45%, #6f9a4a 46%); }
+.pw-wrap .cp-map { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pw-wrap .interval { position: absolute; left: 10px; top: 10px; z-index: 2; max-width: min(560px, calc(100% - 20px)); padding: 10px 16px; border-radius: 12px;
+  background: rgba(11, 14, 20, 0.74); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.pw-wrap .interval { max-width: min(400px, calc(100% - 20px)); padding: 8px 12px; gap: 0 12px; }
+.pw-wrap .iv-ring { width: clamp(84px, 13vw, 116px); }
+.pw-wrap .iv-ring circle { stroke-width: 11; }
+.pw-wrap .iv-ring .iv-remaining { font-size: clamp(1.3rem, 3vw, 1.9rem); }
+.pw-wrap .iv-label { font-size: 1rem; }
+.pw-wrap .iv-target { font-size: clamp(1.4rem, 3.6vw, 2.2rem); }
+.pw-wrap .iv-progress { height: 5px; }
+.pw-wrap #iv-next, .pw-wrap .iv-sub { font-size: 0.8rem; }
 /* Settings screen */
 .icon-btn { min-width: 0; min-height: 0; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: #2b303b; color: var(--muted); box-shadow: none !important; border: 1px solid transparent; transition: background-color 0.25s, color 0.25s, transform 0.4s var(--press); }
 .icon-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
