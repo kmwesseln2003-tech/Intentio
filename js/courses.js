@@ -1,16 +1,16 @@
 // Courses: GPX import, course list in Setup, and the course ride screen.
-import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796566394';
-import { drawProfile, gradeColor } from './chart.js?v=1796566394';
-import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796566394';
-import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796566394';
-import { formatTime } from './workouts.js?v=1796566394';
-import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796566394';
-import { createCourseView, hasCoordinates } from './courseview.js?v=1796566394';
-import { createPhotoView, googleKey, setGoogleKey } from './photoview.js?v=1796566394';
-import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796566394';
-import { unlock, say, beep } from './audio.js?v=1796566394';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796566394';
-import { store } from './users.js?v=1796566394';
+import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796566507';
+import { drawProfile, gradeColor } from './chart.js?v=1796566507';
+import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796566507';
+import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796566507';
+import { formatTime } from './workouts.js?v=1796566507';
+import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796566507';
+import { createCourseView, hasCoordinates } from './courseview.js?v=1796566507';
+import { createPhotoView, googleKey, setGoogleKey } from './photoview.js?v=1796566507';
+import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796566507';
+import { unlock, say, beep } from './audio.js?v=1796566507';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796566507';
+import { store } from './users.js?v=1796566507';
 
 const $ = (id) => document.getElementById(id);
 const OPTS_KEY = 'intentio.courseOptions';

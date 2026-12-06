@@ -3,7 +3,7 @@
 // Needs the rider's own Google Cloud key with the Map Tiles API on. Each time
 // the view opens counts as one "root tileset" request (1,000 free a month);
 // everything streamed in the next 3 hours is part of that one request.
-import { positionAt, headingAt, elevationAt } from './course.js?v=1796566394';
+import { positionAt, headingAt, elevationAt } from './course.js?v=1796566507';
 
 const KEY = 'intentio.googleTilesKey'; // shared by all riders on this device
 
