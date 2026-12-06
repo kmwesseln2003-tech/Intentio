@@ -62,28 +62,22 @@ over 100 m, then the grade at your position drives the trainer:
 The Ride tab shows the grade, distance done and to go, climbing, the next 2 km (or mile) and the whole
 course. Rides save with altitude and total ascent in the .fit, with auto laps every 10 km or 5 mi.
 
-**Course views.** While riding a course, switch between **Profile**, **Map** and **3D** (the choice is
-remembered). Map shows the route from above with the ridden part in orange and a moving dot; 3D is a
-chase cam over real terrain that turns with the road. Both have the grade, distance and climbing on top,
-and a Satellite/Street switch. Choosing Map or 3D goes full screen with watts, rpm, heart rate, speed and
-ride time on top (✕ returns to the normal layout; ⤢ goes full screen again). Pinch or use − / + to zoom;
-the zoom is remembered for each view. A strip along the bottom shows the elevation for about the next 3 minutes. No account or API key is needed: imagery comes from Esri World Imagery /
-World Street Map and terrain from AWS Terrain Tiles, drawn with [MapLibre GL](https://maplibre.org/)
-(vendored in `vendor/maplibre`, BSD-3). The map needs an internet connection; without one, or for
-courses without coordinates (the built-in sample, or GPX imported before this feature: import again),
-the ride uses the elevation profile.
+**Course views.** While riding a course, pick **World** or **Numbers only** (the choice is remembered).
+World goes full screen: the 3D ride world with your numbers on top, a small elevation strip for the next
+few minutes at the top middle, and a live power chart along the bottom (last 10 minutes, bars coloured by
+zone, heart rate as a red line, FTP dashed). Numbers only shows the full elevation profile and the tiles.
+(The Map, satellite 3D and Google 3D views were retired in December 2026; the ride review still shows the
+route on a map, drawn with MapLibre GL, vendored in `vendor/maplibre`, BSD-3.)
 
-**Scenery.** In 3D the route is drawn as a real road (asphalt, white edges, dashed centre line) with grass
-verges, roadside trees in groves and open stretches, and a post every mile or km. The trees are made up
-(the same for a course every time), not taken from map data. Turn it off in Setup → Course scenery.
-
-**Google 3D.** With your own Google Maps key (Setup → Course scenery has the steps), a **Google 3D**
-button rides the course through Google's Photorealistic 3D Tiles: real buildings, trees and hills, with a
-faint blue line on the road ahead. Each time the view opens counts as one Map Tiles API "root tileset"
-request (Google's free allowance is about 1,000 a month, and one lasts up to 3 hours). The key is kept on
-the device (and in backups), never in the repo. If the key fails, the ride drops back to the regular 3D
-view and says why. Drawn with three.js and 3d-tiles-renderer, bundled into `vendor/tiles3d`
-(`scripts/vendor/build-tiles3d.sh` rebuilds it).
+**World view.** A low-poly 3D ride world in the spirit of a cycling game, drawn with three.js (vendored in
+`vendor/three`, MIT; `scripts/vendor/build-three.sh` rebuilds it). Your rider (in your rider colour) pedals at
+your real cadence and moves at the trainer's speed, with a chase camera that follows the road. The road
+follows the course's GPS shape and elevation. The land around it uses real elevation (AWS Terrain Tiles) and
+is coloured from satellite imagery (Esri World Imagery), so deserts, farmland, forests, snow and water look
+like the place; trees grow where the imagery shows woodland. Mountains on the horizon come from coarser
+elevation tiles. With no connection, or for courses without GPS points, the world is made up from the
+course's elevation (the same every time). Code: `js/world.js` (layout, tested), `js/geodata.js` (tiles),
+`js/avatar.js` (rider), `js/worldview.js` (scene). 
 
 ### Ramp test and Norwegian-method workouts
 

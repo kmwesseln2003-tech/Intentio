@@ -1,5 +1,5 @@
 // Draws the workout profile (target blocks), progress, and actual power on a canvas.
-import { totalDuration } from './workouts.js?v=1796566507';
+import { totalDuration } from './workouts.js?v=1796572866';
 
 export function zoneColor(fraction) {
   if (fraction === null) return '#4b5563';
@@ -144,6 +144,48 @@ export function drawLive(canvas, samples, { ftp = 200, maxHr, windowSec = 600, n
     glowLine(ctx, power.map((s) => [x(s.at), y(s.power)]), '#facc15', { width: 2.2, glow: 8, fill: 'rgba(250,204,21,0.18)', h });
   }
   drawHr(ctx, recent.map((s) => ({ x: x(s.at), hr: s.heartRate })), h, maxHr);
+}
+
+/**
+ * Ride-screen strip: the last `windowSec` seconds of power as bars coloured by
+ * training zone, with heart rate as a red line on its own scale.
+ * samples: [{ at (ms), power, heartRate, target }]
+ */
+export function drawPowerHr(canvas, samples, { ftp = 200, maxHr, windowSec = 600, now = Date.now() } = {}) {
+  const { ctx, w, h } = setup(canvas);
+  if (!w || !h) return;
+  const recent = [];
+  for (let i = samples.length - 1; i >= 0 && now - samples[i].at <= windowSec * 1000; i--) recent.push(samples[i]);
+  recent.reverse();
+  const top = Math.max(ftp * 1.4, ...recent.map((s) => (s.power ?? 0) * 1.08));
+  const y = (p) => h - (p / top) * (h - 6);
+  const bw = w / windowSec;
+  const x = (at) => w - ((now - at) / 1000) * bw;
+  // FTP line
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+  ctx.setLineDash([5, 5]);
+  ctx.beginPath(); ctx.moveTo(0, y(ftp)); ctx.lineTo(w, y(ftp)); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.font = '600 10px -apple-system, system-ui, sans-serif';
+  ctx.fillText(`FTP ${ftp}`, 6, y(ftp) - 4);
+  // Power bars, one per second, coloured by zone.
+  for (const s of recent) {
+    if (!(s.power > 0)) continue;
+    ctx.fillStyle = zoneColor(s.power / ftp);
+    ctx.globalAlpha = 0.85;
+    const bx = x(s.at);
+    ctx.fillRect(bx - bw, y(s.power), Math.max(1, bw - (bw > 3 ? 1 : 0)), h - y(s.power));
+  }
+  ctx.globalAlpha = 1;
+  // Target watts (pacing plan / ERG) as a thin white line.
+  const tg = recent.filter((s) => s.target);
+  if (tg.length > 1) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    tg.forEach((s, i) => (i ? ctx.lineTo(x(s.at), y(s.target)) : ctx.moveTo(x(s.at), y(s.target))));
+    ctx.stroke(); ctx.lineWidth = 1;
+  }
+  drawHr(ctx, recent.map((s) => ({ x: x(s.at) - bw / 2, hr: s.heartRate })), h, maxHr);
 }
 
 export function gradeColor(g) {

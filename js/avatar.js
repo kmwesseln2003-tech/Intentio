@@ -1,0 +1,253 @@
+// Low-poly cyclist + bike for the 3D ride world. Origin on the ground between
+// the wheels, +z forward, +y up, +x rider's right. Legs/arms use two-bone IK.
+// THREE is passed in (loaded dynamically elsewhere); never imported here.
+
+const WHEEL_R = 0.34, CRANK_R = 0.17;
+
+export function makeRider(THREE, { color = '#3b82f6', ghost = false } = {}) {
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const group = new THREE.Group();
+  group.name = 'rider';
+  const geos = [], mats = [], texs = [];
+  const geo = (g) => (geos.push(g), g);
+
+  // Materials: flat Lambert, or one shared pale translucent material for ghosts.
+  const ghostMat = ghost ? new THREE.MeshLambertMaterial({
+    color: '#d6e8ff', emissive: '#4a6a90', transparent: true, opacity: 0.4, depthWrite: false, flatShading: true
+  }) : null;
+  if (ghostMat) mats.push(ghostMat);
+  const mat = (hex) => {
+    if (ghost) return ghostMat;
+    const m = new THREE.MeshLambertMaterial({ color: hex, flatShading: true });
+    mats.push(m);
+    return m;
+  };
+  const M = {
+    frame: mat('#2b2f36'), accent: mat(color), jersey: mat(color), black: mat('#16181c'),
+    skin: mat('#e0ac84'), white: mat('#f4f5f7'), metal: mat('#9aa3ad'), tyre: mat('#1d1f22')
+  };
+  const mesh = (g, m, parent = group) => {
+    const o = new THREE.Mesh(g, m);
+    parent.add(o);
+    return o;
+  };
+
+  // Shared geometries.
+  const G = {
+    cyl: geo(new THREE.CylinderGeometry(1, 1, 1, 8)),
+    limb: geo(new THREE.CylinderGeometry(0.82, 1, 1, 8)),
+    ball: geo(new THREE.IcosahedronGeometry(1, 1)),
+    box: geo(new THREE.BoxGeometry(1, 1, 1))
+  };
+  const UP = V(0, 1, 0), tmp = V(0, 0, 0);
+
+  // Place a unit cylinder between two points (position = midpoint, scale.y = length).
+  const orient = (o, a, b, r) => {
+    tmp.subVectors(b, a);
+    const len = tmp.length() || 1e-4;
+    o.position.addVectors(a, b).multiplyScalar(0.5);
+    o.quaternion.setFromUnitVectors(UP, tmp.divideScalar(len));
+    o.scale.set(r, len, r);
+    return o;
+  };
+  const tube = (a, b, radius, material, parent = group) => orient(mesh(G.cyl, material, parent), a, b, radius);
+
+  // ---- Bike frame ----
+  const BB = V(0, 0.29, -0.06);
+  const rearAx = V(0, WHEEL_R, -0.5), frontAx = V(0, WHEEL_R, 0.5);
+  const seatTop = V(0, 0.84, -0.2), htTop = V(0, 0.8, 0.39), htBot = V(0, 0.64, 0.43);
+  tube(BB, seatTop, 0.017, M.frame);                         // seat tube
+  tube(seatTop, htTop, 0.015, M.frame);                      // top tube
+  tube(BB, htBot, 0.021, M.accent);                          // down tube (accent)
+  tube(htBot, htTop, 0.024, M.accent);                       // head tube
+  for (const s of [-1, 1]) {
+    tube(V(s * 0.03, BB.y, BB.z), V(s * 0.06, rearAx.y, rearAx.z), 0.011, M.frame);          // chainstays
+    tube(V(s * 0.02, 0.78, -0.22), V(s * 0.06, rearAx.y, rearAx.z), 0.009, M.frame);         // seat stays
+    tube(V(s * 0.025, htBot.y, htBot.z), V(s * 0.05, frontAx.y, frontAx.z), 0.012, M.frame); // fork
+  }
+  tube(V(0, 0.84, -0.2), V(0, 0.9, -0.215), 0.012, M.metal);                 // seat post
+  orient(mesh(G.box, M.black), V(0, 0.91, -0.3), V(0, 0.91, -0.08), 1).scale.set(0.07, 0.24, 0.025); // saddle
+  const nose = mesh(G.box, M.black); nose.position.set(0, 0.905, -0.2); nose.scale.set(0.1, 0.03, 0.14);
+  tube(htTop, V(0, 0.88, 0.47), 0.014, M.frame);                           // stem
+  tube(V(-0.21, 0.9, 0.47), V(0.21, 0.9, 0.47), 0.013, M.black);           // bar
+  for (const s of [-1, 1]) tube(V(s * 0.2, 0.9, 0.47), V(s * 0.21, 0.94, 0.52), 0.016, M.black); // hoods
+
+  // ---- Wheels: tyre torus + rim + 3 tri-spoke blades, spinning about x ----
+  const tyreG = geo(new THREE.TorusGeometry(WHEEL_R - 0.015, 0.016, 5, 20).rotateY(Math.PI / 2));
+  const rimG = geo(new THREE.TorusGeometry(WHEEL_R - 0.04, 0.012, 4, 20).rotateY(Math.PI / 2));
+  const bladeG = geo(new THREE.BoxGeometry(0.012, WHEEL_R - 0.05, 0.045).translate(0, (WHEEL_R - 0.05) / 2, 0));
+  const hubG = geo(new THREE.CylinderGeometry(0.03, 0.03, 0.1, 8).rotateZ(Math.PI / 2));
+  const wheels = [rearAx, frontAx].map((p) => {
+    const w = new THREE.Group();
+    w.position.copy(p);
+    group.add(w);
+    mesh(tyreG, M.tyre, w);
+    mesh(rimG, M.metal, w);
+    mesh(hubG, M.metal, w);
+    for (let i = 0; i < 3; i++) mesh(bladeG, i === 0 ? M.accent : M.white, w).rotation.x = (i * 2 * Math.PI) / 3;
+    return w;
+  });
+
+  // ---- Crankset: rotation.x = crank angle; right arm points +y at angle 0 ----
+  const crank = new THREE.Group();
+  crank.position.copy(BB);
+  group.add(crank);
+  mesh(geo(new THREE.CylinderGeometry(0.1, 0.1, 0.012, 10).rotateZ(Math.PI / 2)), M.metal, crank).position.x = 0.07;
+  mesh(hubG, M.frame, crank).scale.x = 1.6;
+  const armG = geo(new THREE.BoxGeometry(0.018, CRANK_R, 0.03).translate(0, CRANK_R / 2, 0));
+  const pedalG = geo(new THREE.BoxGeometry(0.08, 0.015, 0.06));
+  for (const s of [1, -1]) {
+    const arm = mesh(armG, M.frame, crank);
+    arm.position.x = s * 0.09;
+    if (s < 0) arm.rotation.x = Math.PI;
+    const ped = mesh(pedalG, M.black, crank);
+    ped.position.set(s * 0.13, s * CRANK_R, 0);
+  }
+
+  // ---- Blob shadow ----
+  if (!ghost) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g2 = c.getContext('2d'), grad = g2.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grad.addColorStop(0, 'rgba(0,0,0,0.45)');
+    grad.addColorStop(0.6, 'rgba(0,0,0,0.2)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g2.fillStyle = grad;
+    g2.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    texs.push(tex);
+    const sm = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
+    mats.push(sm);
+    const shadow = mesh(geo(new THREE.PlaneGeometry(0.9, 2.0).rotateX(-Math.PI / 2)), sm);
+    shadow.position.y = 0.03;
+    shadow.renderOrder = -1;
+  }
+
+  // ---- Rider upper body: pivot at the hips, leaning forward ~45° ----
+  const HIP = V(0, 0.96, -0.21);
+  const upper = new THREE.Group();
+  upper.position.copy(HIP);
+  group.add(upper);
+  const lean = Math.PI / 4, TORSO = 0.52;
+  const torso = mesh(G.box, M.jersey, upper);
+  torso.position.set(0, TORSO / 2 + 0.02, 0.02);
+  torso.scale.set(0.3, TORSO - 0.04, 0.17);
+  const chest = mesh(G.box, M.jersey, upper);  // broader shoulder block
+  chest.position.set(0, TORSO - 0.08, 0.02);
+  chest.scale.set(0.34, 0.14, 0.18);
+  const pelvis = mesh(G.box, M.black, upper);
+  pelvis.position.set(0, 0.04, 0.02);
+  pelvis.scale.set(0.27, 0.13, 0.18);
+  upper.rotation.x = lean;
+  // Head group sits on the shoulders; neck up and slightly forward.
+  const head = new THREE.Group();
+  head.position.set(0, TORSO + 0.05, 0.04);
+  head.rotation.x = -0.55;
+  upper.add(head);
+  const neck = mesh(G.cyl, M.skin, head);
+  neck.scale.set(0.045, 0.1, 0.045);
+  const skull = mesh(G.ball, M.skin, head);
+  skull.position.set(0, 0.1, 0.03);
+  skull.scale.set(0.095, 0.11, 0.1);
+  const helmetG = geo(new THREE.SphereGeometry(1, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2));
+  const helmet = mesh(helmetG, M.white, head);
+  helmet.position.set(0, 0.12, 0.01);
+  helmet.scale.set(0.115, 0.1, 0.15);
+  helmet.rotation.x = 0.35;
+  const stripe = mesh(helmetG, M.accent, head);
+  stripe.position.copy(helmet.position);
+  stripe.rotation.x = helmet.rotation.x;
+  stripe.scale.set(0.035, 0.106, 0.156);
+
+  // Shoulder points in the upper body's local frame.
+  const shoulderL = [V(0.17, TORSO - 0.03, 0.02), V(-0.17, TORSO - 0.03, 0.02)];
+  const handTargets = [V(0.2, 0.92, 0.5), V(-0.2, 0.92, 0.5)];
+
+  // ---- Limbs ----
+  const limb = (m, r) => { const o = mesh(G.limb, m); o.userData.r = r; return o; };
+  const joint = (m, r) => { const o = mesh(G.ball, m); o.scale.setScalar(r); return o; };
+  const legs = [1, -1].map((s) => ({
+    s, hip: V(s * 0.09, HIP.y, HIP.z),
+    thigh: limb(M.black, 0.062), shin: limb(M.skin, 0.042),
+    knee: joint(M.skin, 0.047), shoe: mesh(G.box, M.black)
+  }));
+  const arms = [1, -1].map((s, i) => ({
+    s, upperArm: limb(M.jersey, 0.045), fore: limb(M.skin, 0.035),
+    elbow: joint(M.skin, 0.038), hand: joint(M.black, 0.035), shoulder: joint(M.jersey, 0.06), i
+  }));
+  legs.forEach((l) => l.shoe.scale.set(0.085, 0.07, 0.25));
+
+  // Two-bone IK: joint position bending towards `pole`.
+  const dir = V(0, 0, 0), perp = V(0, 0, 0);
+  const solve = (a, t, l1, l2, pole, out) => {
+    dir.subVectors(t, a);
+    const d = Math.min(Math.max(dir.length(), Math.abs(l1 - l2) + 1e-3), l1 + l2 - 1e-3);
+    dir.normalize();
+    const along = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+    const h = Math.sqrt(Math.max(l1 * l1 - along * along, 0));
+    perp.copy(pole).addScaledVector(dir, -pole.dot(dir)).normalize();
+    return out.copy(a).addScaledVector(dir, along).addScaledVector(perp, h);
+  };
+
+  const THIGH = 0.45, SHIN = 0.45, UPARM = 0.3, FORE = 0.29;
+  const kneePole = V(0, 0.35, 1), knee = V(0, 0, 0), ankle = V(0, 0, 0), pedal = V(0, 0, 0);
+  const elbowPole = V(0, -0.8, -0.4), elbow = V(0, 0, 0), sh = V(0, 0, 0);
+  let angle = 0, pedalling = false;
+
+  function pose() {
+    crank.rotation.x = angle;
+    // Upper body rock and bob tied to the crank.
+    const k = pedalling ? 1 : 0;
+    upper.rotation.z = k * 0.035 * Math.sin(angle);
+    upper.position.y = HIP.y + k * 0.008 * Math.abs(Math.cos(angle));
+    head.rotation.z = -upper.rotation.z * 0.6;
+    head.position.y = TORSO + 0.05 + k * 0.006 * Math.sin(2 * angle);
+    upper.updateMatrix();
+
+    for (const l of legs) {
+      const a = l.s > 0 ? angle : angle + Math.PI;
+      pedal.set(l.s * 0.13, BB.y + CRANK_R * Math.cos(a), BB.z + CRANK_R * Math.sin(a));
+      ankle.set(pedal.x - l.s * 0.01, pedal.y + 0.07, pedal.z - 0.05);
+      kneePole.x = l.s * 0.08;
+      solve(l.hip, ankle, THIGH, SHIN, kneePole, knee);
+      orient(l.thigh, l.hip, knee, l.thigh.userData.r);
+      orient(l.shin, knee, ankle, l.shin.userData.r);
+      l.knee.position.copy(knee);
+      l.shoe.position.set(pedal.x, pedal.y + 0.035, pedal.z + 0.01);
+      l.shoe.rotation.x = -0.12;
+    }
+    for (const r of arms) {
+      sh.copy(shoulderL[r.i]).applyMatrix4(upper.matrix);
+      elbowPole.x = r.s * 0.7;
+      solve(sh, handTargets[r.i], UPARM, FORE, elbowPole, elbow);
+      orient(r.upperArm, sh, elbow, r.upperArm.userData.r);
+      orient(r.fore, elbow, handTargets[r.i], r.fore.userData.r);
+      r.elbow.position.copy(elbow);
+      r.hand.position.copy(handTargets[r.i]);
+      r.shoulder.position.copy(sh);
+    }
+  }
+  pose();
+
+  function update(dt, { cadence, speedMps } = {}) {
+    dt = Math.min(Math.max(dt || 0, 0), 0.25);
+    const v = speedMps || 0;
+    let rpm = cadence || 0;
+    if (!rpm && v > 1) rpm = 85;
+    if (v < 0.3) rpm = 0;
+    pedalling = rpm > 0;
+    angle = (angle + (rpm / 60) * 2 * Math.PI * dt) % (2 * Math.PI);
+    for (const w of wheels) w.rotation.x = (w.rotation.x + (v / WHEEL_R) * dt) % (2 * Math.PI);
+    pose();
+  }
+
+  function dispose() {
+    group.removeFromParent();
+    for (const g of geos) g.dispose();
+    for (const m of mats) m.dispose();
+    for (const t of texs) t.dispose();
+  }
+
+  return { group, update, dispose };
+}
