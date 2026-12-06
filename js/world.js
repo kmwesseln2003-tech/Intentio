@@ -88,11 +88,15 @@ export function buildPath(course) {
     proj = projection(course.lat[0], course.lon[0]);
     const rx = new Float32Array(n), rz = new Float32Array(n);
     for (let i = 0; i < n; i++) { const [a, b] = proj.toXZ(course.lat[i], course.lon[i]); rx[i] = a; rz[i] = b; }
-    // Moving average over ±3 points takes out GPS jitter but keeps the corners.
-    for (let i = 0; i < n; i++) {
-      let sx = 0, sz = 0, c = 0;
-      for (let k = Math.max(0, i - 3); k <= Math.min(n - 1, i + 3); k++) { sx += rx[k]; sz += rz[k]; c++; }
-      x[i] = sx / c; z[i] = sz / c;
+    // Two passes of a ±3 point moving average take out GPS jitter, so the road's
+    // cross-sections (square to this line) never fold, while keeping the corners.
+    const ax = new Float32Array(n), az = new Float32Array(n);
+    for (const [fx, fz, tx, tz] of [[rx, rz, ax, az], [ax, az, x, z]]) {
+      for (let i = 0; i < n; i++) {
+        let sx = 0, sz = 0, c = 0;
+        for (let k = Math.max(0, i - 3); k <= Math.min(n - 1, i + 3); k++) { sx += fx[k]; sz += fz[k]; c++; }
+        tx[i] = sx / c; tz[i] = sz / c;
+      }
     }
   } else {
     // Heading wanders slowly with distance, so the road bends but rarely loops.

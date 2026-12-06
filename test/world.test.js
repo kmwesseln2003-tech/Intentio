@@ -20,7 +20,7 @@ test('path follows the GPS shape and the course elevation', () => {
   assert.equal(p.n, c.ele.length);
   assert.ok(p.geo);
   const end = pathPoint(p, c.distance);
-  assert.ok(end.z < -3900 && end.z > -4100, `ends ${end.z} m north`);
+  assert.ok(end.z < -3800 && end.z > -4100, `ends ${end.z} m north`);
   assert.ok(Math.abs(pathPoint(p, 2000).y - c.ele[200]) < 0.01);
   // Side offset lands on the right of travel (heading roughly north → east).
   const a = pathPoint(p, 100, 0), b = pathPoint(p, 100, 3);
@@ -67,4 +67,18 @@ test('tile maths and terrarium decoding', () => {
   assert.equal(x, 1); assert.ok(Math.abs(y - 1) < 1e-9);
   assert.equal(terrarium(128, 0, 0), 0);
   assert.equal(terrarium(128, 100, 128), 100.5);
+});
+
+test('road edges never fold back, even on a hairpin with GPS jitter', () => {
+  const points = [];
+  for (let i = 0; i <= 30; i++) points.push({ lat: 45 + i * 0.0003 + (i % 2) * 0.00002, lon: -75, ele: 100 + i * 3 });
+  for (let i = 30; i >= 0; i--) points.push({ lat: 45 + i * 0.0003, lon: -75 + 0.00025 + (i % 3) * 0.00002, ele: 190 + (30 - i) * 3 });
+  const p = buildPath({ ...buildCourse({ name: 'Switchback', points }), id: 'sb' });
+  for (const side of [-ROAD_HALF, ROAD_HALF]) {
+    for (let i = 0; i < p.n - 1; i++) {
+      const a = pathPoint(p, i * p.step, side), b = pathPoint(p, (i + 1) * p.step, side);
+      const fwd = (b.x - a.x) * p.tx[i] + (b.z - a.z) * p.tz[i];
+      assert.ok(fwd > -1, `edge folds back ${fwd.toFixed(2)} m at ${i * p.step} m`);
+    }
+  }
 });
