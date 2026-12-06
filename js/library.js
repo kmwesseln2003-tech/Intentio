@@ -3,7 +3,7 @@ export const LIBRARY = [
   {
     id: 'free-ride',
     name: 'Free ride',
-    description: 'No targets, ERG off. Ride as long as you like and press End to save.',
+    description: 'Just ride: hold a grade (the trainer feels like that hill), fixed watts, or no resistance control. Change it any time with − and +. Press End to save.',
     steps: [{ minutes: 240, free: true, label: 'Free ride' }],
   },
   {
@@ -79,6 +79,17 @@ export const LIBRARY = [
       { minutes: 1, power: 50, label: 'Get ready' },
       ...Array.from({ length: 25 }, (_, i) => ({ minutes: 1, power: 50 + 6 * (i + 1), label: `Step ${i + 1}` })),
       { minutes: 5, power: 35, label: 'Cool down' },
+    ],
+  },
+  {
+    id: 'hr-drift-test',
+    name: 'HR drift test (aerobic endurance)',
+    description: 'Ten minutes easy, then an hour dead steady at endurance power with your heart rate strap on. The summary shows how far your heart rate drifted against your power. Under 5% means solid aerobic fitness at that power. Repeat every few weeks at the same watts and watch the drift fall.',
+    source: { title: 'Joe Friel / TrainingPeaks: Aerobic endurance and decoupling', url: 'https://www.trainingpeaks.com/blog/aerobic-endurance-and-decoupling/' },
+    steps: [
+      { minutes: 10, power: 55, label: 'Warm up' },
+      { minutes: 60, power: 70, label: 'Steady: keep it smooth' },
+      { minutes: 5, power: 45, label: 'Cool down' },
     ],
   },
   {

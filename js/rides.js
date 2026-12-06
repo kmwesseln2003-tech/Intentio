@@ -1,5 +1,5 @@
 // Saved rides: summary maths (pure) and IndexedDB storage (browser only).
-import { currentUser, rideUser } from './users.js?v=1796529843';
+import { currentUser, rideUser } from './users.js?v=1796563832';
 
 // Laps: one per workout interval, from the interval index stored on each sample.
 export function lapsFromSamples(samples) {

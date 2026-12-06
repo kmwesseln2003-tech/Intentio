@@ -1,7 +1,8 @@
 // Progress tab: renders training load, weekly TSS, power bests and FTP history.
-import { listRidesFull } from './rides.js?v=1796529843';
-import { loadProfile, saveProfile, ftpHistory } from './profile.js?v=1796529843';
-import { trainingLoad, weeklyTotals, bestsAcross, estimateFtp, powerBests, drawLoad, drawWeekly, drawFtp, BEST_DURATIONS } from './progress.js?v=1796529843';
+import { hrDrift } from './drift.js?v=1796563832';
+import { listRidesFull } from './rides.js?v=1796563832';
+import { loadProfile, saveProfile, ftpHistory } from './profile.js?v=1796563832';
+import { trainingLoad, weeklyTotals, bestsAcross, estimateFtp, powerBests, drawLoad, drawWeekly, drawFtp, BEST_DURATIONS } from './progress.js?v=1796563832';
 
 const $ = (id) => document.getElementById(id);
 const bestsCache = new Map(); // ride id -> bests (rides don't change once saved)
@@ -21,8 +22,9 @@ export async function renderProgress({ reload = true, onFtpChange } = {}) {
     const all = await listRidesFull().catch(() => []);
     lastRides = all.map((r) => {
       if (!bestsCache.has(r.id)) bestsCache.set(r.id, r.bests ?? powerBests(r.samples ?? []));
+      if (!driftCache.has(r.id)) driftCache.set(r.id, (r.samples?.length ?? 0) >= 50 * 60 ? hrDrift(r.samples) : null);
       const { samples, ...rest } = r;
-      return { ...rest, bests: bestsCache.get(r.id) };
+      return { ...rest, bests: bestsCache.get(r.id), drift: driftCache.get(r.id) };
     });
   }
   const rides = lastRides;
@@ -80,6 +82,26 @@ export async function renderProgress({ reload = true, onFtpChange } = {}) {
     box.textContent = 'Ride 20 minutes or more hard (or do the Ramp test) to get an FTP estimate.';
     box.className = 'muted small-text';
   }
+  renderDrift(rides, p);
   const hist = ftpHistory();
   drawFtp($('pg-ftp'), hist.length ? hist : [{ at: Date.now(), ftp: p.ftp }]);
+}
+
+const driftCache = new Map();
+
+function renderDrift(rides, p) {
+  const list = rides.filter((r) => r.drift).sort((a, b) => b.startedAt - a.startedAt).slice(0, 10);
+  const note = $('pg-drift-note');
+  const table = $('pg-drift');
+  if (!list.length) {
+    note.textContent = 'No long steady rides yet. Ride 50+ minutes at an even endurance pace with your heart rate strap (the HR drift test workout is made for this) and your drift shows up here. Less drift at the same watts means better aerobic fitness.';
+    table.innerHTML = '';
+    return;
+  }
+  note.textContent = 'How much your heart rate rose against your power from the first half to the second. Under 5% is solid aerobic endurance at that power; watch it drop over the weeks, or hold while the watts go up.';
+  const dot = { good: '#22c55e', fair: '#f59e0b', high: '#ef4444' };
+  table.innerHTML = `<thead><tr><th>Date</th><th>Ride</th><th>Steady</th><th>Power</th><th>Drift</th></tr></thead><tbody>${
+    list.map((r) => `<tr><td>${new Date(r.startedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</td>`
+      + `<td>${String(r.name).replace(/</g, '&lt;')}</td><td>${r.drift.minutes} min</td><td>${r.drift.avgPower} W <span class="muted">(${Math.round((r.drift.avgPower / p.ftp) * 100)}%)</span></td>`
+      + `<td><span style="color:${dot[r.drift.verdict.level]}">●</span> ${r.drift.decoupling > 0 ? '+' : ''}${r.drift.decoupling}%</td></tr>`).join('')}</tbody>`;
 }

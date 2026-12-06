@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f1115">
   <title>Intentio</title>
-  <link rel="stylesheet" href="style.css?v=1796529843">
+  <link rel="stylesheet" href="style.css?v=1796563832">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -23,7 +23,7 @@
     <button id="rider-btn" class="rider-chip" title="Switch rider"></button>
     <span class="conn" id="conn-trainer" title="Trainer">● Trainer</span>
     <span class="conn" id="conn-hr" title="Heart rate">● HR</span>
-    <span id="version" class="muted small-text">v29843</span>
+    <span id="version" class="muted small-text">v63832</span>
     <span id="offline" class="muted small-text" hidden>Works offline</span>
   </header>
 
@@ -47,7 +47,25 @@
     <div id="rd-ftp" class="rd-ftp" hidden></div>
     <div class="stats" id="rd-stats"></div>
     <div class="muted small-text"><span class="legend-power">━ power</span> <span class="legend-hr">━ heart rate</span> <span class="legend-target">▇ target</span></div>
-    <canvas id="rd-chart" class="live-chart"></canvas>
+    <div class="rd-chart-wrap" id="rd-chart-wrap">
+      <canvas id="rd-chart" class="live-chart"></canvas>
+      <div id="rd-climb-bands"></div>
+      <div id="rd-cursor" class="rd-cursor" hidden></div>
+    </div>
+    <div class="rd-review" id="rd-review" hidden>
+      <div class="picker-head"><div class="device-title small">Ride replay</div><span class="muted small-text" id="rd-at"></span></div>
+      <div class="rd-map" id="rd-map" hidden></div>
+      <div class="rd-scrub-row">
+        <button id="rd-play" class="secondary" aria-label="Play replay">▶</button>
+        <input type="range" id="rd-scrub" min="0" max="1" value="0" step="1">
+        <button id="rd-speed" class="secondary small-btn">30×</button>
+      </div>
+    </div>
+    <div class="rd-cards">
+      <div class="rd-card" id="rd-target" hidden></div>
+      <div class="rd-card" id="rd-drift" hidden></div>
+    </div>
+    <div class="table-wrap" id="rd-climbs-wrap" hidden><div class="device-title small">Climbs</div><table id="rd-climbs" class="laps"></table></div>
     <div class="zones-grid">
       <div><div class="device-title small">Time in power zones</div><div id="rd-power-zones" class="zone-bar big"></div><div id="rd-power-zones-list" class="zone-list"></div></div>
       <div id="rd-hr-block"><div class="device-title small">Time in heart rate zones</div><div id="rd-hr-zones" class="zone-bar big"></div><div id="rd-hr-zones-list" class="zone-list"></div></div>
@@ -70,6 +88,19 @@
       <div class="iv-target" id="iv-target"></div>
       <div class="muted iv-sub" id="iv-sub"></div>
       <div class="muted" id="iv-next"></div>
+    </div>
+    <div class="free-ctl" id="free-ctl" hidden>
+      <div class="seg" id="free-mode" role="group" aria-label="Free ride mode">
+        <button data-mode="off">Free</button>
+        <button data-mode="grade">Grade</button>
+        <button data-mode="watts">Watts</button>
+      </div>
+      <span class="free-adj" id="free-adj">
+        <button id="free-down" class="secondary small">−</button>
+        <span class="free-v" id="free-v"></span>
+        <button id="free-up" class="secondary small">+</button>
+      </span>
+      <span class="muted small-text" id="free-hint"></span>
     </div>
     <canvas id="player-chart" class="player-chart"></canvas>
     <div class="player-controls" id="player-controls">
@@ -174,7 +205,10 @@
       <span class="muted small-text"><span class="legend-power">━ power</span> <span class="legend-hr">━ heart rate</span> · last 10 min</span>
     </div>
     <canvas id="live-chart" class="live-chart"></canvas>
-    <div class="muted small-text" id="live-hint">Pick a workout in Setup, or turn on ERG below to ride to a fixed power.</div>
+    <div class="live-foot">
+      <div class="muted small-text" id="live-hint">Pick a workout or course in Setup, or start a free ride: set a grade or watts and just ride.</div>
+      <button id="quick-free">Start free ride</button>
+    </div>
   </section>
 
   <div class="ride-side">
@@ -380,6 +414,11 @@
     <div id="pg-ftp-est" class="small-text"></div>
     <canvas id="pg-ftp" class="pg-chart small"></canvas>
   </section>
+  <section class="panel" id="pg-drift-panel">
+    <div class="picker-head"><div class="device-title">Aerobic endurance (HR drift)</div><span class="muted small-text">long steady rides with heart rate</span></div>
+    <div id="pg-drift-note" class="muted small-text"></div>
+    <div class="table-wrap"><table class="laps" id="pg-drift"></table></div>
+  </section>
   <section class="panel" id="history">
     <div class="picker-head">
       <div class="device-title">Ride history</div>
@@ -391,6 +430,6 @@
   </section>
   </div>
 
-  <script type="module" src="js/app.js?v=1796529843"></script>
+  <script type="module" src="js/app.js?v=1796563832"></script>
 </body>
 </html>

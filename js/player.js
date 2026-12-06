@@ -1,17 +1,17 @@
 // Workout picker and player screen.
-import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796529843';
-import { NORWEGIAN } from './library-norwegian.js?v=1796529843';
-import { TRI } from './library-tri.js?v=1796529843';
-import { LIBRARY } from './library.js?v=1796529843';
-import { flash } from './ui.js?v=1796529843';
-import { drawWorkout, zoneColor } from './chart.js?v=1796529843';
-import { powerBests } from './progress.js?v=1796529843';
-import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796529843';
-import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796529843';
-import { loadProfile, saveProfile } from './profile.js?v=1796529843';
-import { unlock, beep, say, spokenDuration } from './audio.js?v=1796529843';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796529843';
-import { store } from './users.js?v=1796529843';
+import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796563832';
+import { NORWEGIAN } from './library-norwegian.js?v=1796563832';
+import { TRI } from './library-tri.js?v=1796563832';
+import { LIBRARY } from './library.js?v=1796563832';
+import { flash } from './ui.js?v=1796563832';
+import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796563832';
+import { powerBests } from './progress.js?v=1796563832';
+import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796563832';
+import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796563832';
+import { loadProfile, saveProfile } from './profile.js?v=1796563832';
+import { unlock, beep, say, spokenDuration } from './audio.js?v=1796563832';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796563832';
+import { store } from './users.js?v=1796563832';
 
 const $ = (id) => document.getElementById(id);
 const CUSTOM_KEY = 'intentio.workouts';
@@ -238,7 +238,46 @@ export function setupPlayer(deps) {
     if (announced !== p.index - 1) say(`${p.interval.label || 'Next'}: ${describe(p.interval)}`);
   }
 
+  // ---- Free ride: free-ride steps can hold a grade (simulation) or fixed watts ----
+  const FREE_KEY = 'intentio.freeRide';
+  const free = { mode: 'grade', grade: 1, watts: null, ...load(FREE_KEY, {}) };
+  const saveFree = () => save(FREE_KEY, free);
+  const inFree = () => run && !run.done && run.position.interval?.from === null;
+  function freeCommand() {
+    if (free.mode === 'grade' && deps.erg.canSimulate?.()) return { key: `g${free.grade}`, send: () => deps.erg.grade(free.grade) };
+    if (free.mode === 'watts') { free.watts ??= Math.round(ftp() * 0.65); return { key: `w${free.watts}`, send: () => deps.erg.set(free.watts) }; }
+    return { key: 'off', send: () => deps.erg.off() };
+  }
+  function renderFree() {
+    const on = inFree();
+    $('free-ctl').hidden = !on;
+    if (!on) return;
+    for (const b of document.querySelectorAll('#free-mode button')) b.classList.toggle('on', b.dataset.mode === free.mode);
+    $('free-adj').hidden = free.mode === 'off';
+    $('free-v').textContent = free.mode === 'grade' ? `${free.grade.toFixed(1)}%` : free.mode === 'watts' ? `${free.watts ?? Math.round(ftp() * 0.65)} W` : '';
+    $('free-hint').textContent = free.mode === 'grade' ? (deps.erg.canSimulate?.() ? 'Trainer feels like this hill; shift gears as on the road' : 'Grade needs a trainer with simulation (FTMS)')
+      : free.mode === 'watts' ? 'ERG holds these watts' : 'No resistance control';
+  }
+  for (const b of document.querySelectorAll('#free-mode button')) b.addEventListener('click', () => { free.mode = b.dataset.mode; saveFree(); lastTarget = undefined; if (run) { applyTarget(); render(); } });
+  const nudge = (dir) => {
+    if (free.mode === 'grade') free.grade = Math.max(-5, Math.min(15, Math.round((free.grade + dir * 0.5) * 10) / 10));
+    if (free.mode === 'watts') free.watts = Math.max(50, Math.min(1000, (free.watts ?? Math.round(ftp() * 0.65)) + dir * 5));
+    saveFree(); if (run) { applyTarget(); render(); }
+  };
+  $('free-down').addEventListener('click', () => nudge(-1));
+  $('free-up').addEventListener('click', () => nudge(1));
+  $('quick-free').addEventListener('click', () => {
+    const item = allWorkouts().find((w) => w.id === 'free-ride');
+    if (!item || run) return;
+    selected = item; renderList(); start();
+  });
+
   function applyTarget() {
+    if (inFree() && !run.paused && !autoPaused) {
+      const cmd = freeCommand();
+      if (cmd.key !== lastTarget) { lastTarget = cmd.key; cmd.send(); }
+      return;
+    }
     const target = run.paused || run.done || autoPaused ? null : run.target;
     if (target === lastTarget) return;
     lastTarget = target;
@@ -246,22 +285,25 @@ export function setupPlayer(deps) {
   }
 
   function render() {
+    renderFree();
     const p = run.position;
     const next = run.workout.intervals[p.index + 1];
     $('iv-label').textContent = p.done ? 'Done!' : p.interval.label;
-    $('iv-remaining').textContent = formatTime(p.remaining);
+    // The plain Free ride item: count up, no countdown or "next".
+    const freeOnly = inFree() && run.workout.intervals.length === 1;
+    $('iv-remaining').textContent = formatTime(freeOnly ? run.elapsed : p.remaining);
     const hr = run.hrRange;
-    $('iv-target').textContent = run.target === null ? 'Free ride'
+    $('iv-target').textContent = run.target === null ? (inFree() && free.mode === 'grade' ? `${free.grade.toFixed(1)}% grade` : inFree() && free.mode === 'watts' ? `${free.watts} W` : 'Free ride')
       : hr ? `HR ${hr.low}–${hr.high === null ? '' : hr.high - 1}` : `${run.target} W`;
     $('iv-sub').textContent = hr ? `ERG ${run.target} W, adjusting to your heart rate`
       : p.interval?.hrZone ? 'Set threshold or max HR to steer by heart rate'
       : run.workout.test === 'ramp' && p.index >= 1 ? `Keep going until you can't hold it. Best minute so far: ${powerBests(run.samples, [60])[60] ?? '–'} W`
       : run.capped ? `HR above ${run.hrCapBpm} bpm cap: eased ${Math.round((1 - run.capFactor) * 100)}%`
       : run.hrCapBpm ? `HR cap ${run.hrCapBpm} bpm` : p.interval?.hrCap ? 'Set max HR to use this step’s heart rate cap' : '';
-    $('iv-next').textContent = next
+    $('iv-next').textContent = freeOnly ? 'Riding as long as you like · End saves the ride' : next
       ? `Next: ${next.label}, ${formatTime(next.duration)} @ ${next.from === null ? 'free ride' : `${targetWatts(next.from, run.ftp, run.intensity)} W`}`
       : 'Last interval';
-    $('elapsed').textContent = `${formatTime(run.elapsed)} / ${formatTime(run.total)} · ridden ${formatTime(run.samples.length)}`;
+    $('elapsed').textContent = freeOnly ? `ridden ${formatTime(run.samples.length)}` : `${formatTime(run.elapsed)} / ${formatTime(run.total)} · ridden ${formatTime(run.samples.length)}`;
     $('intensity').textContent = `${Math.round(run.intensity * 100)}%`;
     $('pause').textContent = run.paused ? 'Resume' : 'Pause';
     $('pause').classList.toggle('secondary', !run.paused);
@@ -270,8 +312,9 @@ export function setupPlayer(deps) {
       : run.lowCadence ? 'Cadence low: target eased. Spin above 70 rpm'
       : run.rampLeft > 0 ? 'Easing back in…' : '';
     $('power-target').textContent = run.target === null ? '' : `/ ${run.target}`;
-    drawWorkout($('player-chart'), run.workout, { elapsed: run.elapsed, samples: run.samples, ftp: run.ftp, intensity: run.intensity, maxHr: run.profile.maxHr });
-    const frac = p.done ? 1 : p.into / p.interval.duration;
+    if (freeOnly) drawLive($('player-chart'), run.samples, { ftp: run.ftp, maxHr: run.profile.maxHr, windowSec: 600, now: run.samples[run.samples.length - 1]?.at ?? Date.now() });
+    else drawWorkout($('player-chart'), run.workout, { elapsed: run.elapsed, samples: run.samples, ftp: run.ftp, intensity: run.intensity, maxHr: run.profile.maxHr });
+    const frac = freeOnly ? (run.elapsed % 3600) / 3600 : p.done ? 1 : p.into / p.interval.duration;
     $('iv-progress').style.width = `${frac * 100}%`;
     // Countdown ring: empties as the interval runs out, coloured by the interval's power zone.
     const ring = $('iv-ring');
@@ -279,7 +322,7 @@ export function setupPlayer(deps) {
     ring.style.stroke = color;
     $('player').style.setProperty('--iv-color', color);
     if (ringIndex !== p.index) { ring.style.transition = 'none'; ringIndex = p.index; requestAnimationFrame(() => { ring.style.transition = ''; }); }
-    ring.style.strokeDashoffset = String(RING * frac);
+    ring.style.strokeDashoffset = String(RING * (freeOnly ? 1 - frac : frac)); // free ride: fills once an hour
     deps.onTarget?.(run.paused || autoPaused ? null : run.target);
   }
 

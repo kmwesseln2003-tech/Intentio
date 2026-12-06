@@ -1,17 +1,17 @@
-import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796529843';
-import { clampTarget } from './control.js?v=1796529843';
-import { setupPlayer } from './player.js?v=1796529843';
-import { renderProgress } from './progressview.js?v=1796529843';
-import { setupBackup } from './backup.js?v=1796529843';
-import { renderHistory, exportFit } from './history.js?v=1796529843';
-import { hrZone, HR_ZONES } from './zones.js?v=1796529843';
-import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG } from './profile.js?v=1796529843';
-import { drawLive, zoneColor } from './chart.js?v=1796529843';
-import { setupCourses } from './courses.js?v=1796529843';
-import { showRideDetail, hideRideDetail } from './detail.js?v=1796529843';
-import { store } from './users.js?v=1796529843';
-import { animateNumber } from './ui.js?v=1796529843';
-import { setupRiders } from './riders.js?v=1796529843';
+import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796563832';
+import { clampTarget } from './control.js?v=1796563832';
+import { setupPlayer } from './player.js?v=1796563832';
+import { renderProgress } from './progressview.js?v=1796563832';
+import { setupBackup } from './backup.js?v=1796563832';
+import { renderHistory, exportFit } from './history.js?v=1796563832';
+import { hrZone, HR_ZONES } from './zones.js?v=1796563832';
+import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG } from './profile.js?v=1796563832';
+import { drawLive, zoneColor } from './chart.js?v=1796563832';
+import { setupCourses } from './courses.js?v=1796563832';
+import { showRideDetail, hideRideDetail } from './detail.js?v=1796563832';
+import { store } from './users.js?v=1796563832';
+import { animateNumber } from './ui.js?v=1796563832';
+import { setupRiders } from './riders.js?v=1796563832';
 
 let profile = loadProfile();
 let lowCadenceSince = null;
@@ -271,6 +271,8 @@ setupPlayer({
   erg: {
     set: (w) => activeTrainer()?.setTargetPower(w),
     off: () => activeTrainer()?.ergOff(),
+    grade: (g) => activeTrainer()?.setGrade(g),
+    canSimulate: () => !!activeTrainer()?.canSimulate,
   },
   onRunChange: (running) => {
     document.body.classList.toggle('running', running);

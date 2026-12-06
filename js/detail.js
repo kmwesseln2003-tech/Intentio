@@ -1,9 +1,14 @@
 // Post-ride summary screen: stats, power/HR graph, time in zones, lap table.
-import { drawLive } from './chart.js?v=1796529843';
-import { formatTime } from './workouts.js?v=1796529843';
-import { timeInPowerZones, lapStats, POWER_ZONES } from './rides.js?v=1796529843';
-import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796529843';
-import { distanceText, elevText } from './profile.js?v=1796529843';
+import { drawLive } from './chart.js?v=1796563832';
+import { formatTime } from './workouts.js?v=1796563832';
+import { timeInPowerZones, lapStats, POWER_ZONES } from './rides.js?v=1796563832';
+import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796563832';
+import { distanceText, elevText } from './profile.js?v=1796563832';
+import { getCourse } from './rides.js?v=1796563832';
+import { detectClimbs } from './race.js?v=1796563832';
+import { hrDrift } from './drift.js?v=1796563832';
+import { targetCompliance, climbEfforts } from './review.js?v=1796563832';
+import { createCourseView, hasCoordinates } from './courseview.js?v=1796563832';
 
 const $ = (id) => document.getElementById(id);
 
@@ -72,7 +77,6 @@ export function showRideDetail(ride, { note = '', profile = {}, onExport, onSetF
     ['TSS', s.tss],
     ['Intensity', s.normalizedPower && (s.normalizedPower / ftp).toFixed(2)],
     ['Efficiency', s.hrEfficiency && s.hrEfficiency.ef.toFixed(2)],
-    ['HR drift', s.hrEfficiency && `${s.hrEfficiency.decoupling}%`],
   ].filter(([, v]) => v !== undefined && v !== null && v !== '');
   $('rd-stats').innerHTML = tiles.map(([k, v]) => `<div class="stat"><div class="stat-v">${v}</div><div class="stat-k">${k}</div></div>`).join('');
 
@@ -86,14 +90,19 @@ export function showRideDetail(ride, { note = '', profile = {}, onExport, onSetF
     zoneTable($('rd-hr-zones-list'), hz, HR_ZONES.map((z) => z.name));
   }
 
+  const lapRanges = ride.laps ?? [{ startIndex: 0, endIndex: ride.samples.length - 1 }];
+  const held = (l) => { const c = targetCompliance(ride.samples, { from: lapRanges[l.index - 1].startIndex, to: lapRanges[l.index - 1].endIndex }); return c ? `${c.inside}%` : '–'; };
   const laps = lapStats(ride.samples, ride.laps ?? [{ startIndex: 0, endIndex: ride.samples.length - 1 }]);
-  $('rd-laps').innerHTML = `<thead><tr><th>#</th><th>Interval</th><th>Time</th><th>Target</th><th>Power</th><th>HR</th><th>Cadence</th></tr></thead><tbody>${
+  $('rd-laps').innerHTML = `<thead><tr><th>#</th><th>Interval</th><th>Time</th><th>Target</th><th>Power</th><th>Held</th><th>HR</th><th>Cadence</th></tr></thead><tbody>${
     laps.map((l) => `<tr><td>${l.index}</td><td>${(ride.lapLabels?.[l.index - 1] ?? `Lap ${l.index}`).replace(/</g, '&lt;')}</td><td>${formatTime(l.duration)}</td>`
-      + `<td>${l.avgTarget ? `${l.avgTarget} W` : '–'}</td><td>${l.avgPower ?? '–'}${l.avgPower ? ' W' : ''}</td>`
+      + `<td>${l.avgTarget ? `${l.avgTarget} W` : '–'}</td><td>${l.avgPower ?? '–'}${l.avgPower ? ' W' : ''}</td><td>${held(l)}</td>`
       + `<td>${l.avgHeartRate ?? '–'}</td><td>${l.avgCadence ?? '–'}</td></tr>`).join('')}</tbody>`;
 
   $('rd-export').hidden = !onExport;
   $('rd-export').onclick = () => onExport?.(ride);
+  renderTarget(ride);
+  renderDrift(ride);
+  setupReview(ride, profile);
   drawChart();
   window.scrollTo({ top: 0 });
 }
@@ -109,7 +118,140 @@ function drawChart() {
 window.addEventListener('resize', drawChart);
 
 export function hideRideDetail() {
+  stopReview();
   $('ride-detail').hidden = true;
   document.body.classList.remove('detail');
   current = null;
+}
+
+// ── Ride review ──────────────────────────────────────────────────────────────
+
+const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+function renderTarget(ride) {
+  const box = $('rd-target');
+  const c = targetCompliance(ride.samples);
+  box.hidden = !c;
+  if (!c) return;
+  const verdict = c.inside >= 80 ? 'Nicely held.' : c.under > c.over ? 'Mostly under target.' : c.over > c.under ? 'Mostly over target.' : 'A bit up and down.';
+  box.innerHTML = `<div class="stat-k">Targets held (±5%)</div><div class="big">${c.inside}%</div>`
+    + `<div class="rd-hold"><span class="in" style="flex:${c.inside}"></span><span class="under" style="flex:${c.under}"></span><span class="over" style="flex:${c.over}"></span></div>`
+    + `<div class="muted small-text">${c.inside}% on target · ${c.under}% under · ${c.over}% over, across ${formatTime(c.seconds)} with a target. ${verdict}</div>`;
+}
+
+function renderDrift(ride) {
+  const box = $('rd-drift');
+  const hasHr = ride.samples.some((s) => s.heartRate > 0);
+  const d = hasHr ? hrDrift(ride.samples) : null;
+  box.hidden = !hasHr || ride.samples.length < 20 * 60;
+  box.className = `rd-card${d ? ` ${d.verdict.level}` : ''}`;
+  if (box.hidden) return;
+  if (!d) {
+    box.innerHTML = '<div class="stat-k">Heart rate drift</div><div class="muted small-text">Needs 40+ minutes of steady riding after a 10 minute warm-up to measure. Try the HR drift test workout.</div>';
+    return;
+  }
+  const sign = d.decoupling > 0 ? '+' : '';
+  box.innerHTML = `<div class="stat-k">Heart rate drift · ${d.minutes} min steady at ${d.avgPower} W</div><div class="big">${sign}${d.decoupling}%</div>`
+    + `<div class="small-text">${esc(d.verdict.text)}.</div>`
+    + `<div class="muted small-text">First half ${d.first.power} W at ${d.first.hr} bpm, second half ${d.second.power} W at ${d.second.hr} bpm. Under 5% is the usual sign of solid aerobic fitness (Joe Friel's Pw:HR).</div>`;
+}
+
+let review = null;
+
+function stopReview() {
+  if (!review) return;
+  cancelAnimationFrame(review.raf);
+  review.view?.destroy();
+  review = null;
+  $('rd-map').hidden = true;
+  $('rd-map').innerHTML = '';
+  $('rd-cursor').hidden = true;
+  $('rd-climb-bands').innerHTML = '';
+}
+
+async function setupReview(ride, profile) {
+  stopReview();
+  const samples = ride.samples;
+  const n = samples.length;
+  $('rd-review').hidden = n < 60;
+  $('rd-climbs-wrap').hidden = true;
+  if (n < 60) return;
+  const r = review = { i: 0, playing: false, raf: 0, speed: 30, view: null, course: null };
+  const scrub = $('rd-scrub');
+  scrub.max = String(n - 1);
+  scrub.value = '0';
+  const SPEEDS = [10, 30, 60, 120];
+  $('rd-speed').textContent = `${r.speed}×`;
+  $('rd-play').textContent = '▶';
+
+  const show = (i, fromScrub = false) => {
+    r.i = Math.max(0, Math.min(n - 1, i));
+    const s = samples[Math.round(r.i)];
+    if (!fromScrub) scrub.value = String(Math.round(r.i));
+    const cur = $('rd-cursor');
+    cur.hidden = false;
+    cur.style.left = `${(r.i / (n - 1)) * 100}%`;
+    const bits = [formatTime(Math.round(r.i))];
+    if (s.distance != null) bits.push(distanceText(s.distance / 1000, profile.units));
+    if (s.power != null) bits.push(`${s.power} W`);
+    if (s.heartRate) bits.push(`${s.heartRate} bpm`);
+    if (s.cadence) bits.push(`${s.cadence} rpm`);
+    $('rd-at').textContent = bits.join(' · ');
+    if (r.view && s.distance != null) r.view.update(s.distance, 0);
+  };
+  scrub.oninput = () => { show(Number(scrub.value), true); };
+  $('rd-speed').onclick = () => { r.speed = SPEEDS[(SPEEDS.indexOf(r.speed) + 1) % SPEEDS.length]; $('rd-speed').textContent = `${r.speed}×`; };
+  let last = 0;
+  const step = (now) => {
+    if (review !== r || !r.playing) return;
+    const dt = last ? (now - last) / 1000 : 0; last = now;
+    let i = r.i + dt * r.speed;
+    if (i >= n - 1) { i = n - 1; r.playing = false; $('rd-play').textContent = '▶'; }
+    show(i);
+    if (r.playing) r.raf = requestAnimationFrame(step);
+  };
+  $('rd-play').onclick = () => {
+    r.playing = !r.playing;
+    $('rd-play').textContent = r.playing ? '❚❚' : '▶';
+    if (r.playing) { if (r.i >= n - 1) r.i = 0; last = 0; r.raf = requestAnimationFrame(step); }
+  };
+  r.show = show;
+  show(0);
+
+  // Course rides: climbs and a map replay.
+  if (!ride.course) return;
+  const course = await getCourse(ride.course).catch(() => null);
+  if (review !== r || !course) return;
+  r.course = course;
+  const efforts = climbEfforts(samples, detectClimbs(course)).filter((e) => e.seconds);
+  renderClimbs(efforts, profile, r);
+  if (hasCoordinates(course)) {
+    const el = $('rd-map');
+    el.hidden = false;
+    try {
+      r.view = createCourseView(el, course, { mode: 'map', base: profile.mapBase ?? 'satellite', zoom: { map: 14.5 } });
+      await r.view.ready;
+      if (review !== r) return;
+      r.view.resize();
+      show(r.i);
+    } catch { el.hidden = true; }
+  }
+}
+
+function renderClimbs(efforts, profile, r) {
+  const bands = $('rd-climb-bands');
+  const n = r ? Math.max(1, Number($('rd-scrub').max)) : 1;
+  bands.innerHTML = efforts.map((e, k) => `<div class="rd-band" style="left:${(e.startIndex / n) * 100}%;width:${((e.endIndex - e.startIndex) / n) * 100}%"><span>C${k + 1}</span></div>`).join('');
+  $('rd-climbs-wrap').hidden = !efforts.length;
+  if (!efforts.length) return;
+  const vam = profile.units === 'mi' ? (e) => `${Math.round(e.vam * 3.28084).toLocaleString()} ft/h` : (e) => `${e.vam.toLocaleString()} m/h`;
+  $('rd-climbs').innerHTML = `<thead><tr><th>#</th><th>Climb</th><th>Time</th><th>Power</th><th>Target</th><th>HR</th><th>Climb rate</th></tr></thead><tbody>${
+    efforts.map((e, k) => `<tr data-i="${e.startIndex}"><td>C${k + 1}</td><td>${distanceText(e.climb.length / 1000, profile.units)} at ${e.climb.avgGrade.toFixed(1)}%${e.ridden ? '' : ' (part)'}</td>`
+      + `<td>${formatTime(e.seconds)}</td><td>${e.avgPower} W</td><td>${e.avgTarget ? `${e.avgTarget} W` : '–'}</td>`
+      + `<td>${e.avgHeartRate ?? '–'}${e.maxHeartRate ? ` <span class="muted">(max ${e.maxHeartRate})</span>` : ''}</td><td>${vam(e)}</td></tr>`).join('')}</tbody>`;
+  $('rd-climbs').querySelectorAll('tr[data-i]').forEach((tr) => tr.addEventListener('click', () => {
+    if (!review) return;
+    review.show(Number(tr.dataset.i));
+    $('rd-review').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }));
 }

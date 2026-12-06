@@ -1,6 +1,6 @@
 // Riders panel in Setup and the rider chip in the header.
-import { listUsers, currentUser, currentUserName, switchUser, addUser, renameUser, removeUser, MAIN, rideUser } from './users.js?v=1796529843';
-import { listRidesFull, deleteRide } from './rides.js?v=1796529843';
+import { listUsers, currentUser, currentUserName, switchUser, addUser, renameUser, removeUser, MAIN, rideUser } from './users.js?v=1796563832';
+import { listRidesFull, deleteRide } from './rides.js?v=1796563832';
 
 const $ = (id) => document.getElementById(id);
 
