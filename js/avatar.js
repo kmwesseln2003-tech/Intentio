@@ -7,6 +7,8 @@ const WHEEL_R = 0.34, CRANK_R = 0.17;
 export function makeRider(THREE, { color = '#3b82f6', ghost = false, kit = {}, style = 'blocky' } = {}) {
   // 'blocky': a voxel-style rider (cube head with a pixel face, box limbs, square tubes).
   const blocky = style !== 'smooth';
+  let face = null;      // blocky head materials, tinted by effort
+  const drops = [];     // sweat drops
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const group = new THREE.Group();
   group.name = 'rider';
@@ -293,6 +295,7 @@ export function makeRider(THREE, { color = '#3b82f6', ghost = false, kit = {}, s
     };
     // Rows top to bottom. s skin, d/m darker skin, h hair, k shades, l lens glint.
     const front = pixels(['hhhhhhhh', 'hhshhshh', 'ssssssss', 'kkkkkkkk', 'skklkkls', 'sssddsss', 'ssmmmmss', 'ssssssss']);
+    const gasp = pixels(['hhhhhhhh', 'hhshhshh', 'ssssssss', 'kkkkkkkk', 'skklkkls', 'sssddsss', 'sssmmsss', 'sssmmsss']); // mouth open, working hard
     const side = pixels(['hhhhhhhh', 'hhhhhhhh', 'hhhhhssk', 'hhhhssss', 'hhhdssss', 'hhhdssss', 'hhssssss', 'hsssssss']);
     const back = pixels(['hhhhhhhh', 'hhhhhhhh', 'hhhhhhhh', 'hhhhhhhh', 'hhhhhhhh', 'hhhhhhhh', 'shhhhhhs', 'ssssssss']);
     const top = pixels(['hhhhhhhh', 'hhhhhhhh', 'hhhhhhhh', 'hhhhhhhh', 'hhhhhhhh', 'hhhhhhhh', 'hhhhhhhh', 'hhhhhhhh']);
@@ -300,6 +303,18 @@ export function makeRider(THREE, { color = '#3b82f6', ghost = false, kit = {}, s
     // Box faces: +x, -x, +y, -y, +z (face), -z.
     const cube = mesh(geo(new THREE.BoxGeometry(0.22, 0.22, 0.22)), ghost ? ghostMat : [side, side, top, chin, front, back], head);
     cube.position.set(0, 0.13, 0.03);
+    if (!ghost) face = { cube, front, gasp, skinMats: [side, chin, front, gasp] };
+    // Sweat: a few pixel drops that fly off the head when you're working hard.
+    if (!ghost) {
+      const dropMat = new THREE.MeshLambertMaterial({ color: '#9fd8ff', emissive: '#2a6f9c', transparent: true, opacity: 0.9 });
+      mats.push(dropMat);
+      for (let i = 0; i < 10; i++) {
+        const m = mesh(G.box, dropMat, group);
+        m.scale.setScalar(0.032);
+        m.visible = false;
+        drops.push({ m, life: 0, vel: V(0, 0, 0) });
+      }
+    }
     // Helmet: a slab on top with a stripe, plus a little peak at the front.
     const lid = mesh(G.box, M.helmet, head);
     lid.position.set(0, 0.255, 0.02); lid.scale.set(0.24, 0.05, 0.25);
@@ -333,12 +348,12 @@ export function makeRider(THREE, { color = '#3b82f6', ghost = false, kit = {}, s
   const THIGH = 0.45, SHIN = 0.45, UPARM = 0.3, FORE = 0.29;
   const kneePole = V(0, 0.35, 1), knee = V(0, 0, 0), ankle = V(0, 0, 0), pedal = V(0, 0, 0);
   const elbowPole = V(0, -0.8, -0.4), elbow = V(0, 0, 0), sh = V(0, 0, 0);
-  let angle = 0, pedalling = false;
+  let angle = 0, pedalling = false, effortNow = 1, dropClock = 0;
 
   function pose() {
     crank.rotation.x = angle;
     // Upper body rock and bob tied to the crank.
-    const k = pedalling ? 1 : 0;
+    const k = pedalling ? 1 + Math.max(0, effortNow - 3) * 0.9 : 0; // rock harder in zones 4-5
     upper.rotation.z = k * 0.035 * Math.sin(angle);
     upper.position.y = HIP.y + k * 0.008 * Math.abs(Math.cos(angle));
     head.rotation.z = -upper.rotation.z * 0.6;
@@ -387,8 +402,38 @@ export function makeRider(THREE, { color = '#3b82f6', ghost = false, kit = {}, s
   }
   pose();
 
-  function update(dt, { cadence, speedMps } = {}) {
+  const headWorld = V(0, 0, 0);
+  function update(dt, { cadence, speedMps, effort } = {}) {
     dt = Math.min(Math.max(dt || 0, 0), 0.25);
+    // Effort 1-5 (heart-rate zone): eases in so the look doesn't flicker.
+    effortNow += ((effort ?? 1) - effortNow) * Math.min(1, dt * 0.4);
+    if (face) {
+      const flush = Math.max(0, Math.min(1, (effortNow - 2.5) / 2.5)); // reddens from zone 3 up
+      for (const m of face.skinMats) m.color.setRGB(1, 1 - flush * 0.28, 1 - flush * 0.32);
+      const want = effortNow > 4.2 ? face.gasp : face.front;
+      if (face.cube.material[4] !== want) { face.cube.material[4] = want; }
+    }
+    if (drops.length) {
+      dropClock += dt * Math.max(0, effortNow - 2.6) * 3; // none below zone 3; a steady drip in zone 5
+      head.updateWorldMatrix(true, false);
+      for (const dr of drops) {
+        if (dr.life > 0) {
+          dr.life -= dt;
+          dr.vel.y -= 9.8 * dt;
+          dr.m.position.addScaledVector(dr.vel, dt);
+          dr.m.visible = dr.life > 0 && dr.m.position.y > 0.02;
+        } else if (dropClock >= 1) {
+          dropClock -= 1;
+          // Start at the head (in the rider's own frame) and fly off sideways and back.
+          headWorld.set((Math.random() - 0.5) * 0.18, 0.15, 0.04);
+          head.localToWorld(headWorld); group.worldToLocal(headWorld);
+          dr.m.position.copy(headWorld);
+          dr.vel.set((Math.random() < 0.5 ? -1 : 1) * (0.4 + Math.random() * 0.5), 0.6 + Math.random() * 0.6, -0.6 - Math.random() * 0.6);
+          dr.life = 0.9; dr.m.visible = true;
+        }
+      }
+      dropClock = Math.min(dropClock, 2);
+    }
     const v = speedMps || 0;
     let rpm = cadence || 0;
     if (!rpm && v > 1) rpm = 85;

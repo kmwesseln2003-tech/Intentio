@@ -1,10 +1,10 @@
 // Rider screen (opened from the rider chip in the header): who's riding, their
 // profile settings and stats, and the list of riders on this device.
-import { listUsers, currentUser, switchUser, addUser, renameUser, removeUser, updateUser, userLook, MAIN, rideUser, AVATARS, AVATAR_COLORS } from './users.js?v=1796585022';
-import { listRidesFull, deleteRide, POWER_ZONES } from './rides.js?v=1796585022';
-import { loadProfile, distanceText, elevText, LB_PER_KG } from './profile.js?v=1796585022';
-import { hrZoneRanges } from './zones.js?v=1796585022';
-import { loadKit, saveKit, KIT_OPTIONS, kitPreview } from './kit.js?v=1796585022';
+import { listUsers, currentUser, switchUser, addUser, renameUser, removeUser, updateUser, userLook, MAIN, rideUser, AVATARS, AVATAR_COLORS } from './users.js?v=1796585153';
+import { listRidesFull, deleteRide, POWER_ZONES } from './rides.js?v=1796585153';
+import { loadProfile, distanceText, elevText, LB_PER_KG } from './profile.js?v=1796585153';
+import { hrZoneRanges } from './zones.js?v=1796585153';
+import { loadKit, saveKit, KIT_OPTIONS, kitPreview } from './kit.js?v=1796585153';
 
 const $ = (id) => document.getElementById(id);
 
