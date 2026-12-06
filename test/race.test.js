@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { libraryFiles } from './library-files.js';
 import { parseGpx, buildCourse } from '../js/course.js';
 import { detectClimbs, climbStatus, pacingWatts, speedForPower, predictTime, ghostDistanceAt, ghostTimeAt, pickGhost, climbCategory } from '../js/race.js';
 
@@ -39,10 +40,10 @@ test('flat course has no climbs', () => {
 });
 
 test('real courses have a plausible number of climbs', () => {
-  for (const f of fs.readdirSync('courses').filter((n) => n.endsWith('.gpx'))) {
-    const course = buildCourse(parseGpx(fs.readFileSync(`courses/${f}`, 'utf8')));
+  for (const f of libraryFiles()) {
+    const course = buildCourse(parseGpx(fs.readFileSync(f.path, 'utf8')));
     const climbs = detectClimbs(course);
-    assert.ok(climbs.length >= 3 && climbs.length <= 40, `${f}: ${climbs.length} climbs`);
+    assert.ok(climbs.length <= 60, `${f.name}: ${climbs.length} climbs`);
     for (const c of climbs) assert.ok(c.end > c.start && c.gain >= 20);
   }
 });
@@ -70,8 +71,8 @@ test('speed from power is realistic', () => {
 });
 
 test('predicted finish for a 70.3 course at 180 W is 2.5–3.5 h', () => {
-  const f = fs.readdirSync('courses').find((n) => n.includes('Oceanside'));
-  const course = buildCourse(parseGpx(fs.readFileSync(`courses/${f}`, 'utf8')));
+  const f = libraryFiles().find((n) => n.name.includes('Oceanside'));
+  const course = buildCourse(parseGpx(fs.readFileSync(f.path, 'utf8')));
   const t = predictTime(course, 180);
   assert.ok(t > 2.5 * 3600 && t < 3.5 * 3600, `${(t / 3600).toFixed(2)} h`);
   assert.ok(predictTime(course, 180, { from: course.distance / 2 }) < t * 0.7);

@@ -1,15 +1,15 @@
 // Courses: GPX import, course list in Setup, and the course ride screen.
-import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796563832';
-import { drawProfile, gradeColor } from './chart.js?v=1796563832';
-import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796563832';
-import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796563832';
-import { formatTime } from './workouts.js?v=1796563832';
-import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796563832';
-import { createCourseView, hasCoordinates } from './courseview.js?v=1796563832';
-import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796563832';
-import { unlock, say, beep } from './audio.js?v=1796563832';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796563832';
-import { store } from './users.js?v=1796563832';
+import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796565386';
+import { drawProfile, gradeColor } from './chart.js?v=1796565386';
+import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796565386';
+import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796565386';
+import { formatTime } from './workouts.js?v=1796565386';
+import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796565386';
+import { createCourseView, hasCoordinates } from './courseview.js?v=1796565386';
+import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796565386';
+import { unlock, say, beep } from './audio.js?v=1796565386';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796565386';
+import { store } from './users.js?v=1796565386';
 
 const $ = (id) => document.getElementById(id);
 const OPTS_KEY = 'intentio.courseOptions';
@@ -82,42 +82,119 @@ export function setupCourses(deps) {
     return extrasCache.get(key);
   }
 
+  // Folders: library sub-folders from the repo plus "My imports"; open/closed is remembered.
+  const FOLDER_KEY = 'intentio.courseFolders';
+  const MINE = 'My imports';
+  const FOLDER_ORDER = ['IRONMAN', 'IRONMAN 70.3', 'Famous climbs', 'Classic rides', 'Scenic rides', 'Library'];
+  const openFolders = new Set((() => { try { return JSON.parse(store.get(FOLDER_KEY)) ?? [MINE]; } catch { return [MINE]; } })());
+  const saveFolders = () => store.set(FOLDER_KEY, JSON.stringify([...openFolders]));
+  const folderRank = (f) => (f === MINE ? 1000 : FOLDER_ORDER.includes(f) ? FOLDER_ORDER.indexOf(f) : 100);
+  const folderOf = (c) => (c.sample ? MINE : c.repo ? (c.folder ?? c.pending?.folder ?? 'Library') : (c.folder || MINE));
+  // Shortest first; courses still loading go last.
+  const byLength = (a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity) || a.name.localeCompare(b.name);
+
   async function renderList() {
     const units = loadProfile().units;
     let courses = [];
     try { courses = await listCourses(); } catch { /* storage unavailable */ }
     const loaded = new Map(courses.filter((c) => c.repo).map((c) => [c.id, c]));
     // Library entries from the repo: show processed details once loaded.
-    const library = repoItems.map((item) => loaded.get(repoCourseId(item)) ?? { id: repoCourseId(item), name: item.name, repo: true, pending: item });
+    const library = repoItems.map((item) => {
+      const c = loaded.get(repoCourseId(item));
+      return c ? { ...c, folder: item.folder } : { id: repoCourseId(item), name: item.name, repo: true, folder: item.folder, pending: item };
+    });
     const own = courses.filter((c) => !c.repo);
     const all = [...library, ...own, sampleCourse()];
+    if (selected) openFolders.add(folderOf(selected));
+    const folders = new Map();
+    for (const c of all) {
+      const f = folderOf(c);
+      if (!folders.has(f)) folders.set(f, []);
+      folders.get(f).push(c);
+    }
+    const names = [...folders.keys()].sort((a, b) => folderRank(a) - folderRank(b) || a.localeCompare(b));
+    const ownFolders = [...new Set([MINE, ...own.map((c) => c.folder).filter(Boolean)])];
     const list = $('course-list');
     list.innerHTML = '';
-    for (const c of all) {
-      const li = document.createElement('li');
-      li.className = 'workout-item' + (selected?.id === c.id ? ' selected' : '');
-      li.innerHTML = `<div class="wi-head"><span class="wi-name"></span></div><canvas class="wi-chart"></canvas><div class="wi-desc"></div>`;
-      li.querySelector('.wi-name').textContent = c.name;
-      li.querySelector('.wi-desc').textContent = c.pending ? 'Library · loading…'
-        : `${c.repo ? 'Library · ' : ''}${distanceText(c.distance / 1000, units)} · ${elevText(c.gain, units)} of climbing${courseExtras(c)}`;
-      if (!c.sample && !c.repo) {
-        const del = document.createElement('button');
-        del.className = 'link'; del.textContent = 'Remove';
-        del.addEventListener('click', async (e) => {
-          e.stopPropagation();
-          await deleteCourse(c.id);
-          if (selected?.id === c.id) selected = null;
-          renderList();
-        });
-        li.querySelector('.wi-head').appendChild(del);
+    const wanted = [];
+    for (const f of names) {
+      const items = folders.get(f).sort(byLength);
+      const open = openFolders.has(f);
+      const h = document.createElement('li');
+      h.className = 'wl-group cl-folder' + (open ? ' open' : '');
+      h.innerHTML = '<button class="cl-toggle"><span class="cl-arrow"></span><span class="cl-name"></span> <span class="muted small-text cl-count"></span></button>';
+      h.querySelector('.cl-name').textContent = f;
+      h.querySelector('.cl-count').textContent = `${items.length} course${items.length === 1 ? '' : 's'}`;
+      h.querySelector('button').addEventListener('click', () => {
+        if (openFolders.has(f)) openFolders.delete(f); else openFolders.add(f);
+        saveFolders(); renderList();
+      });
+      list.appendChild(h);
+      if (!open) continue;
+      for (const c of items) {
+        if (c.pending) wanted.push(c);
+        list.appendChild(courseItem(c, units, ownFolders));
       }
-      li.addEventListener('click', () => { selected = c; renderList(); });
-      list.appendChild(li);
-      if (!c.pending) requestAnimationFrame(() => drawProfile(li.querySelector('canvas'), c));
     }
     $('start-course').disabled = !selected || !!selected.pending;
-    loadPending(library.filter((c) => c.pending));
+    loadPending(wanted);
     $('start-course').textContent = selected ? `Ride ${selected.name}` : 'Pick a course';
+  }
+
+  function courseItem(c, units, ownFolders) {
+    const li = document.createElement('li');
+    li.className = 'workout-item' + (selected?.id === c.id ? ' selected' : '');
+    li.innerHTML = `<div class="wi-head"><span class="wi-name"></span></div><canvas class="wi-chart"></canvas><div class="wi-desc"></div>`;
+    li.querySelector('.wi-name').textContent = c.name;
+    li.querySelector('.wi-desc').textContent = c.pending ? 'Library · loading…'
+      : `${c.repo ? 'Library · ' : ''}${distanceText(c.distance / 1000, units)} · ${elevText(c.gain, units)} of climbing${courseExtras(c)}`;
+    if (!c.sample && !c.repo) {
+      // Your own imports can be filed into folders of your own.
+      const move = document.createElement('select');
+      move.className = 'cl-move';
+      move.title = 'Move to folder';
+      for (const f of [...ownFolders, 'New folder…']) {
+        const o = document.createElement('option');
+        o.value = o.textContent = f;
+        o.selected = f === (c.folder || MINE);
+        move.append(o);
+      }
+      move.addEventListener('click', (e) => e.stopPropagation());
+      const fileInto = async (f) => {
+        if (f && f !== (c.folder || MINE)) {
+          const stored = await getCourse(c.id);
+          await saveCourse({ ...stored, folder: f === MINE ? undefined : f });
+          openFolders.add(f); saveFolders();
+          if (selected?.id === c.id) selected = { ...selected, folder: f };
+        }
+        renderList();
+      };
+      move.addEventListener('change', () => {
+        if (move.value !== 'New folder…') { fileInto(move.value); return; }
+        // Type the new folder's name in place (prompt() isn't reliable in iPad browsers).
+        const input = document.createElement('input');
+        input.type = 'text'; input.placeholder = 'Folder name'; input.className = 'cl-move';
+        input.addEventListener('click', (e) => e.stopPropagation());
+        let done = false;
+        const finish = () => { if (!done) { done = true; fileInto(input.value.trim()); } };
+        input.addEventListener('keydown', (e) => { if (e.key === 'Enter') finish(); if (e.key === 'Escape') { done = true; renderList(); } });
+        input.addEventListener('blur', finish);
+        move.replaceWith(input);
+        input.focus();
+      });
+      const del = document.createElement('button');
+      del.className = 'link'; del.textContent = 'Remove';
+      del.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        await deleteCourse(c.id);
+        if (selected?.id === c.id) selected = null;
+        renderList();
+      });
+      li.querySelector('.wi-head').append(move, del);
+    }
+    li.addEventListener('click', () => { selected = c; renderList(); });
+    if (!c.pending) requestAnimationFrame(() => drawProfile(li.querySelector('canvas'), c));
+    return li;
   }
 
   // Course library from the repo's courses/ folder.
@@ -129,7 +206,7 @@ export function setupCourses(deps) {
     for (const c of pending) {
       try {
         const course = await loadRepoCourse(c.pending);
-        if (selected?.id === course.id) selected = course;
+        if (selected?.id === course.id) selected = { ...course, folder: c.pending.folder };
       } catch (err) {
         $('course-msg').className = 'error-text';
         $('course-msg').textContent = `Library: ${err.message}`;

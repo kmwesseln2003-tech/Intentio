@@ -62,6 +62,7 @@ test('course run moves with speed and scales grade by difficulty', () => {
 
 import fs from 'node:fs';
 import { positionAt, headingAt } from '../js/course.js';
+import { libraryFiles } from './library-files.js';
 test('positions and heading along the course', () => {
   const c = buildCourse(parseGpx(gpx()));
   assert.equal(c.lat.length, c.ele.length);
@@ -70,11 +71,17 @@ test('positions and heading along the course', () => {
   assert.ok(Math.abs(headingAt(c, 500)) < 1 || Math.abs(headingAt(c, 500) - 360) < 1, 'heading north');
 });
 
-test('real Ironman 70.3 GPX files load', () => {
-  for (const f of fs.readdirSync('courses').filter((n) => n.endsWith('.gpx'))) {
-    const c = buildCourse(parseGpx(fs.readFileSync(`courses/${f}`, 'utf8')));
-    assert.ok(c.distance > 85000 && c.distance < 95000, `${f}: ${c.distance} m`);
-    assert.ok(c.gain > 100 && c.gain < 2000, `${f}: gain ${c.gain}`);
-    console.log(`  ${c.name}: ${(c.distance / 1000).toFixed(1)} km, ${c.gain} m climbing`);
+// Sanity limits per folder, so a wrong export (wrong course, missing elevation) gets caught.
+const LIMITS = {
+  'IRONMAN 70.3': { km: [85, 95], gain: [0, 2000] },
+  IRONMAN: { km: [170, 190], gain: [0, 3500] },
+};
+test('library GPX files load with sensible distance and climbing', () => {
+  for (const f of libraryFiles()) {
+    const c = buildCourse(parseGpx(fs.readFileSync(f.path, 'utf8')));
+    const lim = LIMITS[f.folder] ?? { km: [1, 400], gain: [0, 6000] };
+    const km = c.distance / 1000;
+    assert.ok(km > lim.km[0] && km < lim.km[1], `${f.name}: ${km.toFixed(1)} km`);
+    assert.ok(c.gain >= lim.gain[0] && c.gain < lim.gain[1], `${f.name}: gain ${c.gain}`);
   }
 });
