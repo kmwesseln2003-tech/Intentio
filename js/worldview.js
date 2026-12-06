@@ -7,11 +7,11 @@
 import {
   buildPath, pathPoint, roadIndex, terrain, spreadField, scatter, noiseForest, forestFromColor, isWaterColor, urbanFromColor, noiseUrban,
   curvatureAt, smoothstep, lerp, fbm, hash, ROAD_HALF,
-} from './world.js?v=1796581394';
-import { demTiles, colorTiles } from './geodata.js?v=1796581394';
-import { makeRider } from './avatar.js?v=1796581394';
-import { detectClimbs, speedForPower } from './race.js?v=1796581394';
-import { gradeAt } from './course.js?v=1796581394';
+} from './world.js?v=1796581627';
+import { demTiles, colorTiles } from './geodata.js?v=1796581627';
+import { makeRider } from './avatar.js?v=1796581627';
+import { detectClimbs, speedForPower } from './race.js?v=1796581627';
+import { gradeAt } from './course.js?v=1796581627';
 
 let threePromise = null;
 export const loadThree = () => (threePromise ??= import('../vendor/three/three.module.min.js').catch((err) => { threePromise = null; throw err; }));
