@@ -1,5 +1,5 @@
 // Draws the workout profile (target blocks), progress, and actual power on a canvas.
-import { totalDuration } from './workouts.js?v=1796527994';
+import { totalDuration } from './workouts.js?v=1796529843';
 
 export function zoneColor(fraction) {
   if (fraction === null) return '#4b5563';
@@ -22,6 +22,35 @@ function setup(canvas) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
   return { ctx, w, h };
+}
+
+// Smooth line through points (quadratic curves via midpoints): no jagged steps.
+function smoothPath(ctx, pts) {
+  if (!pts.length) return;
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length - 1; i++) {
+    const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2;
+    ctx.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
+  }
+  const last = pts[pts.length - 1];
+  ctx.lineTo(last[0], last[1]);
+}
+
+// A glowing line, optionally with a soft fill below it.
+function glowLine(ctx, pts, color, { width = 2, glow = 8, fill = null, h = 0 } = {}) {
+  if (pts.length < 2) return;
+  if (fill) {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, fill); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); smoothPath(ctx, pts);
+    ctx.lineTo(pts[pts.length - 1][0], h); ctx.lineTo(pts[0][0], h); ctx.closePath(); ctx.fill();
+  }
+  ctx.save();
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.shadowColor = color; ctx.shadowBlur = glow;
+  ctx.beginPath(); smoothPath(ctx, pts); ctx.stroke();
+  ctx.restore();
 }
 
 // opts: { elapsed, samples, ftp, intensity, showPower }
@@ -59,16 +88,8 @@ export function drawWorkout(canvas, workout, opts = {}) {
   // Actual power
   const samples = opts.samples ?? [];
   if (opts.showPower !== false && samples.length > 1) {
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    let started = false;
-    for (const s of samples) {
-      if (s.power === undefined) continue;
-      const px = x(s.t), py = y(s.power / ftp);
-      if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
-    }
-    ctx.stroke();
+    const pts = samples.filter((s) => s.power !== undefined).map((s) => [x(s.t), y(s.power / ftp)]);
+    glowLine(ctx, pts, '#ffffff', { width: 1.6, glow: 4 });
   }
 
   // Heart rate, on its own scale (60 bpm at the bottom to max HR at the top)
@@ -76,8 +97,11 @@ export function drawWorkout(canvas, workout, opts = {}) {
 
   // Progress cursor
   if (opts.elapsed !== undefined) {
+    ctx.save();
+    ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 10;
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(x(opts.elapsed) - 1, 0, 2, h);
+    ctx.restore();
   }
 }
 
@@ -86,14 +110,7 @@ function drawHr(ctx, points, h, maxHr) {
   if (pts.length < 2) return;
   const lo = 60;
   const hi = Math.max(maxHr || 190, ...pts.map((p) => p.hr + 5));
-  ctx.strokeStyle = '#f87171';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  pts.forEach((p, i) => {
-    const py = h - ((p.hr - lo) / (hi - lo)) * h;
-    if (i === 0) ctx.moveTo(p.x, py); else ctx.lineTo(p.x, py);
-  });
-  ctx.stroke();
+  glowLine(ctx, pts.map((p) => [p.x, h - ((p.hr - lo) / (hi - lo)) * h]), '#f87171', { width: 2, glow: 6 });
 }
 
 // Rolling chart of the last `windowSec` seconds: power (yellow) and HR (red).
@@ -124,10 +141,7 @@ export function drawLive(canvas, samples, { ftp = 200, maxHr, windowSec = 600, n
 
   const power = recent.filter((s) => s.power !== undefined);
   if (power.length > 1) {
-    ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2;
-    ctx.beginPath();
-    power.forEach((s, i) => (i ? ctx.lineTo(x(s.at), y(s.power)) : ctx.moveTo(x(s.at), y(s.power))));
-    ctx.stroke();
+    glowLine(ctx, power.map((s) => [x(s.at), y(s.power)]), '#facc15', { width: 2.2, glow: 8, fill: 'rgba(250,204,21,0.18)', h });
   }
   drawHr(ctx, recent.map((s) => ({ x: x(s.at), hr: s.heartRate })), h, maxHr);
 }
@@ -189,8 +203,14 @@ export function drawProfile(canvas, course, { from = 0, to = course.distance, po
   if (position !== undefined && position >= from && position <= to) {
     const px = x(position);
     const ei = Math.min(course.ele.length - 1, Math.round(position / course.step));
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = 'rgba(255,255,255,0.8)';
     ctx.fillRect(px - 1, 0, 2, h);
-    ctx.beginPath(); ctx.arc(px, y(course.ele[ei]), 6, 0, Math.PI * 2); ctx.fill();
+    ctx.save();
+    ctx.shadowColor = '#f97316'; ctx.shadowBlur = 14;
+    ctx.fillStyle = '#f97316';
+    ctx.beginPath(); ctx.arc(px, y(course.ele[ei]), 7, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(px, y(course.ele[ei]), 7, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 1;
   }
 }

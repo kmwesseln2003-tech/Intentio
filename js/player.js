@@ -1,15 +1,17 @@
 // Workout picker and player screen.
-import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796527994';
-import { NORWEGIAN } from './library-norwegian.js?v=1796527994';
-import { LIBRARY } from './library.js?v=1796527994';
-import { drawWorkout } from './chart.js?v=1796527994';
-import { powerBests } from './progress.js?v=1796527994';
-import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796527994';
-import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796527994';
-import { loadProfile, saveProfile } from './profile.js?v=1796527994';
-import { unlock, beep, say, spokenDuration } from './audio.js?v=1796527994';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796527994';
-import { store } from './users.js?v=1796527994';
+import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796529843';
+import { NORWEGIAN } from './library-norwegian.js?v=1796529843';
+import { TRI } from './library-tri.js?v=1796529843';
+import { LIBRARY } from './library.js?v=1796529843';
+import { flash } from './ui.js?v=1796529843';
+import { drawWorkout, zoneColor } from './chart.js?v=1796529843';
+import { powerBests } from './progress.js?v=1796529843';
+import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796529843';
+import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796529843';
+import { loadProfile, saveProfile } from './profile.js?v=1796529843';
+import { unlock, beep, say, spokenDuration } from './audio.js?v=1796529843';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796529843';
+import { store } from './users.js?v=1796529843';
 
 const $ = (id) => document.getElementById(id);
 const CUSTOM_KEY = 'intentio.workouts';
@@ -30,6 +32,8 @@ export function setupPlayer(deps) {
   let autoPaused = false;
   let announced = -1;
   let rampFail = 0;
+  let ringIndex = -1;
+  const RING = 2 * Math.PI * 54;
   let distance = 0;
   let startedAt = 0;
 
@@ -53,7 +57,7 @@ export function setupPlayer(deps) {
 
   // ---- picker ----
   function allWorkouts() {
-    const builtIn = [...LIBRARY, ...NORWEGIAN].map((def) => ({ id: def.id, workout: fromJson(def), custom: false, group: def.group ?? 'Classic workouts' }));
+    const builtIn = [...LIBRARY, ...TRI, ...NORWEGIAN].map((def) => ({ id: def.id, workout: fromJson(def), custom: false, group: def.group ?? 'Classic workouts' }));
     const custom = load(CUSTOM_KEY, []).map((c) => ({ id: c.id, workout: c.workout, def: c.def, custom: true, group: 'My workouts' }));
     return [...custom, ...builtIn];
   }
@@ -203,7 +207,7 @@ export function setupPlayer(deps) {
       run.tick(dt, { at: Date.now(), power: r.power, cadence: r.cadence, heartRate: r.heartRate, speed: r.speed, distance });
     }
     const p = run.position;
-    if (p.index !== before && !run.done) { beep(1320, 250); announceNow(p); }
+    if (p.index !== before && !run.done) { beep(1320, 250); announceNow(p); flash($('player'), 'iv-flash', 1200); }
     else if (!p.done && p.remaining <= 10.5 && p.remaining > 4 && p.interval.duration > 20 && announced !== p.index && !run.paused && !autoPaused) announceNext(p);
     else if (!p.done && p.remaining <= 3.5 && p.remaining > 0.5 && !run.paused && !autoPaused) beep();
 
@@ -267,7 +271,15 @@ export function setupPlayer(deps) {
       : run.rampLeft > 0 ? 'Easing back in…' : '';
     $('power-target').textContent = run.target === null ? '' : `/ ${run.target}`;
     drawWorkout($('player-chart'), run.workout, { elapsed: run.elapsed, samples: run.samples, ftp: run.ftp, intensity: run.intensity, maxHr: run.profile.maxHr });
-    $('iv-progress').style.width = p.done ? '100%' : `${(p.into / p.interval.duration) * 100}%`;
+    const frac = p.done ? 1 : p.into / p.interval.duration;
+    $('iv-progress').style.width = `${frac * 100}%`;
+    // Countdown ring: empties as the interval runs out, coloured by the interval's power zone.
+    const ring = $('iv-ring');
+    const color = p.done ? '#22c55e' : zoneColor(p.fraction ?? null);
+    ring.style.stroke = color;
+    $('player').style.setProperty('--iv-color', color);
+    if (ringIndex !== p.index) { ring.style.transition = 'none'; ringIndex = p.index; requestAnimationFrame(() => { ring.style.transition = ''; }); }
+    ring.style.strokeDashoffset = String(RING * frac);
     deps.onTarget?.(run.paused || autoPaused ? null : run.target);
   }
 

@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f1115">
   <title>Intentio</title>
-  <link rel="stylesheet" href="style.css?v=1796527994">
+  <link rel="stylesheet" href="style.css?v=1796529843">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -23,7 +23,7 @@
     <button id="rider-btn" class="rider-chip" title="Switch rider"></button>
     <span class="conn" id="conn-trainer" title="Trainer">● Trainer</span>
     <span class="conn" id="conn-hr" title="Heart rate">● HR</span>
-    <span id="version" class="muted small-text">v27994</span>
+    <span id="version" class="muted small-text">v29843</span>
     <span id="offline" class="muted small-text" hidden>Works offline</span>
   </header>
 
@@ -62,7 +62,10 @@
     </div>
     <div class="interval">
       <div class="iv-label" id="iv-label"></div>
-      <div class="iv-remaining" id="iv-remaining"></div>
+      <div class="iv-ring">
+        <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ring-bg" cx="60" cy="60" r="54"/><circle class="ring-fg" id="iv-ring" cx="60" cy="60" r="54"/></svg>
+        <div class="iv-remaining" id="iv-remaining"></div>
+      </div>
       <div class="iv-progress"><span id="iv-progress"></span></div>
       <div class="iv-target" id="iv-target"></div>
       <div class="muted iv-sub" id="iv-sub"></div>
@@ -388,6 +391,6 @@
   </section>
   </div>
 
-  <script type="module" src="js/app.js?v=1796527994"></script>
+  <script type="module" src="js/app.js?v=1796529843"></script>
 </body>
 </html>

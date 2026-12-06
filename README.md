@@ -84,6 +84,13 @@ the ride uses the elevation profile.
   steps use %FTP plus an **HR cap** (% of max HR): if your heart rate sits above the cap, ERG eases power
   off 2% at a time, and brings it back when HR settles. Set your max HR in settings to use the caps.
 
+### Ironman / tri workouts
+
+An **Ironman / tri** group in the workout list has sessions from Triathlete (Tristen Rogers' sweet-spot hour),
+220 Triathlon (sweet-spot pyramid, 2×30 min race pace, 70.3 intervals) and FLJUGA (tempo, threshold and
+progression sessions). Each links to its source; where a source uses zones or perceived effort, the %FTP
+mapping is in the description.
+
 ### Racing a course
 
 - **Climbs** are found automatically. A banner counts down to the next one ("Climb 2 of 5 in 0.6 mi: 1.1 mi

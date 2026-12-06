@@ -1,16 +1,17 @@
-import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796527994';
-import { clampTarget } from './control.js?v=1796527994';
-import { setupPlayer } from './player.js?v=1796527994';
-import { renderProgress } from './progressview.js?v=1796527994';
-import { setupBackup } from './backup.js?v=1796527994';
-import { renderHistory, exportFit } from './history.js?v=1796527994';
-import { hrZone, HR_ZONES } from './zones.js?v=1796527994';
-import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG } from './profile.js?v=1796527994';
-import { drawLive, zoneColor } from './chart.js?v=1796527994';
-import { setupCourses } from './courses.js?v=1796527994';
-import { showRideDetail, hideRideDetail } from './detail.js?v=1796527994';
-import { store } from './users.js?v=1796527994';
-import { setupRiders } from './riders.js?v=1796527994';
+import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796529843';
+import { clampTarget } from './control.js?v=1796529843';
+import { setupPlayer } from './player.js?v=1796529843';
+import { renderProgress } from './progressview.js?v=1796529843';
+import { setupBackup } from './backup.js?v=1796529843';
+import { renderHistory, exportFit } from './history.js?v=1796529843';
+import { hrZone, HR_ZONES } from './zones.js?v=1796529843';
+import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG } from './profile.js?v=1796529843';
+import { drawLive, zoneColor } from './chart.js?v=1796529843';
+import { setupCourses } from './courses.js?v=1796529843';
+import { showRideDetail, hideRideDetail } from './detail.js?v=1796529843';
+import { store } from './users.js?v=1796529843';
+import { animateNumber } from './ui.js?v=1796529843';
+import { setupRiders } from './riders.js?v=1796529843';
 
 let profile = loadProfile();
 let lowCadenceSince = null;
@@ -49,13 +50,13 @@ function show(data) {
   if (data.power !== undefined) {
     recentPower.push({ at: Date.now(), power: data.power });
     const p = smoothedPower();
-    $('power').textContent = Math.round(p);
+    animateNumber($('power'), Math.round(p), { duration: smoothSec ? 400 : 250 });
     colourPower(p);
   }
-  if (data.cadence !== undefined) $('cadence').textContent = Math.round(data.cadence);
-  if (data.speed !== undefined) $('speed').textContent = speedText(data.speed, profile.units);
+  if (data.cadence !== undefined) animateNumber($('cadence'), Math.round(data.cadence));
+  if (data.speed !== undefined) animateNumber($('speed'), Number(speedText(data.speed, profile.units)), { decimals: 1 });
   if (data.heartRate !== undefined && data.heartRate > 0) {
-    $('heartRate').textContent = data.heartRate;
+    animateNumber($('heartRate'), data.heartRate, { duration: 500 });
     const z = hrZone(data.heartRate, profile);
     $('hr-tile').dataset.zone = z ?? '';
     $('hr-zone').textContent = z ? `· Z${z} ${HR_ZONES[z - 1].name}` : '';
@@ -79,8 +80,8 @@ function statusHandler(kind) {
     btn.textContent = state === 'connected' || state === 'reconnecting' ? 'Disconnect' : 'Connect';
     btn.classList.toggle('secondary', btn.textContent === 'Disconnect');
     btn.disabled = state === 'connecting';
-    if (state === 'disconnected' && kind === 'hr') { $('heartRate').textContent = '--'; delete latest.heartRate; }
-    if (state === 'disconnected' && kind === 'trainer') ['power', 'cadence', 'speed'].forEach((k) => { $(k).textContent = '--'; delete latest[k]; });
+    if (state === 'disconnected' && kind === 'hr') { animateNumber($('heartRate'), '--'); delete latest.heartRate; }
+    if (state === 'disconnected' && kind === 'trainer') ['power', 'cadence', 'speed'].forEach((k) => { animateNumber($(k), '--'); delete latest[k]; });
   };
 }
 
@@ -322,7 +323,7 @@ $('speed-unit').textContent = speedUnit(profile.units);
 $('units').addEventListener('change', () => {
   profile = saveProfile({ units: $('units').value });
   $('speed-unit').textContent = speedUnit(profile.units);
-  if (latest.speed !== undefined) $('speed').textContent = speedText(latest.speed, profile.units);
+  if (latest.speed !== undefined) animateNumber($('speed'), Number(speedText(latest.speed, profile.units)), { decimals: 1 });
   renderWeight();
   renderHistory();
   window.dispatchEvent(new Event('intentio:profile'));
@@ -360,6 +361,10 @@ function showProgress(reload) {
 }
 window.addEventListener('resize', () => { if (document.body.dataset.tab === 'progress') showProgress(false); });
 setupBackup();
+// iPad: no pinch-zoom of the whole page or double-tap zoom while riding (the map has its own zoom).
+document.addEventListener('gesturestart', (e) => { if (!e.target.closest?.('#cp-map')) e.preventDefault(); });
+// Keep the screen awake during rides too, even if no sensor reconnect triggered it.
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && document.body.classList.contains('running')) keepScreenOn(); });
 setupRiders({ isRiding: () => document.body.classList.contains('running'), onShowSetup: () => showTab('setup') });
 document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 document.querySelectorAll('.conn').forEach((c) => c.addEventListener('click', () => showTab('setup')));

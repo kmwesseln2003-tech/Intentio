@@ -1,9 +1,9 @@
 // Post-ride summary screen: stats, power/HR graph, time in zones, lap table.
-import { drawLive } from './chart.js?v=1796527994';
-import { formatTime } from './workouts.js?v=1796527994';
-import { timeInPowerZones, lapStats, POWER_ZONES } from './rides.js?v=1796527994';
-import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796527994';
-import { distanceText, elevText } from './profile.js?v=1796527994';
+import { drawLive } from './chart.js?v=1796529843';
+import { formatTime } from './workouts.js?v=1796529843';
+import { timeInPowerZones, lapStats, POWER_ZONES } from './rides.js?v=1796529843';
+import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796529843';
+import { distanceText, elevText } from './profile.js?v=1796529843';
 
 const $ = (id) => document.getElementById(id);
 

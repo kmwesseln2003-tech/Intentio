@@ -2,7 +2,7 @@
 // Tiles need no API key: Esri World Imagery / World Street Map for the ground,
 // AWS Terrain Tiles (terrarium) for 3D relief. MapLibre loads only when a map
 // view is opened, so the profile view and the rest of the app stay light.
-import { positionAt, headingAt } from './course.js?v=1796527994';
+import { positionAt, headingAt } from './course.js?v=1796529843';
 
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
 const TILES = {
@@ -67,6 +67,15 @@ export function createCourseView(container, course, { mode = 'map', base = 'sate
   let bearing = headingAt(course, 0);
   let lastRidden = -1;
   let lastFrame = 0;
+  // Adaptive quality: start at 60 fps and full Retina sharpness; if the device
+  // can't keep up (measured over 3 s), step down resolution, then frame rate.
+  const LEVELS = [
+    { ratio: Math.min(window.devicePixelRatio || 1, 2), frameMs: 15 },
+    { ratio: Math.min(window.devicePixelRatio || 1, 1.5), frameMs: 15 },
+    { ratio: 1, frameMs: 15 },
+    { ratio: 1, frameMs: 32 },
+  ];
+  let level = 0, perfStart = 0, perfFrames = 0, perfSlow = 0;
   let bottomInset = 0; // room taken by the number tiles at the bottom
   // Keep the rider clear of the overlays; in 3D put them in the lower part, looking up the road.
   const pad = () => ({ top: mode === '3d' ? container.clientHeight * 0.45 : 0, bottom: bottomInset, left: 0, right: 0 });
@@ -152,14 +161,30 @@ export function createCourseView(container, course, { mode = 'map', base = 'sate
   function frame(now) {
     raf = requestAnimationFrame(frame);
     if (!map || document.hidden) return;
-    // ~30 fps is plenty for a bike and spares the iPad's battery.
-    if (now - lastFrame < 33) return;
+    if (now - lastFrame < LEVELS[level].frameMs) return;
+    // Smoothing factors are tuned per 33 ms; scale them so motion feels the same at any frame rate.
+    const steps = Math.min(4, (now - (lastFrame || now - 33)) / 33);
+    const k = (base) => 1 - (1 - base) ** steps;
     lastFrame = now;
+    // Measure how many frames we actually manage; step quality down if we're slow.
+    if (!perfStart) perfStart = now;
+    perfFrames++;
+    if (now - perfStart > 3000) {
+      const fps = (perfFrames * 1000) / (now - perfStart);
+      const wanted = 1000 / LEVELS[level].frameMs;
+      perfSlow = fps < wanted * 0.7 ? perfSlow + 1 : 0;
+      if (perfSlow >= 2 && level < LEVELS.length - 1) {
+        level++;
+        perfSlow = 0;
+        map.setPixelRatio(LEVELS[level].ratio);
+      }
+      perfStart = now; perfFrames = 0;
+    }
     // Glide forward at the current speed, but never more than 1.5 s past the
     // last real reading, and catch up smoothly if we fell behind.
     const ahead = Math.min(1.5, (now - tickAt) / 1000) * speed;
     const target = Math.min(course.distance, dist + ahead);
-    shown += (target - shown) * (Math.abs(target - shown) > 200 ? 1 : 0.35);
+    shown += (target - shown) * (Math.abs(target - shown) > 200 ? 1 : k(0.35));
     const p = positionAt(course, shown);
     if (!p) return;
     rider?.setLngLat([p.lon, p.lat]);
@@ -173,9 +198,9 @@ export function createCourseView(container, course, { mode = 'map', base = 'sate
       lastRidden = shown;
     }
     if (map.isZooming()) return; // don't fight a pinch in progress
-    camZoom += (zooms[mode] - camZoom) * 0.25;
+    camZoom += (zooms[mode] - camZoom) * k(0.25);
     if (mode === '3d') {
-      bearing = (bearing + turn(bearing, headingAt(course, shown, 120)) * 0.06 + 360) % 360;
+      bearing = (bearing + turn(bearing, headingAt(course, shown, 120)) * k(0.06) + 360) % 360;
       map.jumpTo({ center: [p.lon, p.lat], bearing, pitch: 68, zoom: camZoom });
     } else {
       map.jumpTo({ center: [p.lon, p.lat], pitch: 0, bearing: 0, zoom: camZoom });
