@@ -60,3 +60,22 @@ export const store = {
 
 /** Which rider a saved ride belongs to (rides from before riders existed are the first rider's). */
 export const rideUser = (ride) => ride.user ?? MAIN;
+
+/** Change a rider's look: { avatar, color }. */
+export function updateUser(id, patch) {
+  const users = listUsers();
+  const u = users.find((x) => x.id === id);
+  if (!u) return;
+  if (typeof patch.avatar === 'string') u.avatar = patch.avatar.slice(0, 8);
+  if (typeof patch.color === 'string' && /^#[0-9a-f]{6}$/i.test(patch.color)) u.color = patch.color;
+  saveUsers(users);
+}
+
+export const AVATAR_COLORS = ['#3b82f6', '#f97316', '#22c55e', '#a855f7', '#ef4444', '#eab308', '#14b8a6', '#ec4899'];
+export const AVATARS = ['🚴', '🚵', '⚡', '🔥', '🏔️', '🦅', '🐺', '🦊', '🐻', '🦈', '🚀', '⭐', '🏆', '💪', '🌊', '🌲'];
+
+/** Initials unless the rider picked an emoji; colour from their pick or their place in the list. */
+export function userLook(u, index = 0) {
+  const initials = u.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => [...w][0].toUpperCase()).join('') || '?';
+  return { text: u.avatar || initials, emoji: !!u.avatar, color: u.color || AVATAR_COLORS[index % AVATAR_COLORS.length] };
+}

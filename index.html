@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f1115">
   <title>Intentio</title>
-  <link rel="stylesheet" href="style.css?v=1796565386">
+  <link rel="stylesheet" href="style.css?v=1796565884">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -20,10 +20,10 @@
       <button class="tab-btn" data-tab="progress" role="tab">Progress</button>
       <button class="tab-btn" data-tab="setup" role="tab">Setup</button>
     </nav>
-    <button id="rider-btn" class="rider-chip" title="Switch rider"></button>
+    <button id="rider-btn" class="rider-chip" title="Rider profile"><span class="avatar sm" id="rider-chip-av"></span><span id="rider-chip-name"></span></button>
     <span class="conn" id="conn-trainer" title="Trainer">● Trainer</span>
     <span class="conn" id="conn-hr" title="Heart rate">● HR</span>
-    <span id="version" class="muted small-text">v65386</span>
+    <span id="version" class="muted small-text">v65884</span>
     <span id="offline" class="muted small-text" hidden>Works offline</span>
   </header>
 
@@ -273,37 +273,11 @@
     <pre id="diag-out" class="diag-out"></pre>
   </details>
 
-  <section class="panel" id="riders">
-    <div class="picker-head">
-      <div class="device-title">Riders</div>
-      <span class="muted small-text">Each rider has their own settings, workouts, rides and progress. Courses are shared.</span>
-    </div>
-    <ul id="rider-list" class="rider-list"></ul>
-    <div class="row-gap rider-add">
-      <input id="rider-name" type="text" maxlength="30" placeholder="Name" autocomplete="off">
-      <button id="rider-add" class="secondary">Add rider</button>
-    </div>
-    <div id="rider-msg" class="muted small-text"></div>
-  </section>
-
   <section class="panel" id="workout-picker">
     <div class="picker-head">
       <div class="device-title">Workouts</div>
-      <div class="settings">
-        <label class="ftp">FTP <input id="ftp" type="number" inputmode="numeric" min="50" max="600"> W</label>
-        <label class="ftp">Threshold HR <input id="lthr" type="number" inputmode="numeric" min="100" max="220" placeholder="–"></label>
-        <label class="ftp">Max HR <input id="maxhr" type="number" inputmode="numeric" min="120" max="230" placeholder="–"></label>
-        <label class="ftp">Units
-          <select id="units"><option value="mi">miles, mph, feet</option><option value="km">km, km/h, meters</option></select>
-        </label>
-        <label class="ftp">Weight <input id="weight" type="number" inputmode="decimal" min="30" max="440" placeholder="–"> <span id="weight-unit">lb</span></label>
-        <label class="ftp check"><input id="audio-cues" type="checkbox"> Audio cues</label>
-        <label class="ftp">Power display
-          <select id="smooth"><option value="0">Instant</option><option value="3">3 s average</option><option value="5">5 s average</option></select>
-        </label>
-      </div>
+      <button id="wp-profile" class="profile-mini secondary"></button>
     </div>
-    <div id="zones-text" class="muted small-text"></div>
     <ul id="workout-list" class="workout-list"></ul>
     <div class="picker-actions">
       <span class="row-gap">
@@ -387,6 +361,50 @@
   </section>
   </div>
 
+  <div class="tab" id="tab-rider">
+  <section class="panel rider-hero" id="rider-hero">
+    <button id="rh-avatar" class="avatar xl" aria-label="Change picture"></button>
+    <div class="rh-main">
+      <div class="rh-name-row"><span id="rh-name" class="rh-name"></span><button id="rh-rename" class="link">Rename</button></div>
+      <div class="muted small-text" id="rh-sub"></div>
+      <div class="rh-badges" id="rh-badges"></div>
+    </div>
+    <div class="avatar-picker" id="avatar-picker" hidden>
+      <div class="ap-row" id="ap-emoji"></div>
+      <div class="ap-row" id="ap-colors"></div>
+    </div>
+    <div class="rh-stats" id="rh-stats"></div>
+  </section>
+  <section class="panel" id="profile-panel">
+    <div class="picker-head"><div class="device-title">Profile</div><span class="muted small-text">Sets your targets, zones, speed and pacing</span></div>
+    <div class="pf-grid">
+        <label class="pf-card"><span class="pf-ic pf-bolt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg></span><span class="pf-body"><span class="pf-k">FTP</span><span class="pf-in"><input id="ftp" type="number" inputmode="numeric" min="50" max="600"> W</span><span class="pf-hint" id="pf-ftp-hint"></span></span></label>
+        <label class="pf-card"><span class="pf-ic pf-heart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3 4.5 6.6 4.5c2 0 3.5 1.1 4.4 2.6.9-1.5 2.4-2.6 4.4-2.6 3.6 0 5.7 3.8 4.2 7.2C19.5 16.4 12 21 12 21z"/></svg></span><span class="pf-body"><span class="pf-k">Threshold HR</span><span class="pf-in"><input id="lthr" type="number" inputmode="numeric" min="100" max="220" placeholder="–"> bpm</span></span></label>
+        <label class="pf-card"><span class="pf-ic pf-pulse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h4l2-5 4 10 3-7 2 2h5"/></svg></span><span class="pf-body"><span class="pf-k">Max HR</span><span class="pf-in"><input id="maxhr" type="number" inputmode="numeric" min="120" max="230" placeholder="–"> bpm</span></span></label>
+        <label class="pf-card"><span class="pf-ic pf-scale"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14l2 16H3L5 4zm7 3a4 4 0 0 0-4 4h2a2 2 0 0 1 4 0h2a4 4 0 0 0-4-4z"/></svg></span><span class="pf-body"><span class="pf-k">Weight</span><span class="pf-in"><input id="weight" type="number" inputmode="decimal" min="30" max="440" placeholder="–"> <span id="weight-unit">lb</span></span><span class="pf-hint" id="pf-wkg"></span></span></label>
+        <label class="pf-card"><span class="pf-ic pf-ruler"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17 17 3l4 4L7 21l-4-4zm4-2 2 2m1-5 2 2m1-5 2 2"/></svg></span><span class="pf-body"><span class="pf-k">Units</span><span class="pf-in"><select id="units"><option value="mi">miles, mph, feet</option><option value="km">km, km/h, meters</option></select></span></span></label>
+        <label class="pf-card"><span class="pf-ic pf-gauge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14l4-5M3 15a9 9 0 1 1 18 0"/></svg></span><span class="pf-body"><span class="pf-k">Power display</span><span class="pf-in"><select id="smooth"><option value="0">Instant</option><option value="3">3 s average</option><option value="5">5 s average</option></select></span></span></label>
+        <label class="pf-card"><span class="pf-ic pf-sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4V9zm12 0a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12"/></svg></span><span class="pf-body"><span class="pf-k">Audio cues</span><span class="pf-in"><input id="audio-cues" type="checkbox" class="pf-switch"> <span class="muted small-text">beeps and spoken steps</span></span></span></label>
+    </div>
+    <div class="pf-zones">
+      <div><div class="pf-zk">Power zones</div><div class="pf-zone-row" id="pf-power-zones"></div></div>
+      <div><div class="pf-zk">Heart rate zones</div><div class="pf-zone-row" id="pf-hr-zones"></div><div id="zones-text" class="muted small-text"></div></div>
+    </div>
+  </section>
+  <section class="panel" id="riders">
+    <div class="picker-head">
+      <div class="device-title">Riders</div>
+      <span class="muted small-text">Each rider has their own settings, workouts, rides and progress. Courses are shared.</span>
+    </div>
+    <ul id="rider-list" class="rider-list"></ul>
+    <div class="row-gap rider-add">
+      <input id="rider-name" type="text" maxlength="30" placeholder="New rider's name" autocomplete="off">
+      <button id="rider-add" class="secondary">Add rider</button>
+    </div>
+    <div id="rider-msg" class="muted small-text"></div>
+  </section>
+  </div>
+
   <div class="tab" id="tab-progress">
   <section class="panel" id="progress">
     <div class="picker-head">
@@ -430,6 +448,6 @@
   </section>
   </div>
 
-  <script type="module" src="js/app.js?v=1796565386"></script>
+  <script type="module" src="js/app.js?v=1796565884"></script>
 </body>
 </html>

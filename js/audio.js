@@ -1,6 +1,6 @@
 // Audio cues: short beeps and spoken announcements (Web Audio + speech).
 // iPad needs a tap before sound can play, so call unlock() from a button handler.
-import { loadProfile } from './profile.js?v=1796565386';
+import { loadProfile } from './profile.js?v=1796565884';
 
 let ctx = null;
 const enabled = () => loadProfile().audio !== false;
