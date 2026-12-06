@@ -1,17 +1,17 @@
 // Courses: GPX import, course list in Setup, and the course ride screen.
-import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796585153';
-import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796585153';
-import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796585153';
-import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796585153';
-import { formatTime } from './workouts.js?v=1796585153';
-import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796585153';
-import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796585153';
-import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796585153';
-import { unlock, say, beep } from './audio.js?v=1796585153';
-import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796585153';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796585153';
-import { setupHud } from './hud.js?v=1796585153';
-import { loadKit } from './kit.js?v=1796585153';
+import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796585718';
+import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796585718';
+import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796585718';
+import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796585718';
+import { formatTime } from './workouts.js?v=1796585718';
+import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796585718';
+import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796585718';
+import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796585718';
+import { unlock, say, beep } from './audio.js?v=1796585718';
+import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796585718';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796585718';
+import { setupHud } from './hud.js?v=1796585718';
+import { loadKit } from './kit.js?v=1796585718';
 
 const $ = (id) => document.getElementById(id);
 const OPTS_KEY = 'intentio.courseOptions';

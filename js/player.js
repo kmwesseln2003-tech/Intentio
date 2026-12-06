@@ -1,21 +1,21 @@
 // Workout picker and player screen.
-import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796585153';
-import { NORWEGIAN } from './library-norwegian.js?v=1796585153';
-import { TRI } from './library-tri.js?v=1796585153';
-import { LIBRARY } from './library.js?v=1796585153';
-import { flash } from './ui.js?v=1796585153';
-import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796585153';
-import { powerBests } from './progress.js?v=1796585153';
-import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796585153';
-import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796585153';
-import { loadProfile, saveProfile } from './profile.js?v=1796585153';
-import { unlock, beep, say, spokenDuration } from './audio.js?v=1796585153';
-import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796585153';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796585153';
-import { loadKit } from './kit.js?v=1796585153';
-import { createRace } from './botrace.js?v=1796585153';
-import { gradeAt } from './course.js?v=1796585153';
-import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796585153';
+import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796585718';
+import { NORWEGIAN } from './library-norwegian.js?v=1796585718';
+import { TRI } from './library-tri.js?v=1796585718';
+import { LIBRARY } from './library.js?v=1796585718';
+import { flash } from './ui.js?v=1796585718';
+import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796585718';
+import { powerBests } from './progress.js?v=1796585718';
+import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796585718';
+import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796585718';
+import { loadProfile, saveProfile } from './profile.js?v=1796585718';
+import { unlock, beep, say, spokenDuration } from './audio.js?v=1796585718';
+import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796585718';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796585718';
+import { loadKit } from './kit.js?v=1796585718';
+import { createRace } from './botrace.js?v=1796585718';
+import { gradeAt } from './course.js?v=1796585718';
+import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796585718';
 
 const $ = (id) => document.getElementById(id);
 const CUSTOM_KEY = 'intentio.workouts';
@@ -69,7 +69,7 @@ export function setupPlayer(deps) {
     const card = $('interval');
     if (on && card.parentElement !== $('pw-wrap')) $('pw-wrap').append(card);
     if (!on && card.parentElement === $('pw-wrap')) $('pw-wrap').after(card);
-    if (!on) { world?.destroy(); world = null; return; }
+    if (!on) { world?.destroy(); world = null; if (document.body.classList.contains('pw-full')) setPwFull(false); return; }
     if (world) { world.resize(); return; }
     const users = listUsers();
     const me = Math.max(0, users.findIndex((u) => u.id === currentUser()));
@@ -125,6 +125,25 @@ export function setupPlayer(deps) {
     world?.setTime?.(next);
   });
   $('pw-zoom-in').addEventListener('click', () => world?.zoomBy(0.5));
+  // Full screen: the World fills the screen with the ride numbers, Pause and End along the bottom.
+  function setPwFull(on) {
+    document.body.classList.toggle('pw-full', on);
+    $('pw-full').textContent = on ? '⤡' : '⤢';
+    $('pw-full').setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen');
+    if (on) document.documentElement.requestFullscreen?.().catch(() => {});
+    else if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    syncPwMets();
+    requestAnimationFrame(() => { world?.setBottomInset?.(on ? $('pw-mets').offsetHeight + 20 : 0); world?.resize(); });
+  }
+  $('pw-full').addEventListener('click', () => setPwFull(!document.body.classList.contains('pw-full')));
+  $('pw-m-pause').addEventListener('click', () => $('pause').click());
+  $('pw-m-end').addEventListener('click', () => $('end').click());
+  function syncPwMets() {
+    if (!document.body.classList.contains('pw-full')) return;
+    for (const [from, to] of [['power', 'pw-m-power'], ['cadence', 'pw-m-cadence'], ['heartRate', 'pw-m-hr'], ['speed', 'pw-m-speed'], ['speed-unit', 'pw-m-speed-unit']]) $(to).textContent = $(from).textContent;
+    $('pw-m-pause').textContent = $('pause').textContent;
+  }
+  new MutationObserver(syncPwMets).observe(document.querySelector('.metrics') ?? document.body, { subtree: true, childList: true, characterData: true });
   $('pw-zoom-out').addEventListener('click', () => world?.zoomBy(-0.5));
   window.addEventListener('intentio:profile', () => { todLabel(); wxLabel(); });
 
@@ -529,6 +548,7 @@ export function setupPlayer(deps) {
 
   function close() {
     clearInterval(timer); timer = null;
+    if (document.body.classList.contains('pw-full')) setPwFull(false);
     race = null;
     $('race-board').hidden = true; $('race-podium').hidden = true; $('pw-bots').hidden = false;
     world?.destroy(); world = null;
