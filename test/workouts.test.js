@@ -168,3 +168,29 @@ test('skipped time is not recorded as ridden', () => {
   assert.equal(sum.duration, 30);
   assert.equal(sum.kilojoules, Math.round((10 * 100 + 20 * 200) / 1000));
 });
+
+test('HR cap eases power while heart rate is above it, then recovers', async () => {
+  const { fromJson, WorkoutRun } = await import('../js/workouts.js');
+  const w = fromJson({ steps: [{ minutes: 20, power: 85, hrCap: 84 }, { minutes: 5, power: 50 }] });
+  const run = new WorkoutRun(w, { ftp: 300, profile: { maxHr: 190 } });
+  assert.equal(run.hrCapBpm, 160);
+  assert.equal(run.target, 255);
+  for (let i = 0; i < 60; i++) run.tick(1, { heartRate: 168, cadence: 90 });
+  assert.ok(run.target < 255 && run.target >= 255 * 0.8, `eased to ${run.target}`);
+  assert.ok(run.capped);
+  const eased = run.target;
+  for (let i = 0; i < 120; i++) run.tick(1, { heartRate: 150, cadence: 90 });
+  assert.ok(run.target > eased, 'creeps back up');
+  run.elapsed = 20 * 60;
+  assert.equal(run.target, 150); // next step has no cap
+});
+
+test('no HR cap without max HR; ramp test ignores low cadence', async () => {
+  const { fromJson, WorkoutRun } = await import('../js/workouts.js');
+  const capped = new WorkoutRun(fromJson({ steps: [{ minutes: 5, power: 85, hrCap: 84 }] }), { ftp: 200, profile: {} });
+  for (let i = 0; i < 30; i++) capped.tick(1, { heartRate: 190 });
+  assert.equal(capped.target, 170);
+  const ramp = new WorkoutRun(fromJson({ test: 'ramp', steps: [{ minutes: 5, power: 120 }] }), { ftp: 200 });
+  for (let i = 0; i < 10; i++) ramp.tick(1, { cadence: 30, power: 100 });
+  assert.equal(ramp.target, 240);
+});

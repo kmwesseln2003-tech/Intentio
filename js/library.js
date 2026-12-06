@@ -72,10 +72,12 @@ export const LIBRARY = [
   {
     id: 'ramp-test',
     name: 'Ramp test (FTP)',
-    description: 'Power rises 6% of FTP each minute until you can’t hold it. Press End when you stop; your new FTP is about 75% of your best 1-minute power.',
+    test: 'ramp',
+    description: 'Power rises 6% of FTP every minute until you can’t hold it. The test ends when your power drops off (or press End). Your new FTP is 75% of your best minute, and you can apply it from the summary.',
     steps: [
-      { minutes: 5, power: 40, label: 'Warm up' },
-      ...Array.from({ length: 20 }, (_, i) => ({ minutes: 1, power: 40 + 6 * (i + 1), label: `Step ${i + 1}` })),
+      { minutes: 5, power: 45, label: 'Warm up' },
+      { minutes: 1, power: 50, label: 'Get ready' },
+      ...Array.from({ length: 25 }, (_, i) => ({ minutes: 1, power: 50 + 6 * (i + 1), label: `Step ${i + 1}` })),
       { minutes: 5, power: 35, label: 'Cool down' },
     ],
   },

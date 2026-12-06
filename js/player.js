@@ -1,13 +1,15 @@
 // Workout picker and player screen.
-import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796527425';
-import { LIBRARY } from './library.js?v=1796527425';
-import { drawWorkout } from './chart.js?v=1796527425';
-import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796527425';
-import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796527425';
-import { loadProfile, saveProfile } from './profile.js?v=1796527425';
-import { unlock, beep, say, spokenDuration } from './audio.js?v=1796527425';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796527425';
-import { store } from './users.js?v=1796527425';
+import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796527994';
+import { NORWEGIAN } from './library-norwegian.js?v=1796527994';
+import { LIBRARY } from './library.js?v=1796527994';
+import { drawWorkout } from './chart.js?v=1796527994';
+import { powerBests } from './progress.js?v=1796527994';
+import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796527994';
+import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796527994';
+import { loadProfile, saveProfile } from './profile.js?v=1796527994';
+import { unlock, beep, say, spokenDuration } from './audio.js?v=1796527994';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796527994';
+import { store } from './users.js?v=1796527994';
 
 const $ = (id) => document.getElementById(id);
 const CUSTOM_KEY = 'intentio.workouts';
@@ -27,6 +29,7 @@ export function setupPlayer(deps) {
   let idleSince = null;
   let autoPaused = false;
   let announced = -1;
+  let rampFail = 0;
   let distance = 0;
   let startedAt = 0;
 
@@ -50,15 +53,29 @@ export function setupPlayer(deps) {
 
   // ---- picker ----
   function allWorkouts() {
-    const builtIn = LIBRARY.map((def) => ({ id: def.id, workout: fromJson(def), custom: false }));
-    const custom = load(CUSTOM_KEY, []).map((c) => ({ id: c.id, workout: c.workout, def: c.def, custom: true }));
+    const builtIn = [...LIBRARY, ...NORWEGIAN].map((def) => ({ id: def.id, workout: fromJson(def), custom: false, group: def.group ?? 'Classic workouts' }));
+    const custom = load(CUSTOM_KEY, []).map((c) => ({ id: c.id, workout: c.workout, def: c.def, custom: true, group: 'My workouts' }));
     return [...custom, ...builtIn];
   }
 
   function renderList() {
     const list = $('workout-list');
     list.innerHTML = '';
+    let group = null;
     for (const item of allWorkouts()) {
+      if (item.group !== group) {
+        group = item.group;
+        const h = document.createElement('li');
+        h.className = 'wl-group';
+        h.textContent = group;
+        if (group === 'Norwegian method') {
+          const note = document.createElement('span');
+          note.className = 'muted small-text';
+          note.textContent = ' · threshold work steered by %FTP with a heart-rate cap instead of lactate. Set max HR in settings.';
+          h.append(note);
+        }
+        list.appendChild(h);
+      }
       const li = document.createElement('li');
       li.className = 'workout-item' + (selected?.id === item.id ? ' selected' : '');
       li.innerHTML = `
@@ -70,6 +87,13 @@ export function setupPlayer(deps) {
         <div class="wi-desc"></div>`;
       li.querySelector('.wi-name').textContent = item.workout.name;
       li.querySelector('.wi-desc').textContent = item.workout.description || '';
+      if (item.workout.source) {
+        const a = document.createElement('a');
+        a.className = 'wi-source small-link'; a.href = item.workout.source.url; a.target = '_blank'; a.rel = 'noopener';
+        a.textContent = `Source: ${item.workout.source.title} ↗`;
+        a.addEventListener('click', (e) => e.stopPropagation());
+        li.appendChild(a);
+      }
       if (item.custom) {
         const edit = document.createElement('button');
         edit.className = 'link'; edit.textContent = 'Edit';
@@ -146,7 +170,7 @@ export function setupPlayer(deps) {
     if (!selected) return;
     unlock();
     run = new WorkoutRun(selected.workout, { ftp: ftp(), profile: loadProfile() });
-    lastTarget = undefined; idleSince = null; autoPaused = false; announced = -1;
+    lastTarget = undefined; idleSince = null; autoPaused = false; announced = -1; rampFail = 0;
     distance = 0; startedAt = Date.now();
     $('workout-picker').hidden = true;
     $('player').hidden = false;
@@ -182,6 +206,12 @@ export function setupPlayer(deps) {
     if (p.index !== before && !run.done) { beep(1320, 250); announceNow(p); }
     else if (!p.done && p.remaining <= 10.5 && p.remaining > 4 && p.interval.duration > 20 && announced !== p.index && !run.paused && !autoPaused) announceNext(p);
     else if (!p.done && p.remaining <= 3.5 && p.remaining > 0.5 && !run.paused && !autoPaused) beep();
+
+    // Ramp test: end by itself once you can't hold the step (power under 60% of target for 10 s).
+    if (run.workout.test === 'ramp' && p.index >= 2 && run.target && !run.paused) {
+      rampFail = (r.power ?? run.target) < run.target * 0.6 ? rampFail + dt : 0;
+      if (rampFail >= 10) { say('Test over. Nice work.'); finish(); return; }
+    }
 
     applyTarget();
     render();
@@ -220,7 +250,10 @@ export function setupPlayer(deps) {
     $('iv-target').textContent = run.target === null ? 'Free ride'
       : hr ? `HR ${hr.low}–${hr.high === null ? '' : hr.high - 1}` : `${run.target} W`;
     $('iv-sub').textContent = hr ? `ERG ${run.target} W, adjusting to your heart rate`
-      : p.interval?.hrZone ? 'Set threshold or max HR to steer by heart rate' : '';
+      : p.interval?.hrZone ? 'Set threshold or max HR to steer by heart rate'
+      : run.workout.test === 'ramp' && p.index >= 1 ? `Keep going until you can't hold it. Best minute so far: ${powerBests(run.samples, [60])[60] ?? '–'} W`
+      : run.capped ? `HR above ${run.hrCapBpm} bpm cap: eased ${Math.round((1 - run.capFactor) * 100)}%`
+      : run.hrCapBpm ? `HR cap ${run.hrCapBpm} bpm` : p.interval?.hrCap ? 'Set max HR to use this step’s heart rate cap' : '';
     $('iv-next').textContent = next
       ? `Next: ${next.label}, ${formatTime(next.duration)} @ ${next.from === null ? 'free ride' : `${targetWatts(next.from, run.ftp, run.intensity)} W`}`
       : 'Last interval';
@@ -256,6 +289,11 @@ export function setupPlayer(deps) {
       summary: sum,
     };
     ride.lapLabels = ride.laps.map((l) => run.workout.intervals[samples[l.startIndex].iv]?.label);
+    if (run.workout.test === 'ramp') {
+      // Standard ramp test estimate: FTP ≈ 75% of the best 1-minute power.
+      const best1 = powerBests(samples, [60])[60];
+      if (best1) ride.ftpTest = { best1, ftp: Math.round(best1 * 0.75), previous: run.ftp };
+    }
     close();
     if (samples.length < 60) { deps.onFinished?.(ride, 'Under a minute, so not saved.', false); return; }
     try {

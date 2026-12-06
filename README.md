@@ -73,6 +73,17 @@ World Street Map and terrain from AWS Terrain Tiles, drawn with [MapLibre GL](ht
 courses without coordinates (the built-in sample, or GPX imported before this feature: import again),
 the ride uses the elevation profile.
 
+### Ramp test and Norwegian-method workouts
+
+- **Ramp test (FTP):** power rises 6% of FTP each minute. It ends by itself when your power drops off (or press
+  End), then the summary shows your new FTP (75% of your best minute) with a button to apply it, which
+  updates your zones.
+- **Norwegian method** group in the workout list: double-threshold sessions (e.g. 4×10 min medium + 10×1 min
+  hard), Iden's 8×6 min, 10×3 and 20×1 min adapted from the Ingebrigtsen 1000 m / 400 m sessions, a
+  Stornes-style long threshold ride, and easy below-LT1 rides. Each shows its source. Without a lactate meter,
+  steps use %FTP plus an **HR cap** (% of max HR): if your heart rate sits above the cap, ERG eases power
+  off 2% at a time, and brings it back when HR settles. Set your max HR in settings to use the caps.
+
 ### Racing a course
 
 - **Climbs** are found automatically. A banner counts down to the next one ("Climb 2 of 5 in 0.6 mi: 1.1 mi

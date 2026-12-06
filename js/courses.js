@@ -1,15 +1,15 @@
 // Courses: GPX import, course list in Setup, and the course ride screen.
-import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796527425';
-import { drawProfile, gradeColor } from './chart.js?v=1796527425';
-import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796527425';
-import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796527425';
-import { formatTime } from './workouts.js?v=1796527425';
-import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796527425';
-import { createCourseView, hasCoordinates } from './courseview.js?v=1796527425';
-import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796527425';
-import { unlock, say, beep } from './audio.js?v=1796527425';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796527425';
-import { store } from './users.js?v=1796527425';
+import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796527994';
+import { drawProfile, gradeColor } from './chart.js?v=1796527994';
+import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796527994';
+import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796527994';
+import { formatTime } from './workouts.js?v=1796527994';
+import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796527994';
+import { createCourseView, hasCoordinates } from './courseview.js?v=1796527994';
+import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796527994';
+import { unlock, say, beep } from './audio.js?v=1796527994';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796527994';
+import { store } from './users.js?v=1796527994';
 
 const $ = (id) => document.getElementById(id);
 const OPTS_KEY = 'intentio.courseOptions';
@@ -67,6 +67,7 @@ export function setupCourses(deps) {
   });
 
   // "· 7 climbs · about 3:05 at 180 W" for the course list.
+  const hm = (sec) => { const m = Math.round(sec / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
   const extrasCache = new Map();
   function courseExtras(c) {
     if (!c.ele) return '';
@@ -76,7 +77,7 @@ export function setupCourses(deps) {
     if (!extrasCache.has(key)) {
       const n = detectClimbs(c).length;
       const t = predictTime(c, watts, { mass: systemMass(p), difficulty: 1 });
-      extrasCache.set(key, ` · ${n} climb${n === 1 ? '' : 's'} · about ${formatTime(Math.round(t / 60) * 60).replace(/:00$/, '')} at ${watts} W`);
+      extrasCache.set(key, ` · ${n} climb${n === 1 ? '' : 's'} · about ${hm(t)} at ${watts} W`);
     }
     return extrasCache.get(key);
   }

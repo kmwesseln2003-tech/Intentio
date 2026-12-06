@@ -20,7 +20,7 @@
 //   ]
 // }
 
-import { hrZoneRanges, HrTargetController, HR_ZONE_POWER_GUESS, HR_ZONES } from './zones.js?v=1796527425';
+import { hrZoneRanges, HrTargetController, HR_ZONE_POWER_GUESS, HR_ZONES } from './zones.js?v=1796527994';
 
 const pct = (v) => (v > 3 ? v / 100 : v); // accept 90 or 0.9
 
@@ -42,12 +42,17 @@ export function fromJson(obj) {
       const from = pct(s.power ?? s.from);
       const to = pct(s.power ?? s.to ?? s.from);
       if (!(from >= 0) || !(to >= 0)) throw new Error('Every step needs a power (% of FTP)');
-      out.push({ duration, from, to, label: s.label ?? defaultLabel(from, to) });
+      const iv = { duration, from, to, label: s.label ?? defaultLabel(from, to) };
+      if (s.hrCap) iv.hrCap = Number(s.hrCap); // % of max HR: ease power off if HR goes above
+      out.push(iv);
     }
   };
   walk(obj.steps ?? []);
   if (!out.length) throw new Error('Workout has no steps');
-  return { name: obj.name ?? 'Workout', description: obj.description ?? '', intervals: out };
+  const w = { name: obj.name ?? 'Workout', description: obj.description ?? '', intervals: out };
+  if (obj.test) w.test = obj.test;
+  if (obj.source) w.source = obj.source;
+  return w;
 }
 
 function defaultLabel(from, to) {
@@ -180,7 +185,21 @@ export class WorkoutRun {
     this.recoverFor = 0;
     this.lowCadence = false;
     this.hr = null; // { index, controller }
+    // HR cap ("lactate control" without a lactate meter): power eases off while
+    // HR sits above the step's cap, and creeps back when it drops below.
+    this.capFactor = 1;
+    this.overFor = 0;
+    this.underFor = 0;
+    const p = profile;
+    this.maxHr = p.maxHr ?? (p.lthr ? Math.round(p.lthr / 0.88) : null);
   }
+
+  // Bpm cap for this step, if it has one and max HR is known.
+  get hrCapBpm() {
+    const iv = this.position.interval;
+    return iv?.hrCap && this.maxHr ? Math.round((this.maxHr * iv.hrCap) / 100) : null;
+  }
+  get capped() { return this.capFactor < 0.995 && this.hrCapBpm !== null; }
 
   get position() { return positionAt(this.workout, this.elapsed); }
   get done() { return this.elapsed >= this.total; }
@@ -190,7 +209,8 @@ export class WorkoutRun {
     const p = this.position;
     if (p.done) return null;
     if (p.interval.hrZone && this.hr?.index === p.index) return Math.round(this.hr.controller.watts * this.intensity);
-    return targetWatts(p.fraction, this.ftp, this.intensity);
+    const w = targetWatts(p.fraction, this.ftp, this.intensity);
+    return this.hrCapBpm ? Math.round(w * this.capFactor) : w;
   }
 
   // What to send to the trainer.
@@ -215,7 +235,8 @@ export class WorkoutRun {
   tick(dt, reading = {}) {
     if (this.paused || this.done) return;
     this.updateHr(dt, reading.heartRate);
-    this.updateCadence(dt, reading.cadence);
+    this.updateHrCap(dt, reading.heartRate);
+    if (this.workout.test !== 'ramp') this.updateCadence(dt, reading.cadence); // a ramp test ends when you can't hold it
     const iv = this.position.index;
     const target = this.target;
     this.elapsed = Math.min(this.total, this.elapsed + dt);
@@ -234,6 +255,19 @@ export class WorkoutRun {
       this.hr = { index: p.index, zone: p.interval.hrZone, controller: new HrTargetController({ low: range.low, high: range.high, startWatts: start }) };
     }
     this.hr.controller.update(heartRate, dt);
+  }
+
+  updateHrCap(dt, heartRate) {
+    const cap = this.hrCapBpm;
+    if (!cap) { if (!this.position.interval?.hrCap) this.capFactor = 1; return; }
+    if (!(heartRate > 0)) return;
+    if (heartRate > cap) {
+      this.underFor = 0; this.overFor += dt;
+      if (this.overFor >= 10) { this.capFactor = Math.max(0.8, this.capFactor - 0.02); this.overFor = 0; }
+    } else if (heartRate < cap - 3) {
+      this.overFor = 0; this.underFor += dt;
+      if (this.underFor >= 20) { this.capFactor = Math.min(1, this.capFactor + 0.01); this.underFor = 0; }
+    } else { this.overFor = 0; this.underFor = 0; }
   }
 
   updateCadence(dt, cadence) {

@@ -1,16 +1,16 @@
-import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796527425';
-import { clampTarget } from './control.js?v=1796527425';
-import { setupPlayer } from './player.js?v=1796527425';
-import { renderProgress } from './progressview.js?v=1796527425';
-import { setupBackup } from './backup.js?v=1796527425';
-import { renderHistory, exportFit } from './history.js?v=1796527425';
-import { hrZone, HR_ZONES } from './zones.js?v=1796527425';
-import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG } from './profile.js?v=1796527425';
-import { drawLive, zoneColor } from './chart.js?v=1796527425';
-import { setupCourses } from './courses.js?v=1796527425';
-import { showRideDetail, hideRideDetail } from './detail.js?v=1796527425';
-import { store } from './users.js?v=1796527425';
-import { setupRiders } from './riders.js?v=1796527425';
+import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796527994';
+import { clampTarget } from './control.js?v=1796527994';
+import { setupPlayer } from './player.js?v=1796527994';
+import { renderProgress } from './progressview.js?v=1796527994';
+import { setupBackup } from './backup.js?v=1796527994';
+import { renderHistory, exportFit } from './history.js?v=1796527994';
+import { hrZone, HR_ZONES } from './zones.js?v=1796527994';
+import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG } from './profile.js?v=1796527994';
+import { drawLive, zoneColor } from './chart.js?v=1796527994';
+import { setupCourses } from './courses.js?v=1796527994';
+import { showRideDetail, hideRideDetail } from './detail.js?v=1796527994';
+import { store } from './users.js?v=1796527994';
+import { setupRiders } from './riders.js?v=1796527994';
 
 let profile = loadProfile();
 let lowCadenceSince = null;
@@ -283,9 +283,11 @@ setupPlayer({
   onFinished: (ride, note, saved) => {
     if (saved) renderHistory();
     showTab('ride');
-    showRideDetail(ride, { note, profile, onExport: saved ? exportFit : null });
+    showRideDetail(ride, { note, profile, onExport: saved ? exportFit : null, onSetFtp: setFtp });
   },
 });
+// Apply a new FTP everywhere (settings field, zones, workout list).
+function setFtp(w) { $('ftp').value = w; $('ftp').dispatchEvent(new Event('change')); profile = loadProfile(); }
 let returnTo = null; // tab to go back to after closing a ride summary opened from history
 $('rd-close').addEventListener('click', () => { hideRideDetail(); if (returnTo) { showTab(returnTo); returnTo = null; } });
 
@@ -312,7 +314,7 @@ setupCourses({
   },
 });
 renderHistory({
-  onOpen: (ride) => { returnTo = 'progress'; showTab('ride'); showRideDetail(ride, { profile, onExport: exportFit }); },
+  onOpen: (ride) => { returnTo = 'progress'; showTab('ride'); showRideDetail(ride, { profile: loadProfile(), onExport: exportFit, onSetFtp: setFtp }); },
 });
 
 $('units').value = profile.units;

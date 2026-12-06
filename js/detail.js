@@ -1,9 +1,9 @@
 // Post-ride summary screen: stats, power/HR graph, time in zones, lap table.
-import { drawLive } from './chart.js?v=1796527425';
-import { formatTime } from './workouts.js?v=1796527425';
-import { timeInPowerZones, lapStats, POWER_ZONES } from './rides.js?v=1796527425';
-import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796527425';
-import { distanceText, elevText } from './profile.js?v=1796527425';
+import { drawLive } from './chart.js?v=1796527994';
+import { formatTime } from './workouts.js?v=1796527994';
+import { timeInPowerZones, lapStats, POWER_ZONES } from './rides.js?v=1796527994';
+import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796527994';
+import { distanceText, elevText } from './profile.js?v=1796527994';
 
 const $ = (id) => document.getElementById(id);
 
@@ -30,7 +30,7 @@ function zoneTable(el, seconds, names) {
 let current = null;
 
 // ride: a saved ride (with samples). opts: { note, profile, onExport }
-export function showRideDetail(ride, { note = '', profile = {}, onExport } = {}) {
+export function showRideDetail(ride, { note = '', profile = {}, onExport, onSetFtp } = {}) {
   current = { ride, profile };
   const s = ride.summary;
   const ftp = ride.ftp || profile.ftp || 200;
@@ -39,6 +39,25 @@ export function showRideDetail(ride, { note = '', profile = {}, onExport } = {})
   $('rd-name').textContent = ride.name;
   $('rd-date').textContent = new Date(ride.startedAt).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   $('rd-note').textContent = note;
+  const t = ride.ftpTest;
+  const box = $('rd-ftp');
+  box.hidden = !t;
+  if (t) {
+    box.innerHTML = '';
+    const text = document.createElement('div');
+    const diff = t.ftp - t.previous;
+    text.innerHTML = `<div class="stat-k">Ramp test result</div><div class="rd-ftp-v">FTP ${t.ftp} W</div>`;
+    const sub = document.createElement('div'); sub.className = 'muted small-text';
+    sub.textContent = `Best minute ${t.best1} W × 75%. ${diff === 0 ? 'Same as before.' : `${diff > 0 ? 'Up' : 'Down'} ${Math.abs(diff)} W from ${t.previous} W.`}`;
+    text.append(sub);
+    box.append(text);
+    if (onSetFtp && (profile.ftp ?? t.previous) !== t.ftp) {
+      const b = document.createElement('button');
+      b.textContent = `Use ${t.ftp} W`;
+      b.addEventListener('click', () => { onSetFtp(t.ftp); b.disabled = true; b.textContent = `FTP set to ${t.ftp} W, zones updated`; });
+      box.append(b);
+    }
+  }
   const tiles = [
     ['Time', formatTime(s.duration)],
     ['Distance', s.distanceKm ? distanceText(s.distanceKm, profile.units) : undefined],
