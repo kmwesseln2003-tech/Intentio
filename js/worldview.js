@@ -7,9 +7,9 @@
 import {
   buildPath, pathPoint, roadIndex, terrain, spreadField, scatter, noiseForest, forestFromColor, isWaterColor,
   curvatureAt, smoothstep, lerp, fbm, hash, ROAD_HALF,
-} from './world.js?v=1796572866';
-import { demTiles, colorTiles } from './geodata.js?v=1796572866';
-import { makeRider } from './avatar.js?v=1796572866';
+} from './world.js?v=1796573448';
+import { demTiles, colorTiles } from './geodata.js?v=1796573448';
+import { makeRider } from './avatar.js?v=1796573448';
 
 let threePromise = null;
 const loadThree = () => (threePromise ??= import('../vendor/three/three.module.min.js').catch((err) => { threePromise = null; throw err; }));
@@ -36,7 +36,7 @@ const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), pa
  */
 export function createWorldView(container, course, { zoom = {}, units = 'mi', color = '#3b82f6', onZoom, onError } = {}) {
   let destroyed = false, raf = 0;
-  let THREE, renderer, scene, camera, sky, rider, ghostRider = null, sunLight;
+  let THREE, renderer, scene, back, camera, sky, rider, ghostRider = null, sunLight;
   let path, index, ground, proj = null;
   let dem13 = null, dem12 = null, dem10 = null, img14 = null, img11 = null, real = false;
   let dist = 0, speed = 0, cadence = null, tickAt = performance.now(), shown = 0;
@@ -189,7 +189,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
   }
 
   /** One merged mesh of every tree and rock in a tile. */
-  function sceneryMesh(items, heightAt) {
+  function sceneryMesh(items, heightAt, bx = 0, bz = 0) {
     const tpl = templates();
     let n = 0;
     for (const it of items) n += tpl[it.kind].pos.length;
@@ -203,7 +203,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
       const tint = 0.85 + ((it.x * 7.13 + it.z * 3.71) % 1 + 1) % 1 * 0.3;
       for (let i = 0; i < t.pos.length; i += 3) {
         const px = t.pos[i] * k, py = t.pos[i + 1] * k, pz = t.pos[i + 2] * k;
-        pos[o + i] = it.x + px * c + pz * s; pos[o + i + 1] = y0 + py; pos[o + i + 2] = it.z - px * s + pz * c;
+        pos[o + i] = it.x - bx + px * c + pz * s; pos[o + i + 1] = y0 + py; pos[o + i + 2] = it.z - bz - px * s + pz * c;
         const nx = t.nor[i], nz = t.nor[i + 2];
         nor[o + i] = nx * c + nz * s; nor[o + i + 1] = t.nor[i + 1]; nor[o + i + 2] = -nx * s + nz * c;
         col[o + i] = t.col[i] * tint; col[o + i + 1] = t.col[i + 1] * tint; col[o + i + 2] = t.col[i + 2] * tint;
@@ -241,7 +241,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
       const hz = H[Math.min(N - 1, gz + 1) * N + gx] - H[Math.max(0, gz - 1) * N + gx];
       const slope = Math.hypot(hx, hz) / (2 * st);
       water[k] = groundColor(x, z, h, slope, NR[k], out) ? 1 : 0;
-      pos[k * 3] = x; pos[k * 3 + 1] = h; pos[k * 3 + 2] = z;
+      pos[k * 3] = x - x0; pos[k * 3 + 1] = h; pos[k * 3 + 2] = z - z0;
       col[k * 3] = out[0]; col[k * 3 + 1] = out[1]; col[k * 3 + 2] = out[2];
     }
     const idx = new Uint16Array(SEG * SEG * 6);
@@ -259,6 +259,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     geo.computeVertexNormals();
     geo.computeBoundingSphere();
     const group = new THREE.Group();
+    group.position.set(x0, 0, z0); // local vertices: see roadMesh
     group.add(new THREE.Mesh(geo, mats.terrain));
     // Trees and rocks: where the imagery shows woodland, or made-up groves.
     const forestImg = (x, z) => { const [la, lo] = latlon(x, z); const c = img14.sample(la, lo, tmpC); return c ? forestFromColor(c[0], c[1], c[2]) : made(x, z); };
@@ -276,7 +277,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
       return water[k] || (real && H[k] > 2500);
     };
     const items = scatter(x0, z0, TILE, { index: local, forest, seed: path.seed, spacing: 10, skip });
-    const trees = sceneryMesh(items, hAt);
+    const trees = sceneryMesh(items, hAt, x0, z0);
     if (trees) group.add(trees);
     return group;
   }
@@ -379,13 +380,22 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     const a = c * ROAD_CHUNK, b = Math.min(path.n - 1, a + ROAD_CHUNK);
     const n = b - a + 1;
     const pos = new Float32Array(n * 6), uv = new Float32Array(n * 4), nor = new Float32Array(n * 6);
+    // Vertices are relative to the chunk's first point (large world coordinates lose
+    // precision on the GPU and make the road shimmer), and the texture coordinate
+    // restarts each chunk for the same reason.
+    const ox = path.x[a], oy = path.y[a], oz = path.z[a];
+    const v0 = ((a * path.step) / 12) % 1;
     for (let k = 0; k < n; k++) {
       const i = a + k;
-      const rx = -path.tz[i], rz = path.tx[i];
-      const y = path.y[i] + 0.04;
-      pos.set([path.x[i] - rx * ROAD_HALF, y, path.z[i] - rz * ROAD_HALF, path.x[i] + rx * ROAD_HALF, y, path.z[i] + rz * ROAD_HALF], k * 6);
+      // Cross-section from the direction over ±40 m, so tight GPS wiggles don't fold the road.
+      let tx = 0, tz = 0;
+      for (let j = Math.max(0, i - 4); j <= Math.min(path.n - 1, i + 4); j++) { tx += path.tx[j]; tz += path.tz[j]; }
+      const L = Math.hypot(tx, tz) || 1;
+      const rx = -tz / L, rz = tx / L;
+      const x = path.x[i] - ox, y = path.y[i] - oy + 0.06, z = path.z[i] - oz;
+      pos.set([x - rx * ROAD_HALF, y, z - rz * ROAD_HALF, x + rx * ROAD_HALF, y, z + rz * ROAD_HALF], k * 6);
       nor.set([0, 1, 0, 0, 1, 0], k * 6);
-      const v = (i * path.step) / 12;
+      const v = v0 + (k * path.step) / 12;
       uv.set([0, v, 1, v], k * 4);
     }
     const idx = [];
@@ -398,6 +408,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     geo.computeVertexNormals();
     geo.computeBoundingSphere();
     const m = new THREE.Mesh(geo, mats.road);
+    m.position.set(ox, oy, oz);
     m.renderOrder = 1;
     return m;
   }
@@ -531,7 +542,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
         const c = img11.sample(la, lo, tmpC);
         const saved = img14; img14 = { sample: () => c }; groundColor(x, z, H[k], slope * 2, null, out); img14 = saved;
       } else groundColor(x, z, H[k], slope * 2, null, out);
-      pos[k * 3] = x; pos[k * 3 + 1] = H[k]; pos[k * 3 + 2] = z;
+      pos[k * 3] = x - cx; pos[k * 3 + 1] = H[k]; pos[k * 3 + 2] = z - cz;
       col.set(out, k * 3);
     }
     const idx = new Uint16Array(FAR_SEG * FAR_SEG * 6);
@@ -547,11 +558,12 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     geo.computeVertexNormals();
     geo.computeBoundingSphere();
     const m = new THREE.Mesh(geo, mats.far);
+    m.position.set(cx, 0, cz);
     m.renderOrder = -0.5;
     m.frustumCulled = false;
     if (far) { far.geometry.dispose(); far.removeFromParent(); }
     far = m; farAt = [cx, cz];
-    scene.add(m);
+    back.add(m);
     farBusy = false;
   }
 
@@ -575,27 +587,29 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     const fogColor = new THREE.Color(0.80, 0.89, 0.96).convertSRGBToLinear();
     scene.fog = new THREE.FogExp2(fogColor, 0.00026);
     scene.background = fogColor;
-    camera = new THREE.PerspectiveCamera(58, 1, 0.3, 40000);
-    scene.add(new THREE.HemisphereLight(0xd8ecff, 0x5d6b45, 1.25));
-    sunLight = new THREE.DirectionalLight(0xfff1d8, 2.1);
-    sunLight.position.set(...SUN);
-    scene.add(sunLight);
+    camera = new THREE.PerspectiveCamera(58, 1, 0.5, 40000);
+    // Two passes: the horizon (sky, clouds, coarse far terrain) first, then the
+    // detailed world near you drawn over it, so the coarse terrain can't poke through.
+    back = new THREE.Scene();
+    back.fog = scene.fog;
+    back.background = fogColor;
+    for (const sc of [scene, back]) {
+      sc.add(new THREE.HemisphereLight(0xd8ecff, 0x5d6b45, 1.25));
+      sunLight = new THREE.DirectionalLight(0xfff1d8, 2.1);
+      sunLight.position.set(...SUN);
+      sc.add(sunLight);
+    }
+    scene.background = null;
+    renderer.autoClear = false;
     mats.terrain = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     mats.scenery = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-    // Horizon terrain: coarse, so it would poke through the detailed tiles near you.
-    // Sink it out of sight within their reach, wherever the camera is.
     mats.far = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-    mats.far.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-        float farD = length((modelMatrix * vec4(transformed, 1.0)).xz - cameraPosition.xz);
-        transformed.y -= 120.0 * (1.0 - smoothstep(${(VIEW + 100).toFixed(1)}, ${(VIEW + 450).toFixed(1)}, farD));`);
-    };
-    mats.road = new THREE.MeshLambertMaterial({ map: roadTexture(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    mats.road = new THREE.MeshLambertMaterial({ map: roadTexture(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
     mats.pole = new THREE.MeshLambertMaterial({ color: '#e6e6e6' });
     mats.archLeg = new THREE.MeshLambertMaterial({ color: '#1f2937', flatShading: true });
     disposables.push(...Object.values(mats));
     sky = makeSky();
-    scene.add(sky);
+    back.add(sky);
     arch(0, 'START', '#ea580c');
     arch(path.distance, 'FINISH', '#0f766e');
     rider = makeRider(THREE, { color });
@@ -610,7 +624,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     for (const t of buildQueue.filter((q) => q.pri < 500)) buildOne(t);
     buildFar(p0.x, p0.z);
     if (destroyed) return;
-    if (new URLSearchParams(location.search).has('demo')) window.intentioWorld = { scene, camera, renderer, path, real, get shown() { return shown; }, jump(d) { jumpBy = d - dist; dist = shown = d; camPos.set = false; } };
+    if (new URLSearchParams(location.search).has('demo')) window.intentioWorld = { scene, back, camera, renderer, path, real, get shown() { return shown; }, jump(d) { jumpBy = d - dist; dist = shown = d; camPos.set = false; } };
     raf = requestAnimationFrame(frame);
   })();
   ready.catch((err) => onError?.(err));
@@ -669,13 +683,13 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
 
     // Chase camera: on the road behind you, a little above, looking past you up the road.
     camDistShown += (camDist - camDistShown) * k(0.2);
-    const back = pathPoint(path, shown - camDistShown, LANE * 0.6);
+    const behind = pathPoint(path, shown - camDistShown, LANE * 0.6);
     const hgt = 1.75 + camDistShown * 0.2;
-    let cy = Math.max(back.y, p.y - 0.5) + hgt;
-    cy = Math.max(cy, ground.height(back.x, back.z) + 1.2);
-    if (!camPos.set) Object.assign(camPos, { x: back.x, y: cy, z: back.z, set: true });
+    let cy = Math.max(behind.y, p.y - 0.5) + hgt;
+    cy = Math.max(cy, ground.height(behind.x, behind.z) + 1.2);
+    if (!camPos.set) Object.assign(camPos, { x: behind.x, y: cy, z: behind.z, set: true });
     const kc = k(0.18);
-    camPos.x += (back.x - camPos.x) * kc; camPos.y += (cy - camPos.y) * kc; camPos.z += (back.z - camPos.z) * kc;
+    camPos.x += (behind.x - camPos.x) * kc; camPos.y += (cy - camPos.y) * kc; camPos.z += (behind.z - camPos.z) * kc;
     camera.position.set(camPos.x, camPos.y, camPos.z);
     const look = pathPoint(path, shown + 8 + camDistShown * 0.6, LANE * 0.5);
     camera.lookAt(lerp(p.x, look.x, 0.6), lerp(p.y + 1.1, look.y + 1.2, 0.5), lerp(p.z, look.z, 0.6));
@@ -692,6 +706,9 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     const t0 = performance.now();
     while (buildQueue.length && performance.now() - t0 < 6) buildOne(buildQueue[0]);
 
+    renderer.clear();
+    renderer.render(back, camera);
+    renderer.clearDepth();
     renderer.render(scene, camera);
   }
 
@@ -729,7 +746,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
       destroyed = true;
       cancelAnimationFrame(raf);
       if (!renderer) return;
-      scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      for (const sc of [scene, back]) sc.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
       for (const d of disposables) d.dispose?.();
       rider?.dispose(); ghostRider?.dispose();
       renderer.dispose();
