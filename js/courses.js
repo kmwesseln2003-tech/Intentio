@@ -1,15 +1,16 @@
 // Courses: GPX import, course list in Setup, and the course ride screen.
-import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796574482';
-import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796574482';
-import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796574482';
-import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796574482';
-import { formatTime } from './workouts.js?v=1796574482';
-import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796574482';
-import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796574482';
-import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796574482';
-import { unlock, say, beep } from './audio.js?v=1796574482';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796574482';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796574482';
+import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796582291';
+import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796582291';
+import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796582291';
+import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796582291';
+import { formatTime } from './workouts.js?v=1796582291';
+import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796582291';
+import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796582291';
+import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796582291';
+import { unlock, say, beep } from './audio.js?v=1796582291';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796582291';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796582291';
+import { loadKit } from './kit.js?v=1796582291';
 
 const $ = (id) => document.getElementById(id);
 const OPTS_KEY = 'intentio.courseOptions';
@@ -294,6 +295,7 @@ export function setupCourses(deps) {
       color: userLook(users[me] ?? { name: '?' }, me).color,
       time: store.get('intentio.worldTime') || 'auto',
       weather: store.get('intentio.worldWeather') || 'clear',
+      kit: loadKit(),
       bots: store.get('intentio.worldBots') !== 'off',
       onZoom: (m, z) => { viewPrefs.zoom = { ...viewPrefs.zoom, [m]: z }; saveViewPrefs(); },
     });

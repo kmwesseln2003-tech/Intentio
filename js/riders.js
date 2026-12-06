@@ -1,9 +1,10 @@
 // Rider screen (opened from the rider chip in the header): who's riding, their
 // profile settings and stats, and the list of riders on this device.
-import { listUsers, currentUser, switchUser, addUser, renameUser, removeUser, updateUser, userLook, MAIN, rideUser, AVATARS, AVATAR_COLORS } from './users.js?v=1796574482';
-import { listRidesFull, deleteRide, POWER_ZONES } from './rides.js?v=1796574482';
-import { loadProfile, distanceText, elevText, LB_PER_KG } from './profile.js?v=1796574482';
-import { hrZoneRanges } from './zones.js?v=1796574482';
+import { listUsers, currentUser, switchUser, addUser, renameUser, removeUser, updateUser, userLook, MAIN, rideUser, AVATARS, AVATAR_COLORS } from './users.js?v=1796582291';
+import { listRidesFull, deleteRide, POWER_ZONES } from './rides.js?v=1796582291';
+import { loadProfile, distanceText, elevText, LB_PER_KG } from './profile.js?v=1796582291';
+import { hrZoneRanges } from './zones.js?v=1796582291';
+import { loadKit, saveKit, KIT_OPTIONS, kitPreview } from './kit.js?v=1796582291';
 
 const $ = (id) => document.getElementById(id);
 
@@ -151,7 +152,38 @@ export function setupRiders({ isRiding, onShowRider }) {
     });
   }
 
-  function refresh() { renderChip(); renderHero(); renderPicker(); renderProfileExtras(); renderList(); }
+  // Bike and kit: colour rows plus a turning 3D preview (three.js loads only once the panel is on screen).
+  let preview = null;
+  const kitColor = () => userLook(me(), indexOf(me().id)).color;
+  function renderKit() {
+    const kit = loadKit();
+    const rows = $('kit-rows');
+    rows.innerHTML = '';
+    for (const [part, { label, colors }] of Object.entries(KIT_OPTIONS)) {
+      const row = document.createElement('div');
+      row.className = 'kit-row';
+      row.innerHTML = `<span class="kit-k">${label}</span>`;
+      for (const c of colors) {
+        const b = document.createElement('button');
+        b.className = `ap-color${kit[part] === c ? ' on' : ''}`;
+        b.style.background = c;
+        b.setAttribute('aria-label', `${label} colour`);
+        b.addEventListener('click', () => { saveKit({ ...loadKit(), [part]: c }); renderKit(); });
+        row.append(b);
+      }
+      rows.append(row);
+    }
+    preview?.rebuild(kitColor(), kit);
+  }
+  new IntersectionObserver((entries, obs) => {
+    if (!entries.some((e) => e.isIntersecting)) return;
+    obs.disconnect();
+    preview = kitPreview($('kit-preview'));
+    preview.rebuild(kitColor(), loadKit());
+    preview.ready.catch(() => { $('kit-preview').hidden = true; });
+  }).observe($('kit-preview'));
+
+  function refresh() { renderChip(); renderHero(); renderPicker(); renderProfileExtras(); renderKit(); renderList(); }
   async function load() {
     try { rides = (await listRidesFull({ allRiders: true })).map(({ samples, ...r }) => r); } catch { rides = []; }
     refresh();
