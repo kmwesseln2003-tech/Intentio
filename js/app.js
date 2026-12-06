@@ -1,17 +1,18 @@
-import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796585718';
-import { clampTarget } from './control.js?v=1796585718';
-import { setupPlayer } from './player.js?v=1796585718';
-import { renderProgress } from './progressview.js?v=1796585718';
-import { setupBackup } from './backup.js?v=1796585718';
-import { renderHistory, exportFit } from './history.js?v=1796585718';
-import { hrZone, HR_ZONES } from './zones.js?v=1796585718';
-import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG } from './profile.js?v=1796585718';
-import { drawLive, zoneColor } from './chart.js?v=1796585718';
-import { setupCourses } from './courses.js?v=1796585718';
-import { showRideDetail, hideRideDetail } from './detail.js?v=1796585718';
-import { store } from './users.js?v=1796585718';
-import { animateNumber } from './ui.js?v=1796585718';
-import { setupRiders } from './riders.js?v=1796585718';
+import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796586730';
+import { clampTarget } from './control.js?v=1796586730';
+import { setupPlayer } from './player.js?v=1796586730';
+import { renderProgress } from './progressview.js?v=1796586730';
+import { setupBackup } from './backup.js?v=1796586730';
+import { renderHistory, exportFit } from './history.js?v=1796586730';
+import { hrZone, HR_ZONES } from './zones.js?v=1796586730';
+import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG } from './profile.js?v=1796586730';
+import { drawLive, zoneColor } from './chart.js?v=1796586730';
+import { setupCourses } from './courses.js?v=1796586730';
+import { showRideDetail, hideRideDetail } from './detail.js?v=1796586730';
+import { store } from './users.js?v=1796586730';
+import { animateNumber } from './ui.js?v=1796586730';
+import { setupRiders } from './riders.js?v=1796586730';
+import { GFX, GFX_KEY, GFX_FPS_KEY } from './worldview.js?v=1796586730';
 
 let profile = loadProfile();
 let lowCadenceSince = null;
@@ -428,3 +429,14 @@ document.querySelectorAll('[data-diag]').forEach((b) => b.addEventListener('clic
     out.textContent += ` failed: ${describeError(err)} ${raw}`;
   }
 }));
+
+// World graphics (Settings tab): quality level and an optional frame-rate readout, per device.
+{
+  const sel = document.getElementById('gfx');
+  for (const [v, label] of Object.entries(GFX)) sel.add(new Option(label, v));
+  sel.value = GFX[localStorage.getItem(GFX_KEY)] ? localStorage.getItem(GFX_KEY) : 'auto';
+  sel.addEventListener('change', () => localStorage.setItem(GFX_KEY, sel.value));
+  const fps = document.getElementById('gfx-fps');
+  fps.checked = localStorage.getItem(GFX_FPS_KEY) === 'on';
+  fps.addEventListener('change', () => localStorage.setItem(GFX_FPS_KEY, fps.checked ? 'on' : 'off'));
+}

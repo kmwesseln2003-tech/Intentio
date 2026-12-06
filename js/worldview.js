@@ -7,22 +7,25 @@
 import {
   buildPath, pathPoint, roadIndex, terrain, spreadField, scatter, noiseForest, forestFromColor, isWaterColor, urbanFromColor, noiseUrban,
   curvatureAt, smoothstep, lerp, fbm, hash, ROAD_HALF,
-} from './world.js?v=1796585718';
-import { demTiles, colorTiles } from './geodata.js?v=1796585718';
-import { makeRider } from './avatar.js?v=1796585718';
-import { detectClimbs, speedForPower } from './race.js?v=1796585718';
-import { gradeAt } from './course.js?v=1796585718';
+} from './world.js?v=1796586730';
+import { demTiles, colorTiles } from './geodata.js?v=1796586730';
+import { makeRider } from './avatar.js?v=1796586730';
+import { detectClimbs, speedForPower } from './race.js?v=1796586730';
+import { gradeAt } from './course.js?v=1796586730';
 
 let threePromise = null;
 export const loadThree = () => (threePromise ??= import('../vendor/three/three.module.min.js').catch((err) => { threePromise = null; throw err; }));
 
 const TILE = 200;          // terrain tile size (m)
 const SEG = 32;            // grid cells per tile side (6.25 m)
-const VIEW = 1400;         // terrain drawn this far ahead (m)
 const LANE = 1.7;          // you ride this far right of the centre line
 const ROAD_CHUNK = 40;     // road points per road mesh (400 m)
 const FAR_SIZE = 16000, FAR_SEG = 72; // horizon terrain around you
 const SUN = [0.45, 0.62, -0.64];
+
+// World graphics setting for this device (Settings tab).
+export const GFX_KEY = 'intentio.gfx', GFX_FPS_KEY = 'intentio.gfxFps';
+export const GFX = { auto: 'Auto (adjusts to keep it smooth)', high: 'High', medium: 'Medium', low: 'Low (30 fps, shorter view)' };
 
 export const DEFAULT_WORLD_ZOOM = 6.5; // chase camera distance (m)
 
@@ -102,8 +105,23 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
   const disposables = [];
   // Adaptive quality, as in the map view.
   const DPR = Math.min(window.devicePixelRatio || 1, 2);
-  const LEVELS = [{ ratio: DPR, frameMs: 15 }, { ratio: Math.min(DPR, 1.5), frameMs: 15 }, { ratio: 1, frameMs: 15 }, { ratio: 1, frameMs: 32 }];
-  let level = 0, perfStart = 0, perfFrames = 0, perfSlow = 0;
+  // Graphics levels: pixel ratio, how far ahead terrain is drawn, tree spacing, frame cap.
+  const LEVELS = [
+    { ratio: DPR, view: 1400, spacing: 10, frameMs: 15 },
+    { ratio: Math.min(DPR, 1.5), view: 1000, spacing: 12, frameMs: 15 },
+    { ratio: 1, view: 800, spacing: 14, frameMs: 15 },
+    { ratio: 1, view: 650, spacing: 16, frameMs: 32 },
+  ];
+  // Setting (this device): auto steps down on sustained slow frames and back up when there's room.
+  const gfx = GFX[localStorage.getItem(GFX_KEY)] ? localStorage.getItem(GFX_KEY) : 'auto';
+  const touch = matchMedia?.('(pointer: coarse)').matches;
+  const topLevel = gfx === 'high' ? 0 : gfx === 'medium' ? 1 : gfx === 'low' ? 3 : touch ? 1 : 0;
+  let level = topLevel, perfStart = 0, perfFrames = 0, perfSlow = 0, perfFast = 0;
+  let VIEW = LEVELS[level].view;
+  const showFps = localStorage.getItem(GFX_FPS_KEY) === 'on';
+  let fpsEl = null;
+  const sceneryJobs = []; // trees and houses for built tiles, done in later frames
+  const perfLog = { tiles: [] }; // testing: tile build times (ms)
 
   // ---------- data ----------
   const latlon = (x, z) => proj.toLatLon(x, z);
@@ -400,9 +418,13 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
       const k = Math.min(N - 1, Math.max(0, gz)) * N + Math.min(N - 1, Math.max(0, gx));
       return water[k] || (real && H[k] > 2500);
     };
-    const items = scatter(x0, z0, TILE, { index: local, forest, urban, seed: path.seed, spacing: 10, skip });
-    const trees = sceneryMesh(items, hAt, x0, z0);
-    if (trees) group.add(trees);
+    // Trees and houses are a separate job in a later frame, so one tile never costs a long frame.
+    group.userData.scenery = () => {
+      if (!group.parent) return; // tile already dropped
+      const items = scatter(x0, z0, TILE, { index: local, forest, urban, seed: path.seed, spacing: LEVELS[level].spacing, skip });
+      const trees = sceneryMesh(items, hAt, x0, z0);
+      if (trees) group.add(trees);
+    };
     return group;
   }
 
@@ -790,6 +812,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
       b.tag.visible = gap > 2;
       if (far || inCam) continue;
       placeOnRoad(b.rider.group, b.d, b.lane, 0, b.yaw ??= {});
+      b.rider.setDetail?.(Math.abs(gap) < 45);
       b.rider.update(dt, { cadence: b.v > 1 ? 88 : 0, speedMps: b.v });
     }
   }
@@ -910,7 +933,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     if (!real) ground = terrain(path, index);
 
     renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(LEVELS[0].ratio);
+    renderer.setPixelRatio(LEVELS[level].ratio);
     renderer.setSize(container.clientWidth || 300, container.clientHeight || 200);
     renderer.domElement.className = 'wv-canvas';
     container.append(renderer.domElement);
@@ -962,9 +985,11 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     const near = buildQueue.filter((t) => t.pri < 500);
     if (real) await Promise.race([Promise.all(near.map((t) => new Promise((r) => { const iv = setInterval(() => { if (t.state !== 'fetching') { clearInterval(iv); r(); } }, 50); }))), new Promise((r) => setTimeout(r, 6000))]);
     for (const t of buildQueue.filter((q) => q.pri < 500)) buildOne(t);
+    while (sceneryJobs.length) sceneryJobs.shift()();
+    if (showFps) { fpsEl = document.createElement('div'); fpsEl.className = 'wv-fps'; container.append(fpsEl); }
     buildFar(p0.x, p0.z);
     if (destroyed) return;
-    if (new URLSearchParams(location.search).has('demo')) window.intentioWorld = { get bots() { return bots.map((b) => [b.cfg.name, Math.round(b.d), b.v.toFixed(1), b.rider.group.visible]); }, scene, back, camera, renderer, path, real, get shown() { return shown; }, jump(d) { jumpBy = d - dist; dist = shown = d; camPos.set = false; },
+    if (new URLSearchParams(location.search).has('demo')) window.intentioWorld = { get bots() { return bots.map((b) => [b.cfg.name, Math.round(b.d), b.v.toFixed(1), b.rider.group.visible]); }, scene, back, camera, renderer, path, real, get shown() { return shown; }, perfLog, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; }, jump(d) { jumpBy = d - dist; dist = shown = d; camPos.set = false; },
       // Testing: how far the ground mesh sits above the road surface at distance d (positive = ground pokes through).
       probe(d, lane = LANE) {
         const ray = new THREE.Raycaster(), p = pathPoint(path, d, lane);
@@ -980,8 +1005,11 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     buildQueue = buildQueue.filter((q) => q !== t);
     if (tiles.get(`${t.i},${t.j}`) !== t || t.state === 'ready') return;
     try {
+      const t0 = performance.now();
       t.mesh = buildTile(t.i, t.j);
+      perfLog.tiles.push(performance.now() - t0);
       scene.add(t.mesh);
+      if (t.mesh.userData.scenery) sceneryJobs.push(t.mesh.userData.scenery);
     } catch (err) { console.warn('World tile failed', err); }
     t.state = 'ready';
   }
@@ -1012,8 +1040,13 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     perfFrames++;
     if (now - perfStart > 3000) {
       const fps = (perfFrames * 1000) / (now - perfStart);
-      perfSlow = fps < (1000 / LEVELS[level].frameMs) * 0.7 ? perfSlow + 1 : 0;
-      if (perfSlow >= 2 && level < LEVELS.length - 1) { level++; perfSlow = 0; renderer.setPixelRatio(LEVELS[level].ratio); resize(); }
+      const target = 1000 / LEVELS[level].frameMs;
+      perfSlow = fps < target * 0.7 ? perfSlow + 1 : 0;
+      perfFast = fps > target * 0.92 ? perfFast + 1 : 0;
+      const setLevel = (l) => { level = l; perfSlow = perfFast = 0; VIEW = LEVELS[l].view; renderer.setPixelRatio(LEVELS[l].ratio); resize(); };
+      if (gfx === 'auto' && perfSlow >= 2 && level < LEVELS.length - 1) setLevel(level + 1);
+      else if (gfx === 'auto' && perfFast >= 10 && level > topLevel) setLevel(level - 1); // 30 s of headroom: step back up
+      if (fpsEl) fpsEl.textContent = `${Math.round(fps)} fps · ${['high', 'medium', 'medium-low', 'low'][level]}${gfx === 'auto' ? ' (auto)' : ''}`;
       perfStart = now; perfFrames = 0;
     }
 
@@ -1062,7 +1095,9 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     }
     // Build tiles within a small time budget so the ride never stutters.
     const t0 = performance.now();
-    while (buildQueue.length && performance.now() - t0 < 6) buildOne(buildQueue[0]);
+    while ((buildQueue.length || sceneryJobs.length) && performance.now() - t0 < 5) {
+      if (sceneryJobs.length && (!buildQueue.length || buildQueue[0].pri > 300)) sceneryJobs.shift()(); else buildOne(buildQueue[0]);
+    }
 
     renderer.clear();
     renderer.render(back, camera);
@@ -1116,6 +1151,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
       renderer.dispose();
       renderer.forceContextLoss?.();
       renderer.domElement.remove();
+      fpsEl?.remove();
       renderer = null;
     },
   };

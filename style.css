@@ -630,3 +630,5 @@ body.pw-full .pw-mets { display: flex; position: absolute; left: 50%; transform:
 .pw-met span { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: #b8c0cc; }
 .pw-met.pw-power b { color: #fb923c; } .pw-met.pw-hr b { color: #f87171; }
 .pw-m-btn { align-self: stretch; padding: 0 18px; font-size: 1rem; }
+
+.wv-fps { position: absolute; left: 50%; transform: translateX(-50%); top: 6px; z-index: 4; padding: 2px 8px; border-radius: 8px; background: rgba(0,0,0,0.55); color: #a7f3d0; font: 600 11px ui-monospace, Menlo, monospace; pointer-events: none; }
