@@ -83,6 +83,8 @@ the ride uses the elevation profile.
   Set your weight in Setup for better predictions.
 - **Ghost:** your fastest earlier ride of the same course rides along (grey dot on the map and profiles),
   with the time gap shown.
+- **Riders** (Setup → Riders, or tap the name in the header): each rider has their own settings, workouts,
+  rides, progress and ghosts. Courses are shared. Your data from before riders existed is "Rider 1".
 - **Audio cues** (Setup → Audio cues): spoken heads-up 10 s before each workout interval and before each
   climb, plus beeps. Works in Bluefy after you tap Start.
 
