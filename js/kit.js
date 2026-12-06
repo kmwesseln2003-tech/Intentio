@@ -1,9 +1,9 @@
 // Your rider's look in the 3D world: bike, helmet, shorts and skin colours
 // (the jersey follows your rider colour). Saved per rider. The Rider tab shows
 // a small turning preview.
-import { store } from './users.js?v=1796585153';
-import { loadThree } from './worldview.js?v=1796585153';
-import { makeRider } from './avatar.js?v=1796585153';
+import { store } from './users.js?v=1796585718';
+import { loadThree } from './worldview.js?v=1796585718';
+import { makeRider } from './avatar.js?v=1796585718';
 
 const KEY = 'intentio.kit';
 export const KIT_DEFAULT = { frame: '#2b2f36', helmet: '#f4f5f7', shorts: '#16181c', skin: '#e0ac84' };

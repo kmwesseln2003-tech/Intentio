@@ -619,3 +619,14 @@ body.hud-editing .hud::before { content: ''; position: absolute; inset: 0; backg
 body.cp-full.hud-no-figs #cp-map-wrap .cp-overlay, body.cp-full.hud-no-ahead #cp-map-wrap .cp-m-ahead,
 body.cp-full.hud-no-chart #cp-map-wrap .cp-m-chart, body.cp-full.hud-no-map #cp-minimap { display: none !important; }
 #cp-layout { white-space: nowrap; align-items: center; justify-content: center; }
+
+/* Full-screen World in workouts, free rides and bot races */
+.pw-mets { display: none; }
+body.pw-full { overflow: hidden; }
+body.pw-full .pw-wrap { position: fixed; inset: 0; height: auto; z-index: 60; margin: 0; border-radius: 0; }
+body.pw-full .pw-mets { display: flex; position: absolute; left: 50%; transform: translateX(-50%); bottom: max(14px, env(safe-area-inset-bottom)); z-index: 4; gap: 8px; align-items: stretch; }
+.pw-met { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 96px; padding: 6px 14px; border-radius: 12px; background: rgba(11, 14, 20, 0.72); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.pw-met b { font-size: clamp(1.8rem, 4.6vw, 3.2rem); line-height: 1.05; font-variant-numeric: tabular-nums; color: #fff; }
+.pw-met span { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: #b8c0cc; }
+.pw-met.pw-power b { color: #fb923c; } .pw-met.pw-hr b { color: #f87171; }
+.pw-m-btn { align-self: stretch; padding: 0 18px; font-size: 1rem; }
