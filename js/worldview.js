@@ -7,9 +7,9 @@
 import {
   buildPath, pathPoint, roadIndex, terrain, spreadField, scatter, noiseForest, forestFromColor, isWaterColor,
   curvatureAt, smoothstep, lerp, fbm, hash, ROAD_HALF,
-} from './world.js?v=1796573503';
-import { demTiles, colorTiles } from './geodata.js?v=1796573503';
-import { makeRider } from './avatar.js?v=1796573503';
+} from './world.js?v=1796573673';
+import { demTiles, colorTiles } from './geodata.js?v=1796573673';
+import { makeRider } from './avatar.js?v=1796573673';
 
 let threePromise = null;
 const loadThree = () => (threePromise ??= import('../vendor/three/three.module.min.js').catch((err) => { threePromise = null; throw err; }));
@@ -387,11 +387,9 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     const v0 = ((a * path.step) / 12) % 1;
     for (let k = 0; k < n; k++) {
       const i = a + k;
-      // Cross-section from the direction over ±40 m, so tight GPS wiggles don't fold the road.
-      let tx = 0, tz = 0;
-      for (let j = Math.max(0, i - 4); j <= Math.min(path.n - 1, i + 4); j++) { tx += path.tx[j]; tz += path.tz[j]; }
-      const L = Math.hypot(tx, tz) || 1;
-      const rx = -tz / L, rz = tx / L;
+      // Cross-sections square to the (smoothed) centre line, exactly like pathPoint(),
+      // so the rider's wheels sit on the surface even on steep, twisty climbs.
+      const rx = -path.tz[i], rz = path.tx[i];
       const x = path.x[i] - ox, y = path.y[i] - oy + 0.06, z = path.z[i] - oz;
       pos.set([x - rx * ROAD_HALF, y, z - rz * ROAD_HALF, x + rx * ROAD_HALF, y, z + rz * ROAD_HALF], k * 6);
       nor.set([0, 1, 0, 0, 1, 0], k * 6);
@@ -663,10 +661,12 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     const target = Math.min(path.distance, dist + ahead);
     shown += (target - shown) * (Math.abs(target - shown) > 200 ? 1 : k(0.35));
 
+    // Stand the bike on its two wheel contact points (±0.5 m), pitched to the road.
     const p = pathPoint(path, shown, LANE);
-    const q = pathPoint(path, shown + 2.5, LANE);
-    rider.group.position.set(p.x, p.y + 0.04, p.z);
-    rider.group.lookAt(q.x, q.y + 0.04, q.z);
+    const wr = pathPoint(path, shown - 0.5, LANE), wf = pathPoint(path, shown + 0.5, LANE);
+    const ry = (wr.y + wf.y) / 2 + 0.06;
+    rider.group.position.set(p.x, ry, p.z);
+    rider.group.lookAt(p.x + (wf.x - wr.x) * 3, ry + (wf.y - wr.y) * 3, p.z + (wf.z - wr.z) * 3);
     const v = speed;
     const wantLean = Math.max(-0.35, Math.min(0.35, Math.atan((v * v * curvatureAt(path, shown + 3)) / 9.81)));
     lean += (wantLean - lean) * k(0.12);
@@ -675,9 +675,10 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
 
     if (ghostDist !== null) {
       if (!ghostRider) { ghostRider = makeRider(THREE, { ghost: true }); scene.add(ghostRider.group); }
-      const g = pathPoint(path, ghostDist, LANE - 1.4), g2 = pathPoint(path, ghostDist + 2.5, LANE - 1.4);
-      ghostRider.group.position.set(g.x, g.y + 0.04, g.z);
-      ghostRider.group.lookAt(g2.x, g2.y + 0.04, g2.z);
+      const g = pathPoint(path, ghostDist, LANE - 1.4), g1 = pathPoint(path, ghostDist - 0.5, LANE - 1.4), g2 = pathPoint(path, ghostDist + 0.5, LANE - 1.4);
+      const gy = (g1.y + g2.y) / 2 + 0.06;
+      ghostRider.group.position.set(g.x, gy, g.z);
+      ghostRider.group.lookAt(g.x + (g2.x - g1.x) * 3, gy + (g2.y - g1.y) * 3, g.z + (g2.z - g1.z) * 3);
       ghostRider.update(dt, { cadence: null, speedMps: v });
     } else if (ghostRider) { ghostRider.dispose(); ghostRider = null; }
 
