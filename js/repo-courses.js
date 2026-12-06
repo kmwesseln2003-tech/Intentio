@@ -1,7 +1,7 @@
 // Course library: GPX files committed to the repo's courses/ folder, served by
 // GitHub Pages next to the app. The folder is listed through GitHub's public API.
-import { parseGpx, buildCourse } from './course.js?v=1796574197';
-import { saveCourse, getCourse } from './rides.js?v=1796574197';
+import { parseGpx, buildCourse } from './course.js?v=1796574250';
+import { saveCourse, getCourse } from './rides.js?v=1796574250';
 
 // Bump the prefix when the processed-course format changes, so cached copies are rebuilt.
 export const repoCourseId = (item) => `repo2-${item.sha}`;

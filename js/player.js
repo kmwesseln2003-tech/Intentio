@@ -1,18 +1,18 @@
 // Workout picker and player screen.
-import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796574197';
-import { NORWEGIAN } from './library-norwegian.js?v=1796574197';
-import { TRI } from './library-tri.js?v=1796574197';
-import { LIBRARY } from './library.js?v=1796574197';
-import { flash } from './ui.js?v=1796574197';
-import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796574197';
-import { powerBests } from './progress.js?v=1796574197';
-import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796574197';
-import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796574197';
-import { loadProfile, saveProfile } from './profile.js?v=1796574197';
-import { unlock, beep, say, spokenDuration } from './audio.js?v=1796574197';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796574197';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796574197';
-import { createWorldView, TIMES, TIME_LABELS } from './worldview.js?v=1796574197';
+import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796574250';
+import { NORWEGIAN } from './library-norwegian.js?v=1796574250';
+import { TRI } from './library-tri.js?v=1796574250';
+import { LIBRARY } from './library.js?v=1796574250';
+import { flash } from './ui.js?v=1796574250';
+import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796574250';
+import { powerBests } from './progress.js?v=1796574250';
+import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796574250';
+import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796574250';
+import { loadProfile, saveProfile } from './profile.js?v=1796574250';
+import { unlock, beep, say, spokenDuration } from './audio.js?v=1796574250';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796574250';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796574250';
+import { createWorldView, TIMES, TIME_LABELS } from './worldview.js?v=1796574250';
 
 const $ = (id) => document.getElementById(id);
 const CUSTOM_KEY = 'intentio.workouts';

@@ -7,11 +7,11 @@
 import {
   buildPath, pathPoint, roadIndex, terrain, spreadField, scatter, noiseForest, forestFromColor, isWaterColor, urbanFromColor, noiseUrban,
   curvatureAt, smoothstep, lerp, fbm, hash, ROAD_HALF,
-} from './world.js?v=1796574197';
-import { demTiles, colorTiles } from './geodata.js?v=1796574197';
-import { makeRider } from './avatar.js?v=1796574197';
-import { detectClimbs, speedForPower } from './race.js?v=1796574197';
-import { gradeAt } from './course.js?v=1796574197';
+} from './world.js?v=1796574250';
+import { demTiles, colorTiles } from './geodata.js?v=1796574250';
+import { makeRider } from './avatar.js?v=1796574250';
+import { detectClimbs, speedForPower } from './race.js?v=1796574250';
+import { gradeAt } from './course.js?v=1796574250';
 
 let threePromise = null;
 const loadThree = () => (threePromise ??= import('../vendor/three/three.module.min.js').catch((err) => { threePromise = null; throw err; }));
@@ -72,6 +72,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
   let timeMode = time;
   let bots = [];        // { cfg, d, rider, tag }
   let showBots = botsOn;
+  let mini = null, miniAt = 0, miniBase = null;
   const lights = [];
   let THREE, renderer, scene, back, camera, sky, rider, ghostRider = null, sunLight;
   let path, index, ground, proj = null;
@@ -692,6 +693,43 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     }
   }
 
+  // ---------- mini map ----------
+  // The whole route from above (north up), the part you've ridden in orange, you and the pacers as dots.
+  function drawMini() {
+    const c = mini, dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = c.clientWidth, H = c.clientHeight;
+    if (!W || !H) return;
+    if (c.width !== Math.round(W * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); miniBase = null; }
+    const g = c.getContext('2d');
+    if (!miniBase) {
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (let i = 0; i < path.n; i++) { x0 = Math.min(x0, path.x[i]); x1 = Math.max(x1, path.x[i]); z0 = Math.min(z0, path.z[i]); z1 = Math.max(z1, path.z[i]); }
+      const k = Math.min((W - 16) / (x1 - x0 || 1), (H - 16) / (z1 - z0 || 1));
+      const ox = (W - (x1 - x0) * k) / 2 - x0 * k, oz = (H - (z1 - z0) * k) / 2 - z0 * k;
+      miniBase = { k, ox, oz, step: Math.max(1, Math.floor(path.n / 600)) };
+    }
+    const { k, ox, oz, step } = miniBase;
+    const X = (x) => (x * k + ox) * dpr, Z = (z) => (z * k + oz) * dpr;
+    g.clearRect(0, 0, c.width, c.height);
+    const line = (from, to, color, width) => {
+      g.strokeStyle = color; g.lineWidth = width * dpr; g.lineJoin = 'round'; g.lineCap = 'round';
+      g.beginPath();
+      for (let i = from; i <= to; i += step) (i === from ? g.moveTo(X(path.x[i]), Z(path.z[i])) : g.lineTo(X(path.x[i]), Z(path.z[i])));
+      g.lineTo(X(path.x[to]), Z(path.z[to]));
+      g.stroke();
+    };
+    const me = Math.min(path.n - 1, Math.round(shown / path.step));
+    line(0, path.n - 1, 'rgba(255,255,255,0.55)', 3);
+    if (me > 0) line(0, me, '#f97316', 3);
+    const dot = (d, color, r) => {
+      const q = pathPoint(path, d);
+      g.fillStyle = color; g.strokeStyle = '#fff'; g.lineWidth = 1.5 * dpr;
+      g.beginPath(); g.arc(X(q.x), Z(q.z), r * dpr, 0, Math.PI * 2); g.fill(); g.stroke();
+    };
+    for (const b of bots) dot(b.d, b.cfg.color, 3);
+    dot(shown, color, 5);
+  }
+
   // ---------- time of day ----------
   function applyTime(mode) {
     timeMode = mode;
@@ -842,6 +880,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
       ghostRider.update(dt, { cadence: null, speedMps: v });
     } else if (ghostRider) { ghostRider.dispose(); ghostRider = null; }
     updateBots(dt);
+    if (mini && now - miniAt > 500) { miniAt = now; drawMini(); }
 
     // Chase camera: on the road behind you, a little above, looking past you up the road.
     camDistShown += (camDist - camDistShown) * k(0.2);
@@ -900,6 +939,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     setGhost(d) { ghostDist = d ?? null; },
     setTime(mode) { applyTime(mode); },
     setBots(on) { showBots = on; },
+    setMinimap(canvas) { mini = canvas; miniBase = null; },
     setBottomInset(px) { bottomInset = px; resize(); },
     resize,
     zoomBy(delta) {

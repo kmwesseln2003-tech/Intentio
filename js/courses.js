@@ -1,15 +1,15 @@
 // Courses: GPX import, course list in Setup, and the course ride screen.
-import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796574197';
-import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796574197';
-import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796574197';
-import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796574197';
-import { formatTime } from './workouts.js?v=1796574197';
-import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796574197';
-import { createWorldView, TIMES, TIME_LABELS } from './worldview.js?v=1796574197';
-import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796574197';
-import { unlock, say, beep } from './audio.js?v=1796574197';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796574197';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796574197';
+import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796574250';
+import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796574250';
+import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796574250';
+import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796574250';
+import { formatTime } from './workouts.js?v=1796574250';
+import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796574250';
+import { createWorldView, TIMES, TIME_LABELS } from './worldview.js?v=1796574250';
+import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796574250';
+import { unlock, say, beep } from './audio.js?v=1796574250';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796574250';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796574250';
 
 const $ = (id) => document.getElementById(id);
 const OPTS_KEY = 'intentio.courseOptions';
@@ -297,6 +297,7 @@ export function setupCourses(deps) {
       onZoom: (m, z) => { viewPrefs.zoom = { ...viewPrefs.zoom, [m]: z }; saveViewPrefs(); },
     });
     view = v;
+    v.setMinimap?.($('cp-minimap'));
     if (full) requestAnimationFrame(() => v.setBottomInset(metricsInset()));
     if (run) render();
     v.ready.then(() => { if (view === v) mapMsg(''); }).catch((err) => {
