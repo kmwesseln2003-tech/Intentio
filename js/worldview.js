@@ -5,11 +5,13 @@
 // points, or with no connection, get a made-up world. No API keys.
 // Same controller shape as courseview.js, so the course screen can swap them.
 import {
-  buildPath, pathPoint, roadIndex, terrain, spreadField, scatter, noiseForest, forestFromColor, isWaterColor,
+  buildPath, pathPoint, roadIndex, terrain, spreadField, scatter, noiseForest, forestFromColor, isWaterColor, urbanFromColor, noiseUrban,
   curvatureAt, smoothstep, lerp, fbm, hash, ROAD_HALF,
-} from './world.js?v=1796573673';
-import { demTiles, colorTiles } from './geodata.js?v=1796573673';
-import { makeRider } from './avatar.js?v=1796573673';
+} from './world.js?v=1796574482';
+import { demTiles, colorTiles } from './geodata.js?v=1796574482';
+import { makeRider } from './avatar.js?v=1796574482';
+import { detectClimbs, speedForPower } from './race.js?v=1796574482';
+import { gradeAt } from './course.js?v=1796574482';
 
 let threePromise = null;
 const loadThree = () => (threePromise ??= import('../vendor/three/three.module.min.js').catch((err) => { threePromise = null; throw err; }));
@@ -24,6 +26,39 @@ const SUN = [0.45, 0.62, -0.64];
 
 export const DEFAULT_WORLD_ZOOM = 6.5; // chase camera distance (m)
 
+// Times of day: sky gradient (linear RGB), sun height (degrees), lights and fog.
+const LOOKS = {
+  day: { top: [0.13, 0.42, 0.86], mid: [0.45, 0.70, 0.95], hor: [0.80, 0.89, 0.96], glow: [1, 0.92, 0.75], sunEl: 38,
+    hemi: [0xd8ecff, 0x5d6b45, 1.25], light: [0xfff1d8, 2.1], cloud: '#c9d6e6' },
+  golden: { top: [0.10, 0.24, 0.60], mid: [0.52, 0.52, 0.68], hor: [1.0, 0.66, 0.40], glow: [1, 0.62, 0.30], sunEl: 9,
+    hemi: [0xffd6a8, 0x4d4432, 0.9], light: [0xffb46e, 2.2], cloud: '#e0a27c', fog: 0.0003 },
+  dusk: { top: [0.03, 0.05, 0.18], mid: [0.24, 0.14, 0.33], hor: [0.80, 0.36, 0.28], glow: [1, 0.45, 0.25], sunEl: 2,
+    hemi: [0xa290c0, 0x3a3040, 0.62], light: [0xff8c52, 1.1], cloud: '#7c4c66', cloudColor: '#d8b0b8', fog: 0.00034, stars: 0.4 },
+  night: { top: [0.004, 0.008, 0.03], mid: [0.02, 0.035, 0.09], hor: [0.07, 0.10, 0.18], glow: [0.5, 0.6, 0.9], sunEl: 34,
+    hemi: [0x7088c0, 0x202838, 0.5], light: [0xb0c0ff, 0.55], cloud: '#1e2638', cloudColor: '#56607a', fog: 0.0004, stars: 1 },
+};
+export const TIMES = ['auto', 'day', 'golden', 'dusk', 'night'];
+export const TIME_LABELS = { auto: '🕒 Now', day: '☀️ Day', golden: '🌅 Golden', dusk: '🌆 Dusk', night: '🌙 Night' };
+// Weather: greys the sky, thickens the fog, dims the sun; rain adds falling streaks.
+export const WEATHERS = ['clear', 'cloudy', 'fog', 'rain'];
+export const WEATHER_LABELS = { clear: '🌤️ Clear', cloudy: '☁️ Cloudy', fog: '🌫️ Fog', rain: '🌧️ Rain' };
+const WEATHER = {
+  clear: { grey: 0, fog: 1, sun: 1, glow: 1 },
+  cloudy: { grey: 0.55, fog: 1.6, sun: 0.45, glow: 0.25 },
+  fog: { grey: 0.85, fog: 14, sun: 0.35, glow: 0.1, hideClouds: true },
+  rain: { grey: 0.7, fog: 3.2, sun: 0.3, glow: 0.05, rain: true },
+};
+/** 'auto' follows the clock: golden around 7 am and 6 pm, dusk after, night late. */
+export function resolveTime(mode, now = new Date()) {
+  if (mode !== 'auto') return LOOKS[mode] ? mode : 'day';
+  const h = now.getHours() + now.getMinutes() / 60;
+  if (h >= 6 && h < 7.5) return 'golden';
+  if (h >= 7.5 && h < 17.5) return 'day';
+  if (h >= 17.5 && h < 19) return 'golden';
+  if (h >= 19 && h < 20.5) return 'dusk';
+  return 'night';
+}
+
 // sRGB byte → linear float, for vertex colours.
 const LIN = new Float32Array(256).map((_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 const lin = (v) => LIN[Math.max(0, Math.min(255, Math.round(v)))];
@@ -34,8 +69,20 @@ const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), pa
  *   ready, update(distanceM, speedKmh, cadence), setGhost(d), resize(), setBottomInset(px),
  *   zoomBy(delta), destroy(); setMode/setBase/setScenery are accepted and ignored.
  */
-export function createWorldView(container, course, { zoom = {}, units = 'mi', color = '#3b82f6', onZoom, onError } = {}) {
+// Riders to keep you company: they hold a steady W/kg, slower up hills and faster down.
+export const BOTS = [
+  { name: 'Easy 2.0', wkg: 2.0, color: '#22c55e', lane: 0.2 },
+  { name: 'Steady 2.6', wkg: 2.6, color: '#f97316', lane: 2.9 },
+  { name: 'Brisk 3.2', wkg: 3.2, color: '#a855f7', lane: 0.9 },
+];
+
+export function createWorldView(container, course, { zoom = {}, units = 'mi', color = '#3b82f6', time = 'auto', weather = 'clear', bots: botsOn = true, onZoom, onError } = {}) {
   let destroyed = false, raf = 0;
+  let timeMode = time, weatherMode = WEATHER[weather] ? weather : 'clear', rain = null;
+  let bots = [];        // { cfg, d, rider, tag }
+  let showBots = botsOn;
+  let mini = null, miniAt = 0, miniBase = null;
+  const lights = [];
   let THREE, renderer, scene, back, camera, sky, rider, ghostRider = null, sunLight;
   let path, index, ground, proj = null;
   let dem13 = null, dem12 = null, dem10 = null, img14 = null, img11 = null, real = false;
@@ -185,6 +232,27 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
       bush: make([part(new T.IcosahedronGeometry(1.4, 0), '#5f9a3c', [0, 0.7, 0], [1.2, 0.8, 1.2])]),
       rock: make([part(new T.DodecahedronGeometry(1.1, 0), '#9a968c', [0, 0.35, 0], [1.3, 0.75, 1])]),
     };
+    // Houses: four wall colours, red / brown / slate roofs, door and windows on the front (+z).
+    const WALLS = ['#f3ead8', '#f6f1e9', '#e9d9a6', '#cfdde6'], ROOFS = ['#b4472f', '#8a5a3b', '#5b6573', '#a8432c'];
+    const box = (w, h, d) => new T.BoxGeometry(w, h, d);
+    const roof = (r, h) => new T.ConeGeometry(r, h, 4).rotateY(Math.PI / 4);
+    for (let v = 0; v < 4; v++) {
+      treeTemplates[`house${v}`] = make([
+        part(box(8, 4.6, 6), WALLS[v], [0, 2.3, 0]),
+        part(roof(6.1, 3.4), ROOFS[v], [0, 6.3, 0], [1.08, 1, 0.82]),
+        part(box(1.2, 2.2, 0.12), '#5b3b26', [0, 1.1, 3.02]),
+        part(box(1.3, 1.1, 0.12), '#33465c', [-2.6, 2.6, 3.02]),
+        part(box(1.3, 1.1, 0.12), '#33465c', [2.6, 2.6, 3.02]),
+      ]);
+      treeTemplates[`house2${v}`] = make([
+        part(box(7, 7.4, 7), WALLS[(v + 1) % 4], [0, 3.7, 0]),
+        part(roof(5.6, 3.6), ROOFS[(v + 2) % 4], [0, 9.2, 0]),
+        part(box(1.2, 2.2, 0.12), '#5b3b26', [0, 1.1, 3.52]),
+        part(box(1.1, 1.1, 0.12), '#33465c', [-2, 5.2, 3.52]),
+        part(box(1.1, 1.1, 0.12), '#33465c', [2, 5.2, 3.52]),
+        part(box(0.9, 2.4, 0.9), '#7a6a5a', [2, 9.6, -1.5]),
+      ]);
+    }
     return treeTemplates;
   }
 
@@ -192,15 +260,16 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
   function sceneryMesh(items, heightAt, bx = 0, bz = 0) {
     const tpl = templates();
     let n = 0;
-    for (const it of items) n += tpl[it.kind].pos.length;
+    const key = (it) => (it.v === undefined ? it.kind : `${it.kind}${it.v}`);
+    for (const it of items) n += tpl[key(it)].pos.length;
     if (!n) return null;
     const pos = new Float32Array(n), nor = new Float32Array(n), col = new Float32Array(n);
     let o = 0;
     for (const it of items) {
-      const t = tpl[it.kind];
+      const t = tpl[key(it)];
       const c = Math.cos(it.r), s = Math.sin(it.r), k = it.s;
       const y0 = heightAt(it.x, it.z) - 0.15;
-      const tint = 0.85 + ((it.x * 7.13 + it.z * 3.71) % 1 + 1) % 1 * 0.3;
+      const tint = it.v !== undefined ? 1 : 0.85 + ((it.x * 7.13 + it.z * 3.71) % 1 + 1) % 1 * 0.3;
       for (let i = 0; i < t.pos.length; i += 3) {
         const px = t.pos[i] * k, py = t.pos[i + 1] * k, pz = t.pos[i + 2] * k;
         pos[o + i] = it.x - bx + px * c + pz * s; pos[o + i + 1] = y0 + py; pos[o + i + 2] = it.z - bz - px * s + pz * c;
@@ -264,6 +333,8 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     // Trees and rocks: where the imagery shows woodland, or made-up groves.
     const forestImg = (x, z) => { const [la, lo] = latlon(x, z); const c = img14.sample(la, lo, tmpC); return c ? forestFromColor(c[0], c[1], c[2]) : made(x, z); };
     const made = noiseForest(path.seed);
+    const urbanImg = (x, z) => { const [la, lo] = latlon(x, z); const c = img14.sample(la, lo, tmpC); return c ? urbanFromColor(c[0], c[1], c[2]) : 0; };
+    const urban = real ? urbanImg : noiseUrban(path.seed);
     const forest = real ? forestImg : made;
     const hAt = (x, z) => {
       const fx = Math.min(SEG - 0.001, Math.max(0, (x - x0) / st)), fz = Math.min(SEG - 0.001, Math.max(0, (z - z0) / st));
@@ -276,7 +347,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
       const k = Math.min(N - 1, Math.max(0, gz)) * N + Math.min(N - 1, Math.max(0, gx));
       return water[k] || (real && H[k] > 2500);
     };
-    const items = scatter(x0, z0, TILE, { index: local, forest, seed: path.seed, spacing: 10, skip });
+    const items = scatter(x0, z0, TILE, { index: local, forest, urban, seed: path.seed, spacing: 10, skip });
     const trees = sceneryMesh(items, hAt, x0, z0);
     if (trees) group.add(trees);
     return group;
@@ -450,8 +521,8 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     const p = pathPoint(path, s, 0);
     const g = new THREE.Group();
     const w = ROAD_HALF * 2 + 1.5;
-    const legGeo = new THREE.BoxGeometry(0.5, 5.2, 0.5);
-    for (const side of [-1, 1]) { const leg = new THREE.Mesh(legGeo, mats.archLeg); leg.position.set(side * w / 2, 2.6, 0); g.add(leg); }
+    const legGeo = new THREE.BoxGeometry(0.5, 10, 0.5); // reaches down into lower ground beside the road
+    for (const side of [-1, 1]) { const leg = new THREE.Mesh(legGeo, mats.archLeg); leg.position.set(side * w / 2, 0.2, 0); g.add(leg); }
     const tex = labelTexture(text, colorBg, '#ffffff', 512, 96);
     disposables.push(tex);
     const m = new THREE.MeshLambertMaterial({ map: tex });
@@ -469,16 +540,22 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     const geo = new THREE.SphereGeometry(30000, 24, 12);
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { sun: { value: new THREE.Vector3(...SUN).normalize() } },
+      uniforms: {
+        sun: { value: new THREE.Vector3(...SUN).normalize() },
+        top: { value: new THREE.Vector3() }, mid: { value: new THREE.Vector3() }, hor: { value: new THREE.Vector3() },
+        glow: { value: new THREE.Vector3() }, stars: { value: 0 },
+      },
       vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize((modelMatrix*vec4(position,1.0)).xyz - cameraPosition); gl_Position = projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.0); gl_Position.z = gl_Position.w; }',
-      fragmentShader: `uniform vec3 sun; varying vec3 vDir;
+      fragmentShader: `uniform vec3 sun, top, mid, hor, glow; uniform float stars; varying vec3 vDir;
+        float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,45.164))) * 43758.5453); }
         void main(){
-          vec3 top = vec3(0.13,0.42,0.86), mid = vec3(0.45,0.70,0.95), hor = vec3(0.80,0.89,0.96);
-          float t = max(vDir.y, 0.0);
+          vec3 dir = normalize(vDir);
+          float t = max(dir.y, 0.0);
           vec3 c = mix(hor, mid, smoothstep(0.0, 0.18, t));
           c = mix(c, top, smoothstep(0.18, 0.8, t));
-          float d = max(dot(normalize(vDir), sun), 0.0);
-          c += vec3(1.0,0.92,0.75) * (pow(d, 900.0) * 2.0 + pow(d, 12.0) * 0.18);
+          float d = max(dot(dir, sun), 0.0);
+          c += glow * (pow(d, 900.0) * 2.0 + pow(d, 12.0) * 0.18 + pow(d, 3.0) * 0.08 * (1.0 - t));
+          if (stars > 0.0) c += vec3(0.9) * stars * step(0.9975, hash(floor(dir * 420.0))) * smoothstep(0.05, 0.3, t);
           gl_FragColor = vec4(c, 1.0);
           #include <colorspace_fragment>
         }`,
@@ -490,6 +567,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     g.add(dome);
     // Low-poly clouds far away (they move with you, like the sun).
     const cloudMat = new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#c9d6e6', flatShading: true, fog: false });
+    g.userData = { mat, cloudMat };
     const puff = new THREE.IcosahedronGeometry(1, 0);
     disposables.push(cloudMat, puff);
     const rand = (() => { let s = (path.seed % 99991) + 1; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
@@ -565,6 +643,169 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     farBusy = false;
   }
 
+  // ---------- other riders ----------
+  function nameTag(text, color) {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 64;
+    const g = c.getContext('2d');
+    g.fillStyle = 'rgba(11,14,20,0.72)';
+    g.beginPath(); (g.roundRect ? g.roundRect(4, 8, 248, 48, 14) : g.rect(4, 8, 248, 48)); g.fill();
+    g.fillStyle = color; g.beginPath(); g.arc(30, 32, 9, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff'; g.font = '700 26px -apple-system, system-ui, sans-serif'; g.textBaseline = 'middle';
+    g.fillText(text, 48, 33, 196);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, fog: false }));
+    sp.scale.set(2.4, 0.6, 1);
+    sp.position.y = 2.25;
+    return sp;
+  }
+  function updateBots(dt) {
+    if (!showBots) {
+      for (const b of bots) { b.tag.material.map.dispose(); b.tag.material.dispose(); b.rider.dispose(); }
+      bots = [];
+      return;
+    }
+    if (!bots.length) {
+      bots = BOTS.map((cfg, i) => {
+        const r = makeRider(THREE, { color: cfg.color });
+        const tag = nameTag(`${cfg.name} W/kg`, cfg.color);
+        r.group.add(tag);
+        scene.add(r.group);
+        // Start just up the road: the easy one furthest ahead (you'll catch it), the brisk one closest.
+        const d = Math.min(path.distance, shown + [70, 30, 10][i % 3]);
+        return { cfg, d, rider: r, tag, v: speedForPower(cfg.wkg * 75, gradeAt(course, d), { mass: 84 }) };
+      });
+    }
+    const moving = speed > 0.5; // they wait when you stop, like a paused game
+    for (const b of bots) {
+      if (moving && b.d < path.distance) {
+        const want = speedForPower(b.cfg.wkg * 75, gradeAt(course, b.d), { mass: 84 });
+        b.v += (want - b.v) * Math.min(1, dt * 0.6);
+        b.d = Math.min(path.distance, b.d + b.v * dt);
+      } else b.v *= 0.9;
+      // Pull over a little when passing close to you.
+      const gap = b.d - shown;
+      const side = Math.abs(gap) < 3 && Math.abs(b.cfg.lane - LANE) < 1.2 ? (b.cfg.lane < LANE ? -1 : 1) * 1.3 : 0;
+      b.lane = (b.lane ?? b.cfg.lane) + (b.cfg.lane + side - (b.lane ?? b.cfg.lane)) * Math.min(1, dt * 2);
+      const far = Math.abs(gap) > 400; // tiny beyond this, and each rider costs draw calls
+      // Hidden while right between the camera and you, so nobody blocks your view.
+      const inCam = gap < -1.2 && gap > -(camDistShown + 2);
+      b.rider.group.visible = !far && !inCam;
+      b.tag.visible = gap > 2;
+      if (far || inCam) continue;
+      const w1 = pathPoint(path, b.d - 0.5, b.lane), w2 = pathPoint(path, b.d + 0.5, b.lane), m = pathPoint(path, b.d, b.lane);
+      const y = (w1.y + w2.y) / 2 + 0.06;
+      b.rider.group.position.set(m.x, y, m.z);
+      b.rider.group.lookAt(m.x + (w2.x - w1.x) * 3, y + (w2.y - w1.y) * 3, m.z + (w2.z - w1.z) * 3);
+      b.rider.update(dt, { cadence: b.v > 1 ? 88 : 0, speedMps: b.v });
+    }
+  }
+
+  // ---------- mini map ----------
+  // The whole route from above (north up), the part you've ridden in orange, you and the pacers as dots.
+  function drawMini() {
+    const c = mini, dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = c.clientWidth, H = c.clientHeight;
+    if (!W || !H) return;
+    if (c.width !== Math.round(W * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); miniBase = null; }
+    const g = c.getContext('2d');
+    if (!miniBase) {
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (let i = 0; i < path.n; i++) { x0 = Math.min(x0, path.x[i]); x1 = Math.max(x1, path.x[i]); z0 = Math.min(z0, path.z[i]); z1 = Math.max(z1, path.z[i]); }
+      const k = Math.min((W - 16) / (x1 - x0 || 1), (H - 16) / (z1 - z0 || 1));
+      const ox = (W - (x1 - x0) * k) / 2 - x0 * k, oz = (H - (z1 - z0) * k) / 2 - z0 * k;
+      miniBase = { k, ox, oz, step: Math.max(1, Math.floor(path.n / 600)) };
+    }
+    const { k, ox, oz, step } = miniBase;
+    const X = (x) => (x * k + ox) * dpr, Z = (z) => (z * k + oz) * dpr;
+    g.clearRect(0, 0, c.width, c.height);
+    const line = (from, to, color, width) => {
+      g.strokeStyle = color; g.lineWidth = width * dpr; g.lineJoin = 'round'; g.lineCap = 'round';
+      g.beginPath();
+      for (let i = from; i <= to; i += step) (i === from ? g.moveTo(X(path.x[i]), Z(path.z[i])) : g.lineTo(X(path.x[i]), Z(path.z[i])));
+      g.lineTo(X(path.x[to]), Z(path.z[to]));
+      g.stroke();
+    };
+    const me = Math.min(path.n - 1, Math.round(shown / path.step));
+    line(0, path.n - 1, 'rgba(255,255,255,0.55)', 3);
+    if (me > 0) line(0, me, '#f97316', 3);
+    const dot = (d, color, r) => {
+      const q = pathPoint(path, d);
+      g.fillStyle = color; g.strokeStyle = '#fff'; g.lineWidth = 1.5 * dpr;
+      g.beginPath(); g.arc(X(q.x), Z(q.z), r * dpr, 0, Math.PI * 2); g.fill(); g.stroke();
+    };
+    for (const b of bots) dot(b.d, b.cfg.color, 3);
+    dot(shown, color, 5);
+  }
+
+  // ---------- time of day ----------
+  function applyTime(mode) {
+    timeMode = mode;
+    if (!sky) return;
+    const name = resolveTime(mode);
+    const W = WEATHER[weatherMode];
+    // Overcast: pull each sky colour toward its own grey (a little darker).
+    const grey = (c) => { const l = (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) * (1 - W.grey * 0.15); return c.map((v) => v + (l - v) * W.grey); };
+    const L0 = LOOKS[name];
+    const L = { ...L0, top: grey(L0.top), mid: grey(L0.mid), hor: grey(L0.hor), glow: L0.glow.map((v) => v * W.glow) };
+    const u = sky.userData.mat.uniforms;
+    u.top.value.set(...L.top); u.mid.value.set(...L.mid); u.hor.value.set(...L.hor); u.glow.value.set(...L.glow);
+    u.stars.value = (L.stars ?? 0) * (1 - W.grey);
+    // Sun keeps its compass direction; only its height changes.
+    const az = Math.atan2(SUN[2], SUN[0]), el = (L.sunEl * Math.PI) / 180;
+    const dir = new THREE.Vector3(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az));
+    u.sun.value.copy(dir);
+    const fog = new THREE.Color(...L.hor);
+    scene.fog.color.copy(fog); back.background = fog;
+    scene.fog.density = (L.fog ?? 0.00026) * W.fog;
+    for (const l of lights) {
+      l.hemi.color.set(L.hemi[0]); l.hemi.groundColor.set(L.hemi[1]); l.hemi.intensity = L.hemi[2];
+      l.sun.color.set(L.light[0]); l.sun.intensity = L.light[1] * W.sun;
+      l.hemi.intensity *= 1 + (1 - W.sun) * 0.35; // flatter, more even light under cloud
+      l.sun.position.copy(dir).multiplyScalar(10).setY(Math.max(0.15, dir.y) * 10);
+    }
+    sky.userData.cloudMat.emissive.set(L.cloud); sky.userData.cloudMat.color.set(L.cloudColor ?? '#ffffff');
+    sky.userData.cloudMat.emissive.lerp(new THREE.Color(...L.hor), W.grey * 0.6);
+    for (const c of sky.children) if (c.isGroup) c.visible = !W.hideClouds;
+    if (W.rain && !rain) rain = makeRain();
+    if (rain) rain.visible = !!W.rain;
+  }
+
+  // Rain: short streaks in a box that follows the camera, falling and wrapping.
+  const RAIN_N = 1400, RAIN_BOX = [36, 18, 36];
+  function makeRain() {
+    const pos = new Float32Array(RAIN_N * 6);
+    const seed = new Float32Array(RAIN_N * 3);
+    for (let i = 0; i < RAIN_N; i++) { seed[i * 3] = Math.random(); seed[i * 3 + 1] = Math.random(); seed[i * 3 + 2] = Math.random(); }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.LineBasicMaterial({ color: '#c8d4e2', transparent: true, opacity: 0.45, fog: false, depthWrite: false });
+    const lines = new THREE.LineSegments(geo, mat);
+    lines.frustumCulled = false;
+    lines.userData = { seed, fall: 0 };
+    disposables.push(geo, mat);
+    scene.add(lines);
+    return lines;
+  }
+  function updateRain(dt) {
+    if (!rain?.visible) return;
+    const { seed } = rain.userData;
+    rain.userData.fall = (rain.userData.fall + dt * 9) % RAIN_BOX[1];
+    const pos = rain.geometry.attributes.position.array;
+    const [bx, by, bz] = RAIN_BOX, c = camera.position, f = rain.userData.fall;
+    // Wrap each streak into the box around the camera so it never runs out.
+    const wrap = (v, size, at) => at - size / 2 + ((((v - at + size / 2) % size) + size) % size);
+    for (let i = 0; i < RAIN_N; i++) {
+      const x = wrap(seed[i * 3] * bx, bx, c.x), z = wrap(seed[i * 3 + 2] * bz, bz, c.z);
+      const y = c.y - by / 2 + ((((seed[i * 3 + 1] * by - f) % by) + by) % by);
+      const o = i * 6;
+      pos[o] = x; pos[o + 1] = y; pos[o + 2] = z;
+      pos[o + 3] = x + 0.04; pos[o + 4] = y + 0.7; pos[o + 5] = z;
+    }
+    rain.geometry.attributes.position.needsUpdate = true;
+  }
+
   // ---------- setup ----------
   const ready = (async () => {
     THREE = await loadThree();
@@ -592,10 +833,11 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     back.fog = scene.fog;
     back.background = fogColor;
     for (const sc of [scene, back]) {
-      sc.add(new THREE.HemisphereLight(0xd8ecff, 0x5d6b45, 1.25));
+      const hemi = new THREE.HemisphereLight(0xd8ecff, 0x5d6b45, 1.25);
       sunLight = new THREE.DirectionalLight(0xfff1d8, 2.1);
       sunLight.position.set(...SUN);
-      sc.add(sunLight);
+      sc.add(hemi, sunLight);
+      lights.push({ hemi, sun: sunLight });
     }
     scene.background = null;
     renderer.autoClear = false;
@@ -608,8 +850,16 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     disposables.push(...Object.values(mats));
     sky = makeSky();
     back.add(sky);
+    applyTime(timeMode);
     arch(0, 'START', '#ea580c');
     arch(path.distance, 'FINISH', '#0f766e');
+    // A banner at the foot and the top of each climb.
+    const climbOpts = course.id === 'intentio-world-loop' ? { minGain: 25 } : {};
+    detectClimbs(course, climbOpts).forEach((c, i, all) => {
+      const len = units === 'mi' ? `${(c.length / 1609.344).toFixed(1)} mi` : `${(c.length / 1000).toFixed(1)} km`;
+      arch(c.start, `CLIMB ${i + 1}/${all.length} · ${len} · ${c.avgGrade.toFixed(1)}%`, '#b91c1c');
+      if (c.end < path.distance - 30) arch(c.end, `SUMMIT ${i + 1}`, '#7c3aed');
+    });
     rider = makeRider(THREE, { color });
     scene.add(rider.group);
 
@@ -622,7 +872,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     for (const t of buildQueue.filter((q) => q.pri < 500)) buildOne(t);
     buildFar(p0.x, p0.z);
     if (destroyed) return;
-    if (new URLSearchParams(location.search).has('demo')) window.intentioWorld = { scene, back, camera, renderer, path, real, get shown() { return shown; }, jump(d) { jumpBy = d - dist; dist = shown = d; camPos.set = false; } };
+    if (new URLSearchParams(location.search).has('demo')) window.intentioWorld = { get bots() { return bots.map((b) => [b.cfg.name, Math.round(b.d), b.v.toFixed(1), b.rider.group.visible]); }, scene, back, camera, renderer, path, real, get shown() { return shown; }, jump(d) { jumpBy = d - dist; dist = shown = d; camPos.set = false; } };
     raf = requestAnimationFrame(frame);
   })();
   ready.catch((err) => onError?.(err));
@@ -681,6 +931,9 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
       ghostRider.group.lookAt(g.x + (g2.x - g1.x) * 3, gy + (g2.y - g1.y) * 3, g.z + (g2.z - g1.z) * 3);
       ghostRider.update(dt, { cadence: null, speedMps: v });
     } else if (ghostRider) { ghostRider.dispose(); ghostRider = null; }
+    updateBots(dt);
+    updateRain(dt);
+    if (mini && now - miniAt > 500) { miniAt = now; drawMini(); }
 
     // Chase camera: on the road behind you, a little above, looking past you up the road.
     camDistShown += (camDist - camDistShown) * k(0.2);
@@ -737,6 +990,10 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     },
     setMode() {}, setBase() {}, setScenery() {},
     setGhost(d) { ghostDist = d ?? null; },
+    setTime(mode) { applyTime(mode); },
+    setWeather(mode) { weatherMode = WEATHER[mode] ? mode : 'clear'; applyTime(timeMode); },
+    setBots(on) { showBots = on; },
+    setMinimap(canvas) { mini = canvas; miniBase = null; },
     setBottomInset(px) { bottomInset = px; resize(); },
     resize,
     zoomBy(delta) {
@@ -750,6 +1007,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
       for (const sc of [scene, back]) sc.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
       for (const d of disposables) d.dispose?.();
       rider?.dispose(); ghostRider?.dispose();
+      for (const b of bots) { b.tag.material.map.dispose(); b.tag.material.dispose(); b.rider.dispose(); }
       renderer.dispose();
       renderer.forceContextLoss?.();
       renderer.domElement.remove();

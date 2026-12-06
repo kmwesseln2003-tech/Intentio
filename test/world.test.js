@@ -82,3 +82,15 @@ test('road edges never fold back, even on a hairpin with GPS jitter', () => {
     }
   }
 });
+
+test('houses face the road, stay off it and keep trees out of their gardens', () => {
+  const c = geoCourse(), p = buildPath(c), idx = roadIndex(p);
+  const items = scatter(-200, -1200, 400, { index: idx, forest: () => 0.9, urban: () => 1, seed: p.seed });
+  const houses = items.filter((i) => i.kind.startsWith('house'));
+  assert.ok(houses.length > 5, `${houses.length} houses`);
+  for (const h of houses) {
+    const nr = idx.near(h.x, h.z, 100);
+    assert.ok(nr && nr.d >= 14 && nr.d <= 90);
+    for (const t of items) if (!t.kind.startsWith('house')) assert.ok(Math.hypot(t.x - h.x, t.z - h.z) >= 11);
+  }
+});
