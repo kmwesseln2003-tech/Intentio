@@ -7,11 +7,11 @@
 import {
   buildPath, pathPoint, roadIndex, terrain, spreadField, scatter, noiseForest, forestFromColor, isWaterColor, urbanFromColor, noiseUrban,
   curvatureAt, smoothstep, lerp, fbm, hash, ROAD_HALF,
-} from './world.js?v=1796574147';
-import { demTiles, colorTiles } from './geodata.js?v=1796574147';
-import { makeRider } from './avatar.js?v=1796574147';
-import { detectClimbs, speedForPower } from './race.js?v=1796574147';
-import { gradeAt } from './course.js?v=1796574147';
+} from './world.js?v=1796574197';
+import { demTiles, colorTiles } from './geodata.js?v=1796574197';
+import { makeRider } from './avatar.js?v=1796574197';
+import { detectClimbs, speedForPower } from './race.js?v=1796574197';
+import { gradeAt } from './course.js?v=1796574197';
 
 let threePromise = null;
 const loadThree = () => (threePromise ??= import('../vendor/three/three.module.min.js').catch((err) => { threePromise = null; throw err; }));
@@ -679,8 +679,11 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
       const side = Math.abs(gap) < 3 && Math.abs(b.cfg.lane - LANE) < 1.2 ? (b.cfg.lane < LANE ? -1 : 1) * 1.3 : 0;
       b.lane = (b.lane ?? b.cfg.lane) + (b.cfg.lane + side - (b.lane ?? b.cfg.lane)) * Math.min(1, dt * 2);
       const far = Math.abs(gap) > 400; // tiny beyond this, and each rider costs draw calls
-      b.rider.group.visible = !far;
-      if (far) continue;
+      // Hidden while right between the camera and you, so nobody blocks your view.
+      const inCam = gap < -1.2 && gap > -(camDistShown + 2);
+      b.rider.group.visible = !far && !inCam;
+      b.tag.visible = gap > 2;
+      if (far || inCam) continue;
       const w1 = pathPoint(path, b.d - 0.5, b.lane), w2 = pathPoint(path, b.d + 0.5, b.lane), m = pathPoint(path, b.d, b.lane);
       const y = (w1.y + w2.y) / 2 + 0.06;
       b.rider.group.position.set(m.x, y, m.z);
