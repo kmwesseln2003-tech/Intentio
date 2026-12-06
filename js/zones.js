@@ -105,3 +105,15 @@ export function efTrend(rides, span = 3) {
   const before = avg(sorted.slice(-2 * n, -n));
   return { before, after, pct: Math.round(((after - before) / before) * 1000) / 10, count: 2 * n };
 }
+
+/**
+ * How hard you're working right now, 1 (easy) to 5 (all out), for the World rider's
+ * look: heart-rate zone if we know it, else power as a share of FTP.
+ */
+export function effortZone(profile, { heartRate, power } = {}) {
+  const z = hrZone(heartRate, profile);
+  if (z) return Math.max(1, Math.min(5, typeof z === 'object' ? z.zone : z));
+  if (!(power > 0) || !(profile?.ftp > 0)) return 1;
+  const f = power / profile.ftp;
+  return f < 0.6 ? 1 : f < 0.8 ? 2 : f < 0.95 ? 3 : f < 1.1 ? 4 : 5;
+}

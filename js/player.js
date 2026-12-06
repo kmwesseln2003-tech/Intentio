@@ -1,21 +1,21 @@
 // Workout picker and player screen.
-import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796584594';
-import { NORWEGIAN } from './library-norwegian.js?v=1796584594';
-import { TRI } from './library-tri.js?v=1796584594';
-import { LIBRARY } from './library.js?v=1796584594';
-import { flash } from './ui.js?v=1796584594';
-import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796584594';
-import { powerBests } from './progress.js?v=1796584594';
-import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796584594';
-import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796584594';
-import { loadProfile, saveProfile } from './profile.js?v=1796584594';
-import { unlock, beep, say, spokenDuration } from './audio.js?v=1796584594';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796584594';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796584594';
-import { loadKit } from './kit.js?v=1796584594';
-import { createRace } from './botrace.js?v=1796584594';
-import { gradeAt } from './course.js?v=1796584594';
-import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796584594';
+import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796584902';
+import { NORWEGIAN } from './library-norwegian.js?v=1796584902';
+import { TRI } from './library-tri.js?v=1796584902';
+import { LIBRARY } from './library.js?v=1796584902';
+import { flash } from './ui.js?v=1796584902';
+import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796584902';
+import { powerBests } from './progress.js?v=1796584902';
+import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796584902';
+import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796584902';
+import { loadProfile, saveProfile } from './profile.js?v=1796584902';
+import { unlock, beep, say, spokenDuration } from './audio.js?v=1796584902';
+import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796584902';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796584902';
+import { loadKit } from './kit.js?v=1796584902';
+import { createRace } from './botrace.js?v=1796584902';
+import { gradeAt } from './course.js?v=1796584902';
+import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796584902';
 
 const $ = (id) => document.getElementById(id);
 const CUSTOM_KEY = 'intentio.workouts';
@@ -311,7 +311,7 @@ export function setupPlayer(deps) {
       if (race) distance = Math.min(distance, race.distance);
       run.tick(dt, { at: Date.now(), power: r.power, cadence: r.cadence, heartRate: r.heartRate, speed, distance });
     }
-    world?.update(race ? distance : distance % loopCourse().distance, autoPaused || run.paused ? 0 : speed, r.cadence);
+    world?.update(race ? distance : distance % loopCourse().distance, autoPaused || run.paused ? 0 : speed, autoPaused || run.paused ? 0 : r.cadence, effortZone(run.profile, r));
     if (race && !race.done && distance >= race.distance) finishRace();
     const p = run.position;
     if (p.index !== before && !run.done) { beep(1320, 250); announceNow(p); flash($('player'), 'iv-flash', 1200); }

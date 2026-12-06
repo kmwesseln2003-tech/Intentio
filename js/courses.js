@@ -1,16 +1,16 @@
 // Courses: GPX import, course list in Setup, and the course ride screen.
-import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796584594';
-import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796584594';
-import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796584594';
-import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796584594';
-import { formatTime } from './workouts.js?v=1796584594';
-import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796584594';
-import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796584594';
-import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796584594';
-import { unlock, say, beep } from './audio.js?v=1796584594';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796584594';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796584594';
-import { loadKit } from './kit.js?v=1796584594';
+import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796584902';
+import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796584902';
+import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796584902';
+import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796584902';
+import { formatTime } from './workouts.js?v=1796584902';
+import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796584902';
+import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796584902';
+import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796584902';
+import { unlock, say, beep } from './audio.js?v=1796584902';
+import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796584902';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796584902';
+import { loadKit } from './kit.js?v=1796584902';
 
 const $ = (id) => document.getElementById(id);
 const OPTS_KEY = 'intentio.courseOptions';
@@ -473,7 +473,9 @@ export function setupCourses(deps) {
       $('cp-o-left').textContent = $('cp-left').textContent;
       $('cp-o-climbed').textContent = elevText(run.climbed, units);
       $('cp-o-elev').textContent = elevText(elevationAt(course, run.distance), units);
-      view?.update(run.distance, deps.reading().speed, deps.reading().cadence);
+      // Paused: the rider stops dead (no gliding on, no pedalling) even if watts still come in.
+      const still = run.paused || autoPaused;
+      view?.update(run.distance, still ? 0 : deps.reading().speed, still ? 0 : deps.reading().cadence, effortZone(loadProfile(), deps.reading()));
       if (full) {
         $('cp-m-time').textContent = formatTime(run.samples.length);
         $('cp-m-pause').textContent = run.paused ? 'Resume' : 'Pause';
