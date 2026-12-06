@@ -77,6 +77,30 @@ export function makeRider(THREE, { color = '#3b82f6', ghost = false } = {}) {
   const rimG = geo(new THREE.TorusGeometry(WHEEL_R - 0.04, 0.012, 4, 20).rotateY(Math.PI / 2));
   const bladeG = geo(new THREE.BoxGeometry(0.012, WHEEL_R - 0.05, 0.045).translate(0, (WHEEL_R - 0.05) / 2, 0));
   const hubG = geo(new THREE.CylinderGeometry(0.03, 0.03, 0.1, 8).rotateZ(Math.PI / 2));
+  // The frame never moves relative to the bike: merge its parts into one mesh per
+  // material (about 16 draw calls down to 4 per rider).
+  {
+    const parts = group.children.filter((o) => o.isMesh);
+    const byMat = new Map();
+    for (const o of parts) { if (!byMat.has(o.material)) byMat.set(o.material, []); byMat.get(o.material).push(o); }
+    for (const [material, list] of byMat) {
+      if (list.length < 2) continue;
+      const pos = [], nor = [];
+      for (const o of list) {
+        o.updateMatrix();
+        const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrix);
+        pos.push(g.attributes.position.array); nor.push(g.attributes.normal.array);
+        g.dispose();
+        group.remove(o);
+      }
+      const cat = (arrs) => { const out = new Float32Array(arrs.reduce((n, a) => n + a.length, 0)); let k = 0; for (const a of arrs) { out.set(a, k); k += a.length; } return out; };
+      const merged = geo(new THREE.BufferGeometry());
+      merged.setAttribute('position', new THREE.BufferAttribute(cat(pos), 3));
+      merged.setAttribute('normal', new THREE.BufferAttribute(cat(nor), 3));
+      mesh(merged, material);
+    }
+  }
+
   const wheels = [rearAx, frontAx].map((p) => {
     const w = new THREE.Group();
     w.position.copy(p);

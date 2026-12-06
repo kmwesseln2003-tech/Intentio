@@ -195,6 +195,7 @@ export function roadIndex(path) {
     }
     return {
       count: segs.length,
+      path,
       near(px, pz, r = R) {
         let bi = -1, bt = 0, bd = r * r;
         for (const s of segs) {
@@ -214,7 +215,7 @@ export function roadIndex(path) {
       },
     };
   }
-  return { near, local };
+  return { near, local, path };
 }
 
 /**
@@ -308,9 +309,35 @@ export function terrain(path, index, { dem = null, demOffset = null } = {}) {
  * Trees and rocks in a square tile [x0, x0+size) × [z0, z0+size).
  * forest(x, z) → 0..1 woodland amount (real imagery or noise). Returns [{ x, z, kind, s, r }].
  */
-export function scatter(x0, z0, size, { index, forest, seed, spacing = 9, skip = () => false }) {
+export function scatter(x0, z0, size, { index, forest, urban = null, seed, spacing = 9, skip = () => false }) {
   const out = [];
   const rand = rng(hash(`${seed}:${Math.round(x0)}:${Math.round(z0)}`));
+  // Houses first, on a coarser grid, facing the nearest road; trees then keep clear of them.
+  const houses = [];
+  if (urban) {
+    const hs = 24;
+    for (let gz = 0; gz < size; gz += hs) {
+      for (let gx = 0; gx < size; gx += hs) {
+        const x = x0 + gx + 4 + rand() * (hs - 8), z = z0 + gz + 4 + rand() * (hs - 8);
+        const u = urban(x, z);
+        if (u <= 0 || rand() > u * 0.75) continue;
+        const nr = index.near(x, z, 90);
+        if (!nr || nr.d < 14) continue; // villages line the road you ride
+        if (skip(x, z)) continue;
+        // Face the road: rotation that turns the house's front (+z) toward it.
+        let r = rand() * Math.PI * 2;
+        if (nr) {
+          const i = Math.min(nr.i, index.path.n - 1);
+          r = Math.atan2(index.path.tx[i], index.path.tz[i]) + (rand() < 0.5 ? Math.PI / 2 : -Math.PI / 2);
+          r = Math.round(r / (Math.PI / 2)) * (Math.PI / 2) + (rand() - 0.5) * 0.3;
+        }
+        const h = { x, z, kind: rand() < 0.3 ? 'house2' : 'house', s: 0.85 + rand() * 0.4, r, v: Math.floor(rand() * 4) };
+        houses.push(h);
+        out.push(h);
+      }
+    }
+  }
+  const nearHouse = (x, z) => houses.some((h) => (h.x - x) ** 2 + (h.z - z) ** 2 < 121);
   for (let gz = 0; gz < size; gz += spacing) {
     for (let gx = 0; gx < size; gx += spacing) {
       const x = x0 + gx + rand() * spacing, z = z0 + gz + rand() * spacing;
@@ -319,7 +346,7 @@ export function scatter(x0, z0, size, { index, forest, seed, spacing = 9, skip =
       if (rand() > p) continue;
       const nr = index.near(x, z, 14);
       if (nr && nr.d < 9 + rand() * 4) continue;
-      if (skip(x, z)) continue;
+      if (skip(x, z) || nearHouse(x, z)) continue;
       const r = rand();
       let kind;
       if (w < 0.15 && r < 0.25) kind = 'rock';
@@ -349,3 +376,16 @@ export function forestFromColor(r, g, b) {
 
 /** Water from a ground colour: blue-leaning and fairly dark, or very flat dark. */
 export const isWaterColor = (r, g, b) => b > r + 8 && b >= g - 2 && (r + g + b) / 3 < 120;
+
+/** Built-up ground from a satellite colour: grey, fairly bright, not green or blue. */
+export function urbanFromColor(r, g, b) {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+  const lum = 0.3 * r + 0.59 * g + 0.11 * b;
+  if (b > g + 6 && b > r) return 0;
+  return smoothstep(34, 16, mx - mn) * smoothstep(95, 125, lum) * smoothstep(225, 195, lum);
+}
+
+/** Made-up villages: a few patches along the road, every several km. */
+export function noiseUrban(seed) {
+  return (x, z) => smoothstep(0.74, 0.8, fbm(x / 1100, z / 1100, seed + 51, 2));
+}
