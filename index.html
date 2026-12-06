@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f1115">
   <title>Intentio</title>
-  <link rel="stylesheet" href="style.css?v=1796509234">
+  <link rel="stylesheet" href="style.css?v=1796527425">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -20,9 +20,10 @@
       <button class="tab-btn" data-tab="progress" role="tab">Progress</button>
       <button class="tab-btn" data-tab="setup" role="tab">Setup</button>
     </nav>
+    <button id="rider-btn" class="rider-chip" title="Switch rider"></button>
     <span class="conn" id="conn-trainer" title="Trainer">● Trainer</span>
     <span class="conn" id="conn-hr" title="Heart rate">● HR</span>
-    <span id="version" class="muted small-text">v09234</span>
+    <span id="version" class="muted small-text">v27425</span>
     <span id="offline" class="muted small-text" hidden>Works offline</span>
   </header>
 
@@ -234,6 +235,19 @@
     <pre id="diag-out" class="diag-out"></pre>
   </details>
 
+  <section class="panel" id="riders">
+    <div class="picker-head">
+      <div class="device-title">Riders</div>
+      <span class="muted small-text">Each rider has their own settings, workouts, rides and progress. Courses are shared.</span>
+    </div>
+    <ul id="rider-list" class="rider-list"></ul>
+    <div class="row-gap rider-add">
+      <input id="rider-name" type="text" maxlength="30" placeholder="Name" autocomplete="off">
+      <button id="rider-add" class="secondary">Add rider</button>
+    </div>
+    <div id="rider-msg" class="muted small-text"></div>
+  </section>
+
   <section class="panel" id="workout-picker">
     <div class="picker-head">
       <div class="device-title">Workouts</div>
@@ -373,6 +387,6 @@
   </section>
   </div>
 
-  <script type="module" src="js/app.js?v=1796509234"></script>
+  <script type="module" src="js/app.js?v=1796527425"></script>
 </body>
 </html>

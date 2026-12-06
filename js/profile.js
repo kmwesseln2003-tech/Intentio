@@ -1,5 +1,6 @@
 // Rider settings kept in this browser: FTP, threshold HR, max HR.
-import { DEFAULT_PROFILE } from './zones.js?v=1796509234';
+import { DEFAULT_PROFILE } from './zones.js?v=1796527425';
+import { store } from './users.js?v=1796527425';
 
 const KEY = 'intentio.profile';
 const LIMITS = { ftp: [50, 600], lthr: [100, 220], maxHr: [120, 230], weight: [30, 200] };
@@ -8,9 +9,9 @@ export const LB_PER_KG = 2.20462;
 
 export function loadProfile() {
   let p = {};
-  try { p = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { /* ignore */ }
+  try { p = JSON.parse(store.get(KEY)) ?? {}; } catch { /* ignore */ }
   if (p.ftp === undefined) {
-    const old = Number(localStorage.getItem('intentio.ftp'));
+    const old = Number(store.get('intentio.ftp'));
     if (old) p.ftp = old;
   }
   return { ...DEFAULT_PROFILE, ...p };
@@ -27,8 +28,8 @@ export function saveProfile(values) {
   if (values.units === 'km' || values.units === 'mi') p.units = values.units;
   if (typeof values.audio === 'boolean') p.audio = values.audio;
   const before = loadProfile().ftp;
-  localStorage.setItem(KEY, JSON.stringify(p));
-  if (p.ftp !== before || !localStorage.getItem(FTP_HISTORY)) recordFtp(p.ftp);
+  store.set(KEY, JSON.stringify(p));
+  if (p.ftp !== before || !store.get(FTP_HISTORY)) recordFtp(p.ftp);
   return p;
 }
 
@@ -47,13 +48,13 @@ export const speedUnit = (units) => (units === 'mi' ? 'mph' : 'km/h');
 
 // FTP changes over time: [{ at: ms, ftp }]. The first entry is whatever FTP was set when history began.
 export function ftpHistory() {
-  try { return JSON.parse(localStorage.getItem(FTP_HISTORY)) ?? []; } catch { return []; }
+  try { return JSON.parse(store.get(FTP_HISTORY)) ?? []; } catch { return []; }
 }
 function recordFtp(ftp) {
   const h = ftpHistory();
   if (h.length && h[h.length - 1].ftp === ftp) return;
   h.push({ at: Date.now(), ftp });
-  localStorage.setItem(FTP_HISTORY, JSON.stringify(h));
+  store.set(FTP_HISTORY, JSON.stringify(h));
 }
 
 // Rider + bike mass (kg) for speed estimates.

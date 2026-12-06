@@ -1,4 +1,5 @@
 // Saved rides: summary maths (pure) and IndexedDB storage (browser only).
+import { currentUser, rideUser } from './users.js?v=1796527425';
 
 // Laps: one per workout interval, from the interval index stored on each sample.
 export function lapsFromSamples(samples) {
@@ -81,17 +82,22 @@ async function tx(mode, fn, store = STORE) {
   });
 }
 
-export const saveRide = (ride) => tx('readwrite', (s) => s.put(ride));
+export const saveRide = (ride) => tx('readwrite', (s) => s.put({ user: currentUser(), ...ride }));
 export const deleteRide = (id) => tx('readwrite', (s) => s.delete(id));
 export const getRide = (id) => tx('readonly', (s) => s.get(id));
 export async function listRides() {
-  const all = await tx('readonly', (s) => s.getAll());
+  const me = currentUser();
+  const all = (await tx('readonly', (s) => s.getAll())).filter((r) => rideUser(r) === me);
   // Keep the list light: drop samples.
   return all.map(({ samples, ...rest }) => rest).sort((a, b) => b.startedAt - a.startedAt);
 }
 
 // Every ride with its samples (for ghosts, progress and backups).
-export const listRidesFull = () => tx('readonly', (s) => s.getAll());
+export async function listRidesFull({ allRiders = false } = {}) {
+  const all = await tx('readonly', (s) => s.getAll());
+  const me = currentUser();
+  return allRiders ? all : all.filter((r) => rideUser(r) === me);
+}
 
 // Power zones as % of FTP (Coggan-style, matching the chart colours).
 export const POWER_ZONES = [

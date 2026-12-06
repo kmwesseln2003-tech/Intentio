@@ -1,5 +1,5 @@
-// Backup and restore: every ride, course, workout and setting in one JSON file.
-import { listRidesFull, saveRide, listCourses, saveCourse } from './rides.js?v=1796509234';
+// Backup and restore: every rider's rides, workouts and settings, plus imported courses, in one JSON file.
+import { listRidesFull, saveRide, listCourses, saveCourse } from './rides.js?v=1796527425';
 
 const $ = (id) => document.getElementById(id);
 const FORMAT = 'intentio-backup';
@@ -12,7 +12,7 @@ export async function makeBackup() {
   }
   // Library courses re-download from the repo, so only keep your own imports.
   const courses = (await listCourses()).filter((c) => !c.repo);
-  return { format: FORMAT, version: 1, exportedAt: new Date().toISOString(), settings, rides: await listRidesFull(), courses };
+  return { format: FORMAT, version: 1, exportedAt: new Date().toISOString(), settings, rides: await listRidesFull({ allRiders: true }), courses };
 }
 
 /** Restore: adds rides and courses (same id = replaced) and sets settings. Returns counts. */

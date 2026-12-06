@@ -1,14 +1,16 @@
-import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796509234';
-import { clampTarget } from './control.js?v=1796509234';
-import { setupPlayer } from './player.js?v=1796509234';
-import { renderProgress } from './progressview.js?v=1796509234';
-import { setupBackup } from './backup.js?v=1796509234';
-import { renderHistory, exportFit } from './history.js?v=1796509234';
-import { hrZone, HR_ZONES } from './zones.js?v=1796509234';
-import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG } from './profile.js?v=1796509234';
-import { drawLive, zoneColor } from './chart.js?v=1796509234';
-import { setupCourses } from './courses.js?v=1796509234';
-import { showRideDetail, hideRideDetail } from './detail.js?v=1796509234';
+import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796527425';
+import { clampTarget } from './control.js?v=1796527425';
+import { setupPlayer } from './player.js?v=1796527425';
+import { renderProgress } from './progressview.js?v=1796527425';
+import { setupBackup } from './backup.js?v=1796527425';
+import { renderHistory, exportFit } from './history.js?v=1796527425';
+import { hrZone, HR_ZONES } from './zones.js?v=1796527425';
+import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG } from './profile.js?v=1796527425';
+import { drawLive, zoneColor } from './chart.js?v=1796527425';
+import { setupCourses } from './courses.js?v=1796527425';
+import { showRideDetail, hideRideDetail } from './detail.js?v=1796527425';
+import { store } from './users.js?v=1796527425';
+import { setupRiders } from './riders.js?v=1796527425';
 
 let profile = loadProfile();
 let lowCadenceSince = null;
@@ -22,7 +24,7 @@ const recentPower = [];     // [{ at, power }] for 3 s smoothing
 const live = [];            // 1 Hz history for the live chart (last 10 min)
 
 // Power display smoothing: 0 = instant (every Bluetooth update), else seconds.
-let smoothSec = Number(localStorage.getItem('intentio.smooth') ?? 0);
+let smoothSec = Number(store.get('intentio.smooth') ?? 0);
 function smoothedPower() {
   const now = Date.now();
   const keep = Math.max(smoothSec * 1000, 1);
@@ -338,7 +340,7 @@ $('weight').addEventListener('change', () => {
 $('audio-cues').checked = profile.audio !== false;
 $('audio-cues').addEventListener('change', () => { profile = saveProfile({ audio: $('audio-cues').checked }); });
 $('smooth').value = String(smoothSec);
-$('smooth').addEventListener('change', () => { smoothSec = Number($('smooth').value); localStorage.setItem('intentio.smooth', String(smoothSec)); });
+$('smooth').addEventListener('change', () => { smoothSec = Number($('smooth').value); store.set('intentio.smooth', String(smoothSec)); });
 
 // ---- Tabs ----
 function showTab(name) {
@@ -356,6 +358,7 @@ function showProgress(reload) {
 }
 window.addEventListener('resize', () => { if (document.body.dataset.tab === 'progress') showProgress(false); });
 setupBackup();
+setupRiders({ isRiding: () => document.body.classList.contains('running'), onShowSetup: () => showTab('setup') });
 document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 document.querySelectorAll('.conn').forEach((c) => c.addEventListener('click', () => showTab('setup')));
 showTab(sessionStorage.getItem('intentio.tab') || 'setup');

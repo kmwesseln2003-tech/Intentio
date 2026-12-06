@@ -1,14 +1,15 @@
 // Courses: GPX import, course list in Setup, and the course ride screen.
-import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796509234';
-import { drawProfile, gradeColor } from './chart.js?v=1796509234';
-import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796509234';
-import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796509234';
-import { formatTime } from './workouts.js?v=1796509234';
-import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796509234';
-import { createCourseView, hasCoordinates } from './courseview.js?v=1796509234';
-import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796509234';
-import { unlock, say, beep } from './audio.js?v=1796509234';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796509234';
+import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796527425';
+import { drawProfile, gradeColor } from './chart.js?v=1796527425';
+import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796527425';
+import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796527425';
+import { formatTime } from './workouts.js?v=1796527425';
+import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796527425';
+import { createCourseView, hasCoordinates } from './courseview.js?v=1796527425';
+import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796527425';
+import { unlock, say, beep } from './audio.js?v=1796527425';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796527425';
+import { store } from './users.js?v=1796527425';
 
 const $ = (id) => document.getElementById(id);
 const OPTS_KEY = 'intentio.courseOptions';
@@ -34,10 +35,10 @@ export function setupCourses(deps) {
   let run = null, course = null, timer = null, startedAt = 0, lastSent = null, idleSince = null, autoPaused = false;
   let view = null, viewMode = 'profile', full = false;
   let climbs = [], ghost = null, cued = new Set(), finishEta = null, etaAt = 0;
-  const viewPrefs = (() => { try { return { view: 'map', base: 'satellite', ...JSON.parse(localStorage.getItem(VIEW_KEY)) }; } catch { return { view: 'map', base: 'satellite' }; } })();
-  const saveViewPrefs = () => localStorage.setItem(VIEW_KEY, JSON.stringify(viewPrefs));
-  const opts = { difficulty: 0.5, mode: 'sim', effort: 0.7, pace: null, ...(JSON.parse(localStorage.getItem(OPTS_KEY) || '{}')) };
-  const saveOpts = () => localStorage.setItem(OPTS_KEY, JSON.stringify(opts));
+  const viewPrefs = (() => { try { return { view: 'map', base: 'satellite', ...JSON.parse(store.get(VIEW_KEY)) }; } catch { return { view: 'map', base: 'satellite' }; } })();
+  const saveViewPrefs = () => store.set(VIEW_KEY, JSON.stringify(viewPrefs));
+  const opts = { difficulty: 0.5, mode: 'sim', effort: 0.7, pace: null, ...(JSON.parse(store.get(OPTS_KEY) || '{}')) };
+  const saveOpts = () => store.set(OPTS_KEY, JSON.stringify(opts));
 
   // ---- Setup panel ----
   function renderOptions() {

@@ -1,20 +1,21 @@
 // Workout picker and player screen.
-import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796509234';
-import { LIBRARY } from './library.js?v=1796509234';
-import { drawWorkout } from './chart.js?v=1796509234';
-import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796509234';
-import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796509234';
-import { loadProfile, saveProfile } from './profile.js?v=1796509234';
-import { unlock, beep, say, spokenDuration } from './audio.js?v=1796509234';
-import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796509234';
+import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796527425';
+import { LIBRARY } from './library.js?v=1796527425';
+import { drawWorkout } from './chart.js?v=1796527425';
+import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796527425';
+import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796527425';
+import { loadProfile, saveProfile } from './profile.js?v=1796527425';
+import { unlock, beep, say, spokenDuration } from './audio.js?v=1796527425';
+import { hrZoneRanges, timeInZones, hrEfficiency } from './zones.js?v=1796527425';
+import { store } from './users.js?v=1796527425';
 
 const $ = (id) => document.getElementById(id);
 const CUSTOM_KEY = 'intentio.workouts';
 
 const load = (key, fallback) => {
-  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+  try { return JSON.parse(store.get(key)) ?? fallback; } catch { return fallback; }
 };
-const save = (key, value) => localStorage.setItem(key, JSON.stringify(value));
+const save = (key, value) => store.set(key, JSON.stringify(value));
 
 // deps: { reading(): latest sensor values, erg: { set(w), off() }, onRunChange(running),
 //         keepScreenOn(), onRideSaved(ride) }
