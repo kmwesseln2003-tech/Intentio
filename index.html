@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f1115">
   <title>Intentio</title>
-  <link rel="stylesheet" href="style.css?v=1796586730">
+  <link rel="stylesheet" href="style.css?v=1796686041">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -23,10 +23,13 @@
     <button id="rider-btn" class="rider-chip" title="Rider profile"><span class="avatar sm" id="rider-chip-av"></span><span id="rider-chip-name"></span></button>
     <span class="conn" id="conn-trainer" title="Trainer">● Trainer</span>
     <span class="conn" id="conn-hr" title="Heart rate">● HR</span>
+    <button id="sync-btn" class="icon-btn sync-btn" title="Sync now" aria-label="Sync now" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.5 1.5A3.75 3.75 0 0 1 17.5 18z"/><path class="sync-arrows" d="M9.5 13.5a2.5 2.5 0 0 1 4.3-1.8l.7.8M14.5 13.5a2.5 2.5 0 0 1-4.3 1.8l-.7-.8M14.5 10.5v2h-2M9.5 16.5v-2h2"/></svg></button>
     <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-    <span id="version" class="muted small-text">v86730</span>
+    <span id="version" class="muted small-text">v86041</span>
     <span id="offline" class="muted small-text" hidden>Works offline</span>
   </header>
+
+  <div id="sync-toast" class="sync-toast" hidden><span></span><button class="secondary">Reload</button></div>
 
   <div id="no-bluetooth" class="banner" hidden>
     This browser can't use Bluetooth. Use Chrome on a computer or Android,
@@ -384,6 +387,34 @@
     <pre id="diag-out" class="diag-out"></pre>
     </div>
   </section>
+  <section class="panel" id="sync">
+    <div class="picker-head">
+      <div class="device-title"><span class="set-ic">☁️</span> Sync between devices</div>
+      <span class="muted small-text">Riders, rides, workouts, courses and settings on your iPad and phone</span>
+    </div>
+    <div id="sync-setup">
+      <ol class="muted small-text sync-steps">
+        <li>On GitHub, <a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Intentio%20sync" target="_blank" rel="noopener">make a token</a> with only the <strong>gist</strong> box ticked. Set Expiration to "No expiration" so sync keeps working.</li>
+        <li>Copy the token, paste it here and tap Connect. Do the same on each device (you can reuse the token).</li>
+      </ol>
+      <div class="row-gap">
+        <input id="sync-token" type="password" placeholder="ghp_…" autocomplete="off" autocapitalize="off" spellcheck="false" class="sync-token">
+        <button id="sync-connect">Connect</button>
+      </div>
+      <div id="sync-msg" class="muted small-text"></div>
+    </div>
+    <div id="sync-connected" hidden>
+      <div id="sync-status" class="muted small-text"></div>
+      <div id="sync-account" class="muted small-text"></div>
+      <div class="muted small-text">Syncs when the app opens, after each ride, and when you come back to the app. Graphics settings stay per device.</div>
+      <div class="picker-actions">
+        <span class="row-gap">
+          <button id="sync-now">Sync now</button>
+          <button id="sync-disconnect" class="secondary">Disconnect this device</button>
+        </span>
+      </div>
+    </div>
+  </section>
   <section class="panel" id="backup">
     <div class="picker-head">
       <div class="device-title"><span class="set-ic">💾</span> Backup</div>
@@ -505,6 +536,6 @@
   </section>
   </div>
 
-  <script type="module" src="js/app.js?v=1796586730"></script>
+  <script type="module" src="js/app.js?v=1796686041"></script>
 </body>
 </html>

@@ -1,18 +1,19 @@
-import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796586730';
-import { clampTarget } from './control.js?v=1796586730';
-import { setupPlayer } from './player.js?v=1796586730';
-import { renderProgress } from './progressview.js?v=1796586730';
-import { setupBackup } from './backup.js?v=1796586730';
-import { renderHistory, exportFit } from './history.js?v=1796586730';
-import { hrZone, HR_ZONES } from './zones.js?v=1796586730';
-import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG } from './profile.js?v=1796586730';
-import { drawLive, zoneColor } from './chart.js?v=1796586730';
-import { setupCourses } from './courses.js?v=1796586730';
-import { showRideDetail, hideRideDetail } from './detail.js?v=1796586730';
-import { store } from './users.js?v=1796586730';
-import { animateNumber } from './ui.js?v=1796586730';
-import { setupRiders } from './riders.js?v=1796586730';
-import { GFX, GFX_KEY, GFX_FPS_KEY } from './worldview.js?v=1796586730';
+import { setupSync } from './sync.js?v=1796686041'; // first: it watches settings changes from the start
+import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796686041';
+import { clampTarget } from './control.js?v=1796686041';
+import { setupPlayer } from './player.js?v=1796686041';
+import { renderProgress } from './progressview.js?v=1796686041';
+import { setupBackup } from './backup.js?v=1796686041';
+import { renderHistory, exportFit } from './history.js?v=1796686041';
+import { hrZone, HR_ZONES } from './zones.js?v=1796686041';
+import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG } from './profile.js?v=1796686041';
+import { drawLive, zoneColor } from './chart.js?v=1796686041';
+import { setupCourses } from './courses.js?v=1796686041';
+import { showRideDetail, hideRideDetail } from './detail.js?v=1796686041';
+import { store } from './users.js?v=1796686041';
+import { animateNumber } from './ui.js?v=1796686041';
+import { setupRiders } from './riders.js?v=1796686041';
+import { GFX, GFX_KEY, GFX_FPS_KEY } from './worldview.js?v=1796686041';
 
 let profile = loadProfile();
 let lowCadenceSince = null;
@@ -372,6 +373,7 @@ setupBackup();
 document.addEventListener('gesturestart', (e) => { if (!e.target.closest?.('#cp-map')) e.preventDefault(); });
 // Keep the screen awake during rides too, even if no sensor reconnect triggered it.
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && document.body.classList.contains('running')) keepScreenOn(); });
+setupSync({ isRiding: () => document.body.classList.contains('running') });
 riders = setupRiders({ isRiding: () => document.body.classList.contains('running'), onShowRider: () => showTab('rider') });
 document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 $('settings-btn').addEventListener('click', () => showTab(document.body.dataset.tab === 'settings' ? 'setup' : 'settings'));

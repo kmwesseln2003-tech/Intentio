@@ -1,5 +1,5 @@
 // Saved rides: summary maths (pure) and IndexedDB storage (browser only).
-import { currentUser, rideUser } from './users.js?v=1796586730';
+import { currentUser, rideUser, markDeleted } from './users.js?v=1796686041';
 
 // Laps: one per workout interval, from the interval index stored on each sample.
 export function lapsFromSamples(samples) {
@@ -82,8 +82,20 @@ async function tx(mode, fn, store = STORE) {
   });
 }
 
-export const saveRide = (ride) => tx('readwrite', (s) => s.put({ user: currentUser(), ...ride }));
-export const deleteRide = (id) => tx('readwrite', (s) => s.delete(id));
+const tell = (name) => { if (typeof window !== 'undefined') window.dispatchEvent(new Event(name)); };
+export async function saveRide(ride) {
+  const r = await tx('readwrite', (s) => s.put({ user: currentUser(), ...ride }));
+  tell('intentio:ride-saved'); // sync picks this up
+  return r;
+}
+export async function deleteRide(id) {
+  markDeleted('rides', id); // so sync removes it from your other devices too
+  await tx('readwrite', (s) => s.delete(id));
+  tell('intentio:deleted');
+}
+// Sync's own writes: stored exactly as given, with no events.
+export const putRaw = (item, store = STORE) => tx('readwrite', (s) => s.put(item), store);
+export const deleteRaw = (id, store = STORE) => tx('readwrite', (s) => s.delete(id), store);
 export const getRide = (id) => tx('readonly', (s) => s.get(id));
 export async function listRides() {
   const me = currentUser();
@@ -143,7 +155,11 @@ export function lapStats(samples, laps) {
 }
 
 export const saveCourse = (c) => tx('readwrite', (s) => s.put(c), 'courses');
-export const deleteCourse = (id) => tx('readwrite', (s) => s.delete(id), 'courses');
+export async function deleteCourse(id) {
+  markDeleted('courses', id);
+  await tx('readwrite', (s) => s.delete(id), 'courses');
+  tell('intentio:deleted');
+}
 export const getCourse = (id) => tx('readonly', (s) => s.get(id), 'courses');
 export async function listCourses() {
   const all = await tx('readonly', (s) => s.getAll(), 'courses');
