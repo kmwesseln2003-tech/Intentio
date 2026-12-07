@@ -9,6 +9,7 @@ export function makeRider(THREE, { color = '#3b82f6', ghost = false, kit = {}, s
   const blocky = style !== 'smooth';
   let face = null;      // blocky head materials, tinted by effort
   const drops = [];     // sweat drops
+  const small = [];     // little parts hidden when the rider is far away (fewer draw calls)
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const group = new THREE.Group();
   group.name = 'rider';
@@ -131,7 +132,7 @@ export function makeRider(THREE, { color = '#3b82f6', ghost = false, kit = {}, s
     mesh(tyreG, M.tyre, w);
     mesh(rimG, M.black, w);
     mesh(hubG, M.metal, w);
-    for (let i = 0; i < 3; i++) mesh(bladeG, i === 0 ? M.accent : M.white, w).rotation.x = (i * 2 * Math.PI) / 3;
+    for (let i = 0; i < 3; i++) { const bl = mesh(bladeG, i === 0 ? M.accent : M.white, w); bl.rotation.x = (i * 2 * Math.PI) / 3; if (i) small.push(bl); }
     return w;
   });
 
@@ -332,6 +333,14 @@ export function makeRider(THREE, { color = '#3b82f6', ghost = false, kit = {}, s
   const mid = V(0, 0, 0), back = V(0, 0, 0);
 
   const headY = head.position.y;
+  small.push(crank, ...legs.flatMap((l) => [l.knee, l.sock]), ...arms.flatMap((a) => [a.elbow, a.shoulder, a.sleeve]));
+  if (blocky) small.push(...head.children.filter((o) => o.visible && o.material !== M.helmet && !Array.isArray(o.material)), ...upper.children.filter((o) => o.visible && o !== torso && o !== pelvis && o !== head));
+  let lowDetail = false, skip = 0;
+  function setDetail(high) {
+    if (lowDetail === !high) return;
+    lowDetail = !high;
+    for (const o of small) o.visible = high;
+  }
 
   // Two-bone IK: joint position bending towards `pole`.
   const dir = V(0, 0, 0), perp = V(0, 0, 0);
@@ -441,6 +450,7 @@ export function makeRider(THREE, { color = '#3b82f6', ghost = false, kit = {}, s
     pedalling = rpm > 0;
     angle = (angle + (rpm / 60) * 2 * Math.PI * dt) % (2 * Math.PI);
     for (const w of wheels) w.rotation.x = (w.rotation.x + (v / WHEEL_R) * dt) % (2 * Math.PI);
+    if (lowDetail && (skip = (skip + 1) % 3)) return; // far away: legs and arms move at a third of the frame rate
     pose();
   }
 
@@ -451,5 +461,5 @@ export function makeRider(THREE, { color = '#3b82f6', ghost = false, kit = {}, s
     for (const t of texs) t.dispose();
   }
 
-  return { group, update, dispose };
+  return { group, update, dispose, setDetail };
 }
