@@ -12,8 +12,8 @@
 // remembered). Each setting keeps the value that was changed most recently, using change
 // times recorded below. A device's first sync takes the cloud's settings, so a fresh
 // phone can't overwrite the iPad's FTP with defaults.
-import { listRidesFull, listCourses, putRaw, deleteRaw } from './rides.js?v=1796768237';
-import { listUsers, MAIN, TOMB_KEY, readTombs } from './users.js?v=1796768237';
+import { listRidesFull, listCourses, putRaw, deleteRaw } from './rides.js?v=1796768813';
+import { listUsers, MAIN, TOMB_KEY, readTombs } from './users.js?v=1796768813';
 
 const API = 'https://api.github.com';
 const INDEX_FILE = 'intentio-sync.json';
@@ -23,6 +23,7 @@ const TOKEN_KEY = 'intentio.sync.token';
 const GIST_KEY = 'intentio.sync.gist';
 const META_KEY = 'intentio.sync.meta';  // { key: change time } for synced settings
 const LAST_KEY = 'intentio.sync.last';  // { at, rides, courses } of the last good sync
+const PROGRESS_KEY = 'intentio.sync.progress'; // gists made by a sync that didn't finish
 const BASE_KEY = 'intentio.sync.base'; // the cloud's ride/course index as of our last sync
 const USERS_KEY = 'intentio.users';
 const COURSES = 'courses';
@@ -116,6 +117,18 @@ export async function decode(text) {
   for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
   return JSON.parse(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
 }
+/** Split a gist update into requests of a few MB each, so a long history goes up in pieces. */
+export function batches(files, max = 3e6) {
+  const out = [];
+  let cur = {}, size = 0;
+  for (const [f, v] of Object.entries(files)) {
+    const n = (v?.content?.length ?? 0) + f.length + 20;
+    if (size && size + n > max) { out.push(cur); cur = {}; size = 0; }
+    cur[f] = v; size += n;
+  }
+  if (Object.keys(cur).length || !out.length) out.push(cur);
+  return out;
+}
 const fileName = (id) => `${id.replace(/[^\w.-]/g, '_')}.txt`;
 
 // ---- Change times for settings: every localStorage write of a synced key is stamped ----
@@ -153,21 +166,41 @@ function localSettings() {
 const token = () => localStorage.getItem(TOKEN_KEY);
 export const isConnected = () => !!token();
 
-async function gh(path, { method = 'GET', body, tok = token() } = {}) {
-  const res = await fetch(`${API}${path}`, {
-    method,
-    cache: 'no-store',
-    headers: { Authorization: `Bearer ${tok}`, Accept: 'application/vnd.github+json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (res.status === 401) throw new SyncError('GitHub turned down the token. It may have expired: make a new one and connect again.', 'auth');
-  if (res.status === 403 || res.status === 429) {
-    const left = res.headers.get('x-ratelimit-remaining');
-    throw new SyncError(left === '0' ? 'GitHub rate limit reached. Try again in a while.' : "The token can't use gists. Make one with the \"gist\" scope.", left === '0' ? 'rate' : 'auth');
+let lastWrite = 0;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function gh(path, { method = 'GET', body, tok = token(), tries = 3 } = {}) {
+  // GitHub asks for about a second between writes, or it starts refusing them.
+  if (method !== 'GET') { const wait = lastWrite + 1100 - Date.now(); if (wait > 0) await sleep(wait); lastWrite = Date.now(); }
+  let res;
+  try {
+    res = await fetch(`${API}${path}`, {
+      method,
+      cache: 'no-store',
+      headers: { Authorization: `Bearer ${tok}`, Accept: 'application/vnd.github+json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch (err) {
+    throw new SyncError(`Couldn't reach GitHub (${err.message || 'network error'}). Check the Wi-Fi and try again.`, 'network');
   }
-  if (res.status === 404) throw new SyncError('Not found', 'missing');
-  if (!res.ok) throw new SyncError(`GitHub error ${res.status}`);
-  return res.status === 204 ? null : res.json();
+  if (res.ok) return res.status === 204 ? null : res.json();
+  let detail = '';
+  try { detail = (await res.json())?.message ?? ''; } catch { /* no body */ }
+  const step = `${method} ${path.split('?')[0].replace(/[0-9a-f]{20,}/, '…')}`;
+  if (res.status === 401) throw new SyncError(`GitHub didn't accept the token (401${detail ? `: ${detail}` : ''}). Check it was copied in full, or make a new one.`, 'auth');
+  const limited = res.status === 429 || /rate limit|abuse/i.test(detail) || res.headers.get('x-ratelimit-remaining') === '0' || res.headers.get('retry-after');
+  if (limited) {
+    const after = Number(res.headers.get('retry-after')) || 60;
+    if (tries > 1 && after <= 90) {
+      state.note = `GitHub asked to slow down. Waiting ${after} s…`; emit();
+      await sleep(after * 1000);
+      state.note = null; emit();
+      return gh(path, { method, body, tok, tries: tries - 1 });
+    }
+    throw new SyncError(`GitHub is limiting requests right now (${res.status}). Sync will try again later.`, 'rate');
+  }
+  if (res.status === 404) throw new SyncError(`Not found (${step})`, 'missing');
+  if (res.status === 403) throw new SyncError(`GitHub refused ${step} (403${detail ? `: ${detail}` : ''}). The token may be missing the "gist" scope.`, 'auth');
+  throw new SyncError(`GitHub error ${res.status} on ${step}${detail ? `: ${detail}` : ''}`);
 }
 class SyncError extends Error { constructor(msg, kind) { super(msg); this.kind = kind; } }
 
@@ -268,6 +301,9 @@ async function doSync() {
   localShards[COURSES] = new Map(courses.filter((c) => !tombs.courses?.[c.id]).map((c) => [c.id, c]));
 
   const shards = { ...remote.shards };
+  // Gists a stopped sync already made: reuse them instead of making duplicates.
+  for (const [k, v] of Object.entries(readJSON(PROGRESS_KEY, {}))) if (!shards[k] && v?.gist) shards[k] = v;
+  const progress = readJSON(PROGRESS_KEY, {});
   const base = readJSON(BASE_KEY, {});
   let pulled = 0, pushed = 0;
   for (const key of new Set([...Object.keys(shards), ...Object.keys(localShards)])) {
@@ -306,21 +342,25 @@ async function doSync() {
       // Deleting a file that isn't there is an error, so only drop files the gist has.
       const have = gist?.files ?? (drop.length ? (await gh(`/gists/${id}`).catch(() => null))?.files : null);
       for (const d of drop) if (!have || have[fileName(d)]) files[fileName(d)] = null;
-      await gh(`/gists/${id}`, { method: 'PATCH', body: { files } }).catch(async (err) => {
+      try { for (const part of batches(files)) await gh(`/gists/${id}`, { method: 'PATCH', body: { files: part } }); } catch (err) {
         if (err.kind !== 'missing') throw err;
         id = null; // the gist was deleted on GitHub: make a new one below
-      });
+      }
     }
     if (!id) {
       for (const [f, v] of Object.entries(files)) if (v === null) delete files[f];
       // A new gist needs every item, not just the changed ones.
       for (const [iid, x] of items) if (!removed[iid] && !files[fileName(iid)]) files[fileName(iid)] = { content: await encode(x) };
       if (!Object.keys(files).length) { delete shards[key]; continue; }
-      id = (await gh('/gists', { method: 'POST', body: { description: desc, public: false, files } })).id;
+      const [firstPart, ...rest] = batches(files);
+      id = (await gh('/gists', { method: 'POST', body: { description: desc, public: false, files: firstPart } })).id;
+      for (const part of rest) await gh(`/gists/${id}`, { method: 'PATCH', body: { files: part } });
     }
     pushed += upload.length;
     const keep = Object.fromEntries(Object.entries(localSigs).filter(([iid]) => !removed[iid]));
     shards[key] = { gist: id, items: keep };
+    progress[key] = shards[key];
+    writeJSON(PROGRESS_KEY, progress);
   }
 
   // Write the index if anything in it moved.
@@ -335,6 +375,7 @@ async function doSync() {
     }
   }
   writeJSON(BASE_KEY, shards);
+  rawRemove.call(localStorage, PROGRESS_KEY);
   const count = (pick) => Object.entries(shards).filter(([k]) => pick(k)).reduce((a, [, x]) => a + Object.keys(x.items).length, 0);
   return { pulled, pushed, changedSettings, removed: removedHere, counts: { rides: count((k) => k !== COURSES), courses: count((k) => k === COURSES) } };
 }
@@ -355,18 +396,34 @@ function onLocalChange() {
 let afterAuto = () => {};
 
 /** Connect with a token: checks it works, then runs the first sync. */
-export async function connect(tok) {
-  tok = tok.trim();
-  if (!tok) throw new Error('Paste a token first.');
+/** Clean up a pasted token: tokens are letters, digits and underscores only, so anything
+ *  else (spaces, line breaks, invisible characters from Notes or the clipboard) goes. */
+export function cleanToken(raw) {
+  const tok = String(raw ?? '').replace(/[^A-Za-z0-9_]/g, '');
+  if (!tok) return { tok, problem: 'Paste a token first.' };
+  if (/^ghp_/.test(tok) && tok.length !== 40) return { tok, problem: `That token is ${tok.length} characters long, but GitHub tokens that start with ghp_ are 40. Part of it may be missing.` };
+  if (/^github_pat_/.test(tok) && tok.length < 80) return { tok, problem: `That token looks cut short (${tok.length} characters).` };
+  if (!/^(ghp_|github_pat_|gho_)/.test(tok)) return { tok, problem: 'That doesn\'t look like a GitHub token. It should start with ghp_.' };
+  return { tok, problem: null };
+}
+
+/** Connect with a token: checks it works and keeps it, then runs the first sync.
+ *  Returns { result } or { syncError } — a failed first sync leaves the device connected. */
+export async function connect(raw) {
+  const { tok, problem } = cleanToken(raw);
+  if (problem) throw new SyncError(problem, 'format');
   const user = await gh('/user', { tok });
-  await gh('/gists?per_page=1', { tok }); // proves the token can read gists
+  const res = await fetch(`${API}/gists?per_page=1`, { cache: 'no-store', headers: { Authorization: `Bearer ${tok}`, Accept: 'application/vnd.github+json' } }).catch(() => null);
+  if (res && !res.ok) await gh('/gists?per_page=1', { tok }); // throws the reason
+  const scopes = res?.headers.get('x-oauth-scopes');
+  if (scopes != null && scopes !== '' && !/\bgist\b/.test(scopes)) throw new SyncError(`That token works but doesn't have the "gist" scope (it has: ${scopes}). Make a new one with "gist" ticked.`, 'auth');
   rawSet.call(localStorage, TOKEN_KEY, tok);
   rawSet.call(localStorage, 'intentio.sync.login', user.login ?? '');
-  return syncNow('connect');
+  try { return { result: await syncNow('connect') }; } catch (err) { return { syncError: err }; }
 }
 
 export function disconnect() {
-  for (const k of [TOKEN_KEY, GIST_KEY, LAST_KEY, BASE_KEY, 'intentio.sync.login']) rawRemove.call(localStorage, k);
+  for (const k of [TOKEN_KEY, GIST_KEY, LAST_KEY, BASE_KEY, PROGRESS_KEY, 'intentio.sync.login']) rawRemove.call(localStorage, k);
   state.last = null; state.error = null; emit();
 }
 
@@ -396,7 +453,7 @@ export function setupSync({ isRiding = () => false } = {}) {
     $('sync-now').disabled = state.busy;
     const login = localStorage.getItem('intentio.sync.login');
     let text;
-    if (state.busy) text = 'Syncing…';
+    if (state.busy) text = state.note ?? 'Syncing…';
     else if (state.error) text = `Last sync failed: ${state.error}`;
     else if (state.last) text = `Synced ${ago(state.last.at)} · ${state.last.rides} rides, ${state.last.courses} imported courses in the cloud`;
     else text = 'Not synced yet.';
@@ -446,19 +503,20 @@ export function setupSync({ isRiding = () => false } = {}) {
   $('sync-connect').addEventListener('click', async () => {
     const msg = $('sync-msg');
     msg.className = 'muted small-text'; msg.textContent = 'Checking the token…';
+    $('sync-connect').disabled = true;
     try {
-      const r = await connect($('sync-token').value);
+      const { result, syncError } = await connect($('sync-token').value);
       $('sync-token').value = '';
       msg.textContent = '';
       render();
-      if (r && describe(r)) toast(`Connected. Got ${describe(r)}.`, true);
+      if (syncError) toast(`Connected, but the first sync stopped: ${syncError.message}`);
+      else if (result && describe(result)) toast(`Connected. Got ${describe(result)}.`, true);
       else toast('Connected. This device will now sync.');
     } catch (err) {
       msg.className = 'error-text';
-      msg.textContent = err.kind === 'auth' || /401|403/.test(err.message) ? "That token didn't work. Make sure it has the \"gist\" scope." : `Couldn't connect: ${err.message}`;
-      if (isConnected() && !state.last) disconnect();
+      msg.textContent = err.kind ? err.message : `Couldn't connect: ${err.message}`;
       render();
-    }
+    } finally { $('sync-connect').disabled = false; }
   });
   $('sync-disconnect').addEventListener('click', (e) => {
     const b = e.currentTarget;

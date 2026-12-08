@@ -1,17 +1,17 @@
 // Post-ride summary screen: stats, power/HR graph, time in zones, lap table.
-import { drawLive } from './chart.js?v=1796768237';
-import { formatTime, kcalFromKj } from './workouts.js?v=1796768237';
-import { timeInPowerZones, lapStats, POWER_ZONES, getCourse, listRidesFull } from './rides.js?v=1796768237';
-import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796768237';
-import { distanceText, elevText } from './profile.js?v=1796768237';
-import { detectClimbs } from './race.js?v=1796768237';
-import { hrDrift } from './drift.js?v=1796768237';
-import { targetCompliance, climbEfforts } from './review.js?v=1796768237';
-import { createCourseView, hasCoordinates } from './courseview.js?v=1796768237';
-import { drawShareImage, shareFilename } from './shareimage.js?v=1796768237';
-import { courseSegments, segmentBoard, segmentResult, segmentTime } from './segments.js?v=1796768237';
-import { checkFtp, dismissFtp } from './progressview.js?v=1796768237';
-import { METHOD_LABEL } from './ftpdetect.js?v=1796768237';
+import { drawLive } from './chart.js?v=1796768813';
+import { formatTime, kcalFromKj } from './workouts.js?v=1796768813';
+import { timeInPowerZones, lapStats, POWER_ZONES, getCourse, listRidesFull } from './rides.js?v=1796768813';
+import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796768813';
+import { distanceText, elevText } from './profile.js?v=1796768813';
+import { detectClimbs } from './race.js?v=1796768813';
+import { hrDrift } from './drift.js?v=1796768813';
+import { targetCompliance, climbEfforts } from './review.js?v=1796768813';
+import { createCourseView, hasCoordinates } from './courseview.js?v=1796768813';
+import { drawShareImage, shareFilename } from './shareimage.js?v=1796768813';
+import { courseSegments, segmentBoard, segmentResult, segmentTime } from './segments.js?v=1796768813';
+import { checkFtp, dismissFtp } from './progressview.js?v=1796768813';
+import { METHOD_LABEL } from './ftpdetect.js?v=1796768813';
 
 const $ = (id) => document.getElementById(id);
 
