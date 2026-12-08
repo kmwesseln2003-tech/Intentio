@@ -41,6 +41,7 @@ export function renameUser(id, name) {
 /** Remove a rider's profile and settings (rides are deleted by the caller). */
 export function removeUser(id) {
   if (id === MAIN) return;
+  markDeleted('users', id);
   saveUsers(listUsers().filter((u) => u.id !== id));
   const prefix = `intentio.u.${id}.`;
   for (const k of Object.keys(localStorage)) if (k.startsWith(prefix)) localStorage.removeItem(k);
@@ -78,4 +79,17 @@ export const AVATARS = ['🚴', '🚵', '⚡', '🔥', '🏔️', '🦅', '🐺'
 export function userLook(u, index = 0) {
   const initials = u.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => [...w][0].toUpperCase()).join('') || '?';
   return { text: u.avatar || initials, emoji: !!u.avatar, color: u.color || AVATAR_COLORS[index % AVATAR_COLORS.length] };
+}
+
+// Deleted rides, courses and riders, remembered so sync deletes them on your other devices
+// instead of bringing them back: { rides: { id: time }, courses: {...}, users: {...} }.
+export const TOMB_KEY = 'intentio.sync.deleted';
+export function readTombs() {
+  try { return JSON.parse(localStorage.getItem(TOMB_KEY)) ?? {}; } catch { return {}; }
+}
+export function markDeleted(kind, id) {
+  if (typeof localStorage === 'undefined') return;
+  const t = readTombs();
+  (t[kind] ??= {})[id] = Date.now();
+  localStorage.setItem(TOMB_KEY, JSON.stringify(t));
 }

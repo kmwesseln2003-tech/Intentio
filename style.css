@@ -632,3 +632,15 @@ body.pw-full .pw-mets { display: flex; position: absolute; left: 50%; transform:
 .pw-m-btn { align-self: stretch; padding: 0 18px; font-size: 1rem; }
 
 .wv-fps { position: absolute; left: 50%; transform: translateX(-50%); top: 6px; z-index: 4; padding: 2px 8px; border-radius: 8px; background: rgba(0,0,0,0.55); color: #a7f3d0; font: 600 11px ui-monospace, Menlo, monospace; pointer-events: none; }
+
+/* ---- Sync ---- */
+.sync-btn.busy svg { animation: sync-pulse 1s ease-in-out infinite; color: var(--accent); }
+.sync-btn.error { color: var(--warn); }
+@keyframes sync-pulse { 50% { opacity: 0.35; } }
+body.running .sync-btn { display: none; }
+.sync-steps { margin: 4px 0 10px; padding-left: 20px; line-height: 1.5; }
+.sync-steps a { color: var(--accent); }
+.sync-token { flex: 1; min-width: 200px; padding: 10px 12px; border-radius: 10px; border: 1px solid #333a47; background: #12151b; color: var(--text); font: inherit; }
+#sync-connected > div { margin-bottom: 4px; }
+.sync-toast { width: max-content; position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 1000; display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: #1d2a44; border: 1px solid var(--accent); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.45); max-width: calc(100vw - 32px); }
+.sync-toast button { min-height: 0; padding: 6px 12px; }
