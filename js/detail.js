@@ -1,17 +1,17 @@
 // Post-ride summary screen: stats, power/HR graph, time in zones, lap table.
-import { drawLive } from './chart.js?v=1796768813';
-import { formatTime, kcalFromKj } from './workouts.js?v=1796768813';
-import { timeInPowerZones, lapStats, POWER_ZONES, getCourse, listRidesFull } from './rides.js?v=1796768813';
-import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796768813';
-import { distanceText, elevText } from './profile.js?v=1796768813';
-import { detectClimbs } from './race.js?v=1796768813';
-import { hrDrift } from './drift.js?v=1796768813';
-import { targetCompliance, climbEfforts } from './review.js?v=1796768813';
-import { createCourseView, hasCoordinates } from './courseview.js?v=1796768813';
-import { drawShareImage, shareFilename } from './shareimage.js?v=1796768813';
-import { courseSegments, segmentBoard, segmentResult, segmentTime } from './segments.js?v=1796768813';
-import { checkFtp, dismissFtp } from './progressview.js?v=1796768813';
-import { METHOD_LABEL } from './ftpdetect.js?v=1796768813';
+import { drawLive } from './chart.js?v=1796771146';
+import { formatTime, kcalFromKj } from './workouts.js?v=1796771146';
+import { timeInPowerZones, lapStats, POWER_ZONES, getCourse, listRidesFull } from './rides.js?v=1796771146';
+import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796771146';
+import { distanceText, elevText } from './profile.js?v=1796771146';
+import { detectClimbs } from './race.js?v=1796771146';
+import { hrDrift } from './drift.js?v=1796771146';
+import { targetCompliance, climbEfforts } from './review.js?v=1796771146';
+import { createCourseView, hasCoordinates } from './courseview.js?v=1796771146';
+import { drawShareImage, shareFilename } from './shareimage.js?v=1796771146';
+import { courseSegments, segmentBoard, segmentResult, segmentTime } from './segments.js?v=1796771146';
+import { checkFtp, dismissFtp } from './progressview.js?v=1796771146';
+import { METHOD_LABEL } from './ftpdetect.js?v=1796771146';
 
 const $ = (id) => document.getElementById(id);
 
@@ -62,7 +62,7 @@ function openShare(ride, profile) {
 }
 
 // ride: a saved ride (with samples). opts: { note, profile, onExport }
-export function showRideDetail(ride, { note = '', profile = {}, onExport, onSetFtp, detectFtp = false } = {}) {
+export function showRideDetail(ride, { note = '', profile = {}, onExport, onSetFtp, detectFtp = false, onRideRoute } = {}) {
   current = { ride, profile };
   const s = ride.summary;
   const ftp = ride.ftp || profile.ftp || 200;
@@ -70,7 +70,27 @@ export function showRideDetail(ride, { note = '', profile = {}, onExport, onSetF
   $('ride-detail').hidden = false;
   $('rd-name').textContent = ride.name;
   $('rd-date').textContent = new Date(ride.startedAt).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  if (!note && ride.source === 'garmin') {
+    note = `Imported from Garmin · ${ride.indoor ? 'indoor' : 'outdoor'} ride.`;
+    if (ride.streamHere === false) note += ' The second-by-second graphs are on the device you imported it on.';
+    if (ride.summary?.tssFromHr) note += ' TSS estimated from heart rate (no power meter).';
+  }
   $('rd-note').textContent = note;
+  const routeBtn = $('rd-course');
+  routeBtn.hidden = !(onRideRoute && !ride.indoor && ride.track?.length > 20);
+  routeBtn.disabled = false;
+  routeBtn.textContent = 'Ride this route';
+  routeBtn.onclick = async () => {
+    routeBtn.disabled = true;
+    try {
+      const c = await onRideRoute(ride);
+      routeBtn.textContent = 'Added to your courses';
+      $('rd-note').textContent = `“${c.name}” is in Setup › Courses now: ${distanceText(c.distance / 1000, profile.units)}, ${elevText(c.gain, profile.units)} of climbing.`;
+    } catch (err) {
+      routeBtn.disabled = false;
+      $('rd-note').textContent = `Couldn't make a course from this ride: ${err.message}`;
+    }
+  };
   const t = ride.ftpTest;
   const box = $('rd-ftp');
   box.hidden = !t;
@@ -113,13 +133,14 @@ export function showRideDetail(ride, { note = '', profile = {}, onExport, onSetF
   const pz = timeInPowerZones(ride.samples, ftp);
   zoneBar($('rd-power-zones'), pz, POWER_ZONES.map((z) => z.name), 'p');
   zoneTable($('rd-power-zones-list'), pz, POWER_ZONES.map((z) => z.name));
-  const hz = hrZoneRanges(profile) ? timeInZones(ride.samples, profile) : s.timeInZones;
+  const hz = hrZoneRanges(profile) && ride.samples.length ? timeInZones(ride.samples, profile) : s.timeInZones;
   $('rd-hr-block').hidden = !hz;
   if (hz) {
     zoneBar($('rd-hr-zones'), hz, HR_ZONES.map((z) => z.name), 'z');
     zoneTable($('rd-hr-zones-list'), hz, HR_ZONES.map((z) => z.name));
   }
 
+  $('rd-laps').hidden = !ride.samples.length;
   const lapRanges = ride.laps ?? [{ startIndex: 0, endIndex: ride.samples.length - 1 }];
   const held = (l) => { const c = targetCompliance(ride.samples, { from: lapRanges[l.index - 1].startIndex, to: lapRanges[l.index - 1].endIndex }); return c ? `${c.inside}%` : '–'; };
   const laps = lapStats(ride.samples, ride.laps ?? [{ startIndex: 0, endIndex: ride.samples.length - 1 }]);

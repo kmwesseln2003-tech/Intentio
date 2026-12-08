@@ -1,11 +1,11 @@
 // Ride history list and .fit export.
-import { listRides, getRide, deleteRide, fitFilename, getCourse } from './rides.js?v=1796768813';
-import { positionAt } from './course.js?v=1796768813';
-import { encodeFit } from './fit.js?v=1796768813';
-import { formatTime } from './workouts.js?v=1796768813';
-import { renderZoneBar } from './player.js?v=1796768813';
-import { distanceText, loadProfile } from './profile.js?v=1796768813';
-import { efTrend } from './zones.js?v=1796768813';
+import { listRides, getRide, deleteRide, fitFilename, getCourse } from './rides.js?v=1796771146';
+import { positionAt } from './course.js?v=1796771146';
+import { encodeFit } from './fit.js?v=1796771146';
+import { formatTime } from './workouts.js?v=1796771146';
+import { renderZoneBar } from './player.js?v=1796771146';
+import { distanceText, loadProfile } from './profile.js?v=1796771146';
+import { efTrend } from './zones.js?v=1796771146';
 
 const $ = (id) => document.getElementById(id);
 
@@ -44,16 +44,26 @@ export async function renderHistory(opts) {
   list.innerHTML = '';
   $('ride-empty').hidden = rides.length > 0;
   const trend = efTrend(rides.map((r) => ({ at: r.startedAt, ...r.summary.hrEfficiency })).filter((r) => r.ef));
+  const filter = $('history-filter')?.value ?? 'all';
+  const shown = rides.filter((r) => filter === 'all' || (filter === 'garmin') === (r.source === 'garmin'));
+  const limit = Math.max(PAGE, shownCount);
   $('hr-progress').textContent = trend
     ? `Aerobic efficiency (watts per heartbeat): ${trend.before.toFixed(2)} → ${trend.after.toFixed(2)} (${trend.pct > 0 ? '+' : ''}${trend.pct}%) over your last ${trend.count} rides of 30+ min. Rising means fitter.`
     : 'Ride 30+ minutes with heart rate a few times to see your aerobic efficiency trend.';
-  for (const ride of rides) {
+  for (const ride of shown.slice(0, limit)) {
     const s = ride.summary;
     const li = document.createElement('li');
     li.className = 'ride';
     li.innerHTML = `<div class="ride-info"><div class="ride-name"></div><div class="ride-meta"></div><div class="zone-bar"></div></div>
       <div class="ride-actions"><button class="fit">Export .fit</button><button class="secondary del">Delete</button></div>`;
     li.querySelector('.ride-name').textContent = ride.name;
+    if (ride.source === 'garmin') {
+      const tag = document.createElement('span');
+      tag.className = `ride-tag${ride.indoor ? '' : ' out'}`;
+      tag.textContent = ride.indoor ? 'Garmin · indoor' : 'Garmin · outdoor';
+      li.querySelector('.ride-name').append(tag);
+      li.querySelector('.fit').remove(); // it's in Garmin Connect already
+    }
     const when = new Date(ride.startedAt).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     li.querySelector('.ride-meta').textContent = [
       when, formatTime(s.duration), s.distanceKm ? distanceText(s.distanceKm, units) : null, s.avgPower && `${s.avgPower} W avg`, s.normalizedPower && `NP ${s.normalizedPower}`,
@@ -65,7 +75,7 @@ export async function renderHistory(opts) {
       const full = await getRide(ride.id);
       if (full) handlers.onOpen?.(full);
     });
-    li.querySelector('.fit').addEventListener('click', async (e) => {
+    li.querySelector('.fit')?.addEventListener('click', async (e) => {
       try { await exportFit(ride); } catch (err) { e.target.textContent = 'Export failed'; console.error(err); }
     });
     const del = li.querySelector('.del');
@@ -76,4 +86,16 @@ export async function renderHistory(opts) {
     });
     list.appendChild(li);
   }
+  if (shown.length > limit) {
+    const li = document.createElement('li');
+    const more = document.createElement('button');
+    more.className = 'secondary';
+    more.textContent = `Show more (${shown.length - limit} older)`;
+    more.addEventListener('click', () => { shownCount = limit + PAGE; renderHistory(); });
+    li.append(more);
+    list.appendChild(li);
+  }
 }
+const PAGE = 50;
+let shownCount = PAGE;
+$('history-filter')?.addEventListener('change', () => { shownCount = PAGE; renderHistory(); });

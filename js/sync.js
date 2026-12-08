@@ -12,8 +12,8 @@
 // remembered). Each setting keeps the value that was changed most recently, using change
 // times recorded below. A device's first sync takes the cloud's settings, so a fresh
 // phone can't overwrite the iPad's FTP with defaults.
-import { listRidesFull, listCourses, putRaw, deleteRaw } from './rides.js?v=1796768813';
-import { listUsers, MAIN, TOMB_KEY, readTombs } from './users.js?v=1796768813';
+import { listRidesFull, listCourses, putRaw, deleteRaw } from './rides.js?v=1796771146';
+import { listUsers, MAIN, TOMB_KEY, readTombs } from './users.js?v=1796771146';
 
 const API = 'https://api.github.com';
 const INDEX_FILE = 'intentio-sync.json';
@@ -67,7 +67,13 @@ export function mergeTombs(a = {}, b = {}) {
   return out;
 }
 
-export const rideShard = (ride) => new Date(ride.startedAt).toISOString().slice(0, 7);
+// Imported history (light: summaries, no samples) goes in one gist per quarter, so
+// years of Garmin rides don't turn into hundreds of gists.
+export const rideShard = (ride) => {
+  const iso = new Date(ride.startedAt).toISOString();
+  if (ride.source === 'garmin') return `garmin-${iso.slice(0, 4)}-Q${Math.ceil(Number(iso.slice(5, 7)) / 3)}`;
+  return iso.slice(0, 7);
+};
 
 function hash(str) { // FNV-1a, enough to notice an edit
   let h = 0x811c9dc5;

@@ -1,9 +1,9 @@
 // A picture of a finished ride to share (Strava, messages): the workout blocks,
 // power and heart rate traces, the key numbers and time in power zones.
-import { zoneColor } from './chart.js?v=1796768813';
-import { formatTime, kcalFromKj } from './workouts.js?v=1796768813';
-import { timeInPowerZones, POWER_ZONES } from './rides.js?v=1796768813';
-import { distanceText } from './profile.js?v=1796768813';
+import { zoneColor } from './chart.js?v=1796771146';
+import { formatTime, kcalFromKj } from './workouts.js?v=1796771146';
+import { timeInPowerZones, POWER_ZONES } from './rides.js?v=1796771146';
+import { distanceText } from './profile.js?v=1796771146';
 
 const W = 1080, H = 1350;
 const ZONE_FRACS = [0.5, 0.7, 0.83, 0.97, 1.1, 1.3]; // a fraction inside each power zone, for its colour
