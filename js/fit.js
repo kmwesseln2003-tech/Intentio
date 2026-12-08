@@ -170,7 +170,15 @@ export function encodeFit(ride, { positionAt = null, profile = {} } = {}) {
   w.mesg('sport', { sport: SPORT_CYCLING, subSport: SUB_SPORT_VIRTUAL, name: title });
   if (ride.name) w.mesg('workout', { sport: SPORT_CYCLING, subSport: SUB_SPORT_VIRTUAL, name: title });
   w.mesg('event', { timestamp: start, event: EVENT.timer, eventType: EVENT_TYPE.start });
+  let prevAt = null;
   for (const r of s) {
+    // A pause (no samples for a while): timer stop/start events, so Garmin and Strava
+    // count it as stopped time rather than riding at zero watts.
+    if (prevAt !== null && r.at - prevAt > 2500) {
+      w.mesg('event', { timestamp: fitTime(prevAt), event: EVENT.timer, eventType: EVENT_TYPE.stopAll });
+      w.mesg('event', { timestamp: fitTime(r.at) - 1, event: EVENT.timer, eventType: EVENT_TYPE.start });
+    }
+    prevAt = r.at;
     const pos = positionAt && r.distance !== undefined ? positionAt(r.distance) : null;
     w.mesg('record', {
       timestamp: fitTime(r.at),

@@ -1,5 +1,5 @@
 // Backup and restore: every rider's rides, workouts and settings, plus imported courses, in one JSON file.
-import { listRidesFull, saveRide, listCourses, saveCourse } from './rides.js?v=1796751716';
+import { listRidesFull, saveRide, listCourses, saveCourse } from './rides.js?v=1796752372';
 
 const $ = (id) => document.getElementById(id);
 const FORMAT = 'intentio-backup';

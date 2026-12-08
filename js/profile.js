@@ -1,6 +1,6 @@
 // Rider settings kept in this browser: FTP, threshold HR, max HR.
-import { DEFAULT_PROFILE } from './zones.js?v=1796751716';
-import { store } from './users.js?v=1796751716';
+import { DEFAULT_PROFILE } from './zones.js?v=1796752372';
+import { store } from './users.js?v=1796752372';
 
 const KEY = 'intentio.profile';
 const LIMITS = { ftp: [50, 600], lthr: [100, 220], maxHr: [120, 230], weight: [30, 200] };

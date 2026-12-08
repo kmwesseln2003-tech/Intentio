@@ -2,12 +2,12 @@
 import {
   parseHeartRate, parseIndoorBikeData, parseCyclingPower,
   RevolutionTracker, wheelRpmToKmh,
-} from './parsers.js?v=1796751716';
+} from './parsers.js?v=1796752372';
 import {
   ftmsRequestControl, ftmsStart, ftmsFlatRoad, ftmsSetTargetPower, parseFtmsResponse,
   parsePowerRange, FTMS_OP, WAHOO_CONTROL_UUID, wahooUnlock, wahooSetErg,
   ftmsSpinDown, parseSpinDownResponse, parseMachineStatus, parseFeatures,
-} from './control.js?v=1796751716';
+} from './control.js?v=1796752372';
 
 // Full 128-bit UUID strings: the most widely accepted form (some browsers
 // reject the short numeric form).

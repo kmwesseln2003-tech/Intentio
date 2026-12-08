@@ -20,7 +20,7 @@
 //   ]
 // }
 
-import { hrZoneRanges, HrTargetController, HR_ZONE_POWER_GUESS, HR_ZONES } from './zones.js?v=1796751716';
+import { hrZoneRanges, HrTargetController, HR_ZONE_POWER_GUESS, HR_ZONES } from './zones.js?v=1796752372';
 
 const pct = (v) => (v > 3 ? v / 100 : v); // accept 90 or 0.9
 
@@ -171,6 +171,24 @@ export const RAMP_SECONDS = 15;
 export const LOW_CADENCE = 50;
 export const RECOVER_CADENCE = 70;
 
+// Rides are stored as exactly one sample per second ridden, whatever the timer
+// does. On a busy iPad the 1 s timer can fire late (1.3 s, or much later while
+// the screen is off), so a late tick adds the missing seconds, each with the
+// latest reading and timestamps 1 s apart. Without this, .fit files showed
+// fewer seconds than really ridden (Garmin) next to gaps (Strava).
+// make(f) gives the per-sample fields, f = how far through dt (0..1].
+export const MAX_FILL_S = 60; // longer gaps (laptop asleep) aren't filled
+export function pushSamples(run, dt, reading, make) {
+  run.sampleClock = (run.sampleClock ?? 0) + Math.min(Math.max(dt, 0), MAX_FILL_S);
+  const n = Math.floor(run.sampleClock + 1e-6);
+  run.sampleClock -= n;
+  for (let k = 0; k < n; k++) {
+    const sample = { ...make((k + 1) / n), ...reading };
+    if (reading.at !== undefined) sample.at = reading.at - (n - 1 - k) * 1000;
+    run.samples.push(sample);
+  }
+}
+
 export class WorkoutRun {
   constructor(workout, { ftp, profile = {} }) {
     this.workout = workout;
@@ -240,9 +258,10 @@ export class WorkoutRun {
     if (this.workout.test !== 'ramp') this.updateCadence(dt, reading.cadence); // a ramp test ends when you can't hold it
     const iv = this.position.index;
     const target = this.target;
+    const from = this.elapsed;
     this.elapsed = Math.min(this.total, this.elapsed + dt);
     if (this.rampLeft > 0) this.rampLeft = Math.max(0, this.rampLeft - dt);
-    this.samples.push({ t: this.elapsed, iv, target, ...reading });
+    pushSamples(this, dt, reading, (f) => ({ t: from + (this.elapsed - from) * f, iv, target }));
   }
 
   updateHr(dt, heartRate) {

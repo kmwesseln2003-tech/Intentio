@@ -194,3 +194,20 @@ test('no HR cap without max HR; ramp test ignores low cadence', async () => {
   for (let i = 0; i < 10; i++) ramp.tick(1, { cadence: 30, power: 100 });
   assert.equal(ramp.target, 240);
 });
+
+test('late timer ticks still give one sample per second ridden', async () => {
+  const { WorkoutRun, fromJson, pushSamples } = await import('../js/workouts.js');
+  const run = new WorkoutRun(fromJson({ steps: [{ minutes: 10, power: 80 }] }), { ftp: 200 });
+  let at = 1_000_000;
+  // 100 ticks that each arrive 1.37 s apart, as on a busy iPad
+  for (let i = 0; i < 100; i++) { at += 1370; run.tick(1.37, { at, power: 200 }); }
+  assert.equal(run.samples.length, 137);
+  assert.ok(Math.abs(run.elapsed - 137) < 1e-6);
+  // timestamps only go forwards and span the real time ridden
+  for (let i = 1; i < run.samples.length; i++) assert.ok(run.samples[i].at > run.samples[i - 1].at);
+  assert.ok(run.samples.at(-1).at - run.samples[0].at <= 137 * 1000);
+  // a very long gap isn't filled forever
+  const r2 = { samples: [] };
+  pushSamples(r2, 3600, { at: 0 }, () => ({}));
+  assert.equal(r2.samples.length, 60);
+});

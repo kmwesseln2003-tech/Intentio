@@ -96,3 +96,14 @@ test('session and laps carry the numbers Garmin shows for a Zwift ride, plus GPS
 test('encodeFit refuses an empty ride', () => {
   assert.throws(() => encodeFit({ startedAt: Date.now(), samples: [] }), /no data/);
 });
+
+test('a pause in the ride becomes timer stop/start events', () => {
+  const ride = makeRide();
+  ride.samples = ride.samples.map((x, i) => (i >= 60 ? { ...x, at: x.at + 30000 } : x)); // 30 s paused after a minute
+  const { messages, errors } = new Decoder(Stream.fromByteArray(encodeFit(ride))).read();
+  assert.deepEqual(errors, []);
+  const timer = messages.eventMesgs.filter((e) => e.event === 'timer').map((e) => e.eventType);
+  assert.deepEqual(timer, ['start', 'stopAll', 'start', 'stopAll']);
+  assert.equal(messages.sessionMesgs[0].totalTimerTime, 120);
+  assert.equal(messages.sessionMesgs[0].totalElapsedTime, 150);
+});
