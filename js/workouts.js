@@ -20,7 +20,7 @@
 //   ]
 // }
 
-import { hrZoneRanges, HrTargetController, HR_ZONE_POWER_GUESS, HR_ZONES } from './zones.js?v=1796768237';
+import { hrZoneRanges, HrTargetController, HR_ZONE_POWER_GUESS, HR_ZONES } from './zones.js?v=1796768813';
 
 const pct = (v) => (v > 3 ? v / 100 : v); // accept 90 or 0.9
 

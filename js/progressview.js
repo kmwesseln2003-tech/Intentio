@@ -1,14 +1,14 @@
 // Progress tab: renders training load, weekly TSS, power bests and FTP history.
-import { hrDrift } from './drift.js?v=1796768237';
-import { listRidesFull } from './rides.js?v=1796768237';
-import { loadProfile, saveProfile, ftpHistory } from './profile.js?v=1796768237';
-import { trainingLoad, weeklyTotals, bestsAcross, estimateFtp, powerBests, drawLoad, drawWeekly, drawFtp, BEST_DURATIONS, drawCurve } from './progress.js?v=1796768237';
-import { CURVE, curveBests, estimateFtpFrom, ftpSuggestion, METHOD_LABEL } from './ftpdetect.js?v=1796768237';
-import { powerProfile } from './powerprofile.js?v=1796768237';
-import { LIBRARY } from './library.js?v=1796768237';
-import { NORWEGIAN } from './library-norwegian.js?v=1796768237';
-import { TRI } from './library-tri.js?v=1796768237';
-import { store } from './users.js?v=1796768237';
+import { hrDrift } from './drift.js?v=1796768813';
+import { listRidesFull } from './rides.js?v=1796768813';
+import { loadProfile, saveProfile, ftpHistory } from './profile.js?v=1796768813';
+import { trainingLoad, weeklyTotals, bestsAcross, estimateFtp, powerBests, drawLoad, drawWeekly, drawFtp, BEST_DURATIONS, drawCurve } from './progress.js?v=1796768813';
+import { CURVE, curveBests, estimateFtpFrom, ftpSuggestion, METHOD_LABEL } from './ftpdetect.js?v=1796768813';
+import { powerProfile } from './powerprofile.js?v=1796768813';
+import { LIBRARY } from './library.js?v=1796768813';
+import { NORWEGIAN } from './library-norwegian.js?v=1796768813';
+import { TRI } from './library-tri.js?v=1796768813';
+import { store } from './users.js?v=1796768813';
 
 const $ = (id) => document.getElementById(id);
 const bestsCache = new Map(); // ride id -> bests (rides don't change once saved)

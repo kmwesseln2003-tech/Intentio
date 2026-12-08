@@ -52,3 +52,19 @@ test('rides round-trip through the gzip encoding', async () => {
   assert.deepEqual(await decode(`json:${JSON.stringify({ a: 1 })}`), { a: 1 });
   assert.equal(rideShard(ride), '2026-12');
 });
+
+test('pasted tokens are cleaned and checked', async () => {
+  const { cleanToken } = await import('../js/sync.js');
+  const good = 'ghp_' + 'a'.repeat(36);
+  assert.deepEqual(cleanToken(` ${good}​\n`), { tok: good, problem: null });
+  assert.match(cleanToken(good.slice(0, 30)).problem, /40/);
+  assert.match(cleanToken('hello').problem, /ghp_/);
+  assert.match(cleanToken('').problem, /Paste/);
+});
+
+test('big uploads go in pieces', async () => {
+  const { batches } = await import('../js/sync.js');
+  const files = { a: { content: 'x'.repeat(2e6) }, b: { content: 'x'.repeat(2e6) }, c: null };
+  assert.deepEqual(batches(files).map((b) => Object.keys(b)), [['a'], ['b', 'c']]);
+  assert.deepEqual(batches({}), [{}]);
+});
