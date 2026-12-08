@@ -12,7 +12,7 @@ test('every built-in workout parses, has a unique id and a sane length', () => {
     assert.ok(!ids.has(def.id), `duplicate id ${def.id}`); ids.add(def.id);
     const w = fromJson(def);
     const min = totalDuration(w) / 60;
-    assert.ok(min >= 4 && min <= 245, `${def.name}: ${min} min`);
+    if (!def.race) assert.ok(min >= 4 && min <= 245, `${def.name}: ${min} min`); // races run until the finish line
     for (const iv of w.intervals) if (iv.from !== null) assert.ok(iv.from > 0.2 && iv.from < 2.2, `${def.name}: ${iv.from}`);
   }
 });

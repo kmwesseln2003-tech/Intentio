@@ -1,22 +1,22 @@
 // Workout picker and player screen.
-import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796752372';
-import { NORWEGIAN } from './library-norwegian.js?v=1796752372';
-import { TRI } from './library-tri.js?v=1796752372';
-import { LIBRARY } from './library.js?v=1796752372';
-import { flash, showEnergy, confirmEnd } from './ui.js?v=1796752372';
-import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796752372';
-import { powerBests } from './progress.js?v=1796752372';
-import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796752372';
-import { setupBuilder, defToRows, intervalsToRows, estimate } from './builder.js?v=1796752372';
-import { loadProfile, saveProfile } from './profile.js?v=1796752372';
-import { unlock, beep, say, spokenDuration } from './audio.js?v=1796752372';
-import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796752372';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796752372';
-import { loadKit } from './kit.js?v=1796752372';
-import { createRace } from './botrace.js?v=1796752372';
-import { gradeAt } from './course.js?v=1796752372';
-import { saveCheckpoint, clearCheckpoint } from './recovery.js?v=1796752372';
-import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796752372';
+import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796768237';
+import { NORWEGIAN } from './library-norwegian.js?v=1796768237';
+import { TRI } from './library-tri.js?v=1796768237';
+import { LIBRARY } from './library.js?v=1796768237';
+import { flash, showEnergy, confirmEnd } from './ui.js?v=1796768237';
+import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796768237';
+import { powerBests } from './progress.js?v=1796768237';
+import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796768237';
+import { setupBuilder, defToRows, intervalsToRows, estimate } from './builder.js?v=1796768237';
+import { loadProfile, saveProfile } from './profile.js?v=1796768237';
+import { unlock, beep, say, spokenDuration } from './audio.js?v=1796768237';
+import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796768237';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796768237';
+import { loadKit } from './kit.js?v=1796768237';
+import { createRace } from './botrace.js?v=1796768237';
+import { gradeAt } from './course.js?v=1796768237';
+import { saveCheckpoint, clearCheckpoint } from './recovery.js?v=1796768237';
+import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796768237';
 
 const $ = (id) => document.getElementById(id);
 const CUSTOM_KEY = 'intentio.workouts';
@@ -320,6 +320,7 @@ export function setupPlayer(deps) {
     $('workout-picker').hidden = true;
     $('player').hidden = false;
     $('player-name').textContent = selected.workout.name;
+    document.body.classList.toggle('testing', !!selected.workout.test); // no calibration prompt mid-test
     deps.onRunChange(true);
     deps.keepScreenOn();
     applyTarget();
@@ -431,6 +432,16 @@ export function setupPlayer(deps) {
   };
   $('free-down').addEventListener('click', () => nudge(-1));
   $('free-up').addEventListener('click', () => nudge(1));
+  // Progress tab "try this workout" buttons pick a workout in the list.
+  window.addEventListener('intentio:pick-workout', (e) => {
+    const item = allWorkouts().find((w) => w.id === e.detail);
+    if (!item || run) return;
+    selected = item; renderList();
+    deps.showTab?.('setup');
+    requestAnimationFrame(() => document.querySelector('#workout-list .selected')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  });
+  // Calibration mid-ride: pause so the trainer is free for the spin-down.
+  window.addEventListener('intentio:pause-ride', () => { if (run && !run.paused && !run.done) $('pause').click(); });
   $('quick-free').addEventListener('click', () => {
     const item = allWorkouts().find((w) => w.id === 'free-ride');
     if (!item || run) return;
@@ -666,6 +677,7 @@ export function setupPlayer(deps) {
     $('player').hidden = true;
     $('workout-picker').hidden = false;
     $('power-target').textContent = '';
+    document.body.classList.remove('testing');
     deps.onRunChange(false);
     renderList();
   }

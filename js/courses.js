@@ -1,19 +1,20 @@
 // Courses: GPX import, course list in Setup, and the course ride screen.
-import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796752372';
-import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796752372';
-import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796752372';
-import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796752372';
-import { formatTime } from './workouts.js?v=1796752372';
-import { showEnergy, confirmEnd } from './ui.js?v=1796752372';
-import { saveCheckpoint, clearCheckpoint, saveCheckpointCourse, loadCheckpointCourse } from './recovery.js?v=1796752372';
-import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796752372';
-import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796752372';
-import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796752372';
-import { unlock, say, beep } from './audio.js?v=1796752372';
-import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796752372';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796752372';
-import { setupHud } from './hud.js?v=1796752372';
-import { loadKit } from './kit.js?v=1796752372';
+import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796768237';
+import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796768237';
+import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796768237';
+import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796768237';
+import { formatTime } from './workouts.js?v=1796768237';
+import { showEnergy, confirmEnd } from './ui.js?v=1796768237';
+import { saveCheckpoint, clearCheckpoint, saveCheckpointCourse, loadCheckpointCourse } from './recovery.js?v=1796768237';
+import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796768237';
+import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796768237';
+import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796768237';
+import { unlock, say, beep } from './audio.js?v=1796768237';
+import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796768237';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796768237';
+import { setupHud } from './hud.js?v=1796768237';
+import { loadKit } from './kit.js?v=1796768237';
+import { courseSegments, segmentBoard, liveGap, segmentTime, segmentResult } from './segments.js?v=1796768237';
 
 const $ = (id) => document.getElementById(id);
 const OPTS_KEY = 'intentio.courseOptions';
@@ -40,6 +41,7 @@ export function setupCourses(deps) {
   let view = null, viewMode = 'profile', full = false;
   const hud = setupHud(document.getElementById('cp-map-wrap')); // movable ride numbers (full screen)
   let climbs = [], ghost = null, cued = new Set(), finishEta = null, etaAt = 0;
+  let segs = [], board = null, segFlash = null; // segment PBs: board = { segId: efforts fastest first }
   const viewPrefs = (() => { try { return { view: 'world', base: 'satellite', ...JSON.parse(store.get(VIEW_KEY)) }; } catch { return { view: 'world', base: 'satellite' }; } })();
   // Two ride visuals now: the World, or no world (just the numbers and the profile).
   // Map, 3D and Google 3D were retired.
@@ -397,6 +399,7 @@ export function setupCourses(deps) {
   for (const [from] of MIRROR) { const el = $(from); if (el) mirror.observe(el, { childList: true, characterData: true, subtree: true, attributes: true }); }
 
   // ---- Climbs, pacing, ghost ----
+  const segFor = (c) => segs.find((sg) => sg.kind === 'climb' && sg.climb.index === c.index);
   const ghostAt = () => (ghost ? ghostDistanceAt(ghost.samples, run.elapsed) : null);
   const clock = (sec) => formatTime(Math.round(sec));
 
@@ -417,10 +420,17 @@ export function setupCourses(deps) {
       const c = st.climb;
       on = true; fill = st.done;
       text = `Climb ${st.number} of ${st.total} · ${distanceText(st.toTop / 1000, units)} to the top · ${c.avgGrade.toFixed(1)}% avg`;
+      const seg = segFor(c), best = seg && board?.[seg.id]?.[0];
+      if (best) {
+        const gap = liveGap(best, seg, run.samples, run.distance, run.elapsed);
+        if (gap !== null) text += ` · PB ${Math.abs(gap) < 1 ? 'level' : `${clock(Math.abs(gap))} ${gap > 0 ? 'behind' : 'ahead'}`}`;
+      }
       if (!cued.has(`top${c.index}`) && st.toTop < 50) { cued.add(`top${c.index}`); beep(1320, 200); say('Top of the climb. Recover.'); }
     } else if (st?.next && st.until < near) {
       const c = st.next;
       text = `Climb ${st.number} of ${st.total} in ${distanceText(st.until / 1000, units)}: ${distanceText(c.length / 1000, units)} at ${c.avgGrade.toFixed(1)}%, ${elevText(c.gain, units)} up`;
+      const best = board?.[segFor(c)?.id]?.[0];
+      if (best) text += ` · your PB ${clock(best.seconds)}`;
       if (!cued.has(`in${c.index}`) && st.until < cueAt) {
         cued.add(`in${c.index}`);
         beep(990, 150);
@@ -428,6 +438,25 @@ export function setupCourses(deps) {
         say(`Climb ${st.number} of ${st.total} coming up: ${lenWords} at ${c.avgGrade.toFixed(0)} percent${run.pace ? `. Hold about ${pacingWatts(run.pace, c.avgGrade * run.difficulty)} watts` : ''}.`);
       }
     }
+    // Just topped a climb: how it compares with your best (shown for 12 s).
+    const lastClimb = climbs.filter((c) => c.end <= run.distance).pop();
+    if (lastClimb && !cued.has(`seg${lastClimb.index}`)) {
+      cued.add(`seg${lastClimb.index}`);
+      const seg = segFor(lastClimb), others = board?.[seg.id] ?? [];
+      const secs = segmentTime(run.samples, seg);
+      if (secs && board) {
+        const res = segmentResult(secs, others);
+        const n = lastClimb.index + 1;
+        if (!others.length) segFlash = { text: `Climb ${n}: ${clock(secs)}. First time up, that's your PB to beat next time.`, until: run.elapsed + 12 };
+        else if (res.pb) {
+          const by = -res.delta < 1 ? 'under a second' : clock(-res.delta);
+          segFlash = { text: `🏆 New PB on climb ${n}: ${clock(secs)}, ${by} faster than your best`, until: run.elapsed + 12 };
+          beep(1568, 300); say(`New personal best on climb ${n}, by ${-res.delta < 1.5 ? 'a second' : `${Math.round(-res.delta)} seconds`}!`);
+        }
+        else { segFlash = { text: `Climb ${n}: ${clock(secs)}, ${clock(res.delta)} off your PB (${res.rank} of ${res.of})`, until: run.elapsed + 12 }; say(`Climb ${n} done, ${Math.round(res.delta)} seconds off your best.`); }
+      }
+    }
+    if (segFlash && run.elapsed < segFlash.until && !on) { text = segFlash.text; fill = 1; }
     setClimbBanner($('cp-climb'), text, on, fill);
     setClimbBanner($('cp-o-climb'), viewMode !== 'profile' ? text : '', on, fill);
 
@@ -538,7 +567,12 @@ export function setupCourses(deps) {
     saveCheckpointCourse(course);
     climbs = detectClimbs(course); cued = new Set(); finishEta = null; etaAt = 0;
     ghost = null;
-    listRidesFull().then((rides) => { if (run?.course === course) ghost = pickGhost(rides, course); }).catch(() => {});
+    segs = courseSegments(course, climbs); board = null; segFlash = null;
+    listRidesFull().then((rides) => {
+      if (run?.course !== course) return;
+      ghost = pickGhost(rides, course);
+      board = segmentBoard(rides, course, segs);
+    }).catch(() => {});
     $('cp-name').textContent = course.name;
     $('course-player').hidden = false;
     $('courses').hidden = true;
@@ -590,7 +624,7 @@ export function setupCourses(deps) {
     const lapLen = p.units === 'mi' ? 5 : 10;
     const ride = {
       id: `ride-${startedAt}`, name: course.name, startedAt, ftp: run.ftp, samples, laps, summary: sum,
-      ascent: Math.round(run.climbed), course: course.id,
+      ascent: Math.round(run.climbed), course: course.id, difficulty: run.difficulty,
       lapLabels: laps.map((l) => { const n = samples[l.startIndex].iv; return `${p.units === 'mi' ? 'Mile' : 'Km'} ${n * lapLen}–${(n + 1) * lapLen}`; }),
     };
     const done = run.done;
@@ -619,6 +653,7 @@ export function setupCourses(deps) {
   }
 
   $('start-course').addEventListener('click', () => start());
+  window.addEventListener('intentio:pause-ride', () => { if (run && !run.paused) $('cp-pause').click(); });
   $('cp-pause').addEventListener('click', () => { run.paused = !run.paused; run.resumed = false; sendToTrainer(); render(); });
   $('cp-easier').addEventListener('click', () => { run.adjustDifficulty(-0.1); sendToTrainer(); render(); });
   $('cp-harder').addEventListener('click', () => { run.adjustDifficulty(0.1); sendToTrainer(); render(); });

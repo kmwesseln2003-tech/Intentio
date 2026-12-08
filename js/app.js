@@ -1,23 +1,24 @@
-import { setupSync } from './sync.js?v=1796752372'; // first: it watches settings changes from the start
-import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796752372';
-import { clampTarget } from './control.js?v=1796752372';
-import { setupPlayer, rideFromCheckpoint } from './player.js?v=1796752372';
-import { renderProgress } from './progressview.js?v=1796752372';
-import { setupBackup } from './backup.js?v=1796752372';
-import { renderHistory, exportFit } from './history.js?v=1796752372';
-import { hrZone, HR_ZONES } from './zones.js?v=1796752372';
-import { VirtualBike } from './speed.js?v=1796752372';
-import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG, systemMass } from './profile.js?v=1796752372';
-import { drawLive, zoneColor } from './chart.js?v=1796752372';
-import { setupCourses } from './courses.js?v=1796752372';
-import { showRideDetail, hideRideDetail } from './detail.js?v=1796752372';
-import { store, currentUser } from './users.js?v=1796752372';
-import { loadCheckpoint, clearCheckpoint, checkpointNow } from './recovery.js?v=1796752372';
-import { saveRide } from './rides.js?v=1796752372';
-import { formatTime } from './workouts.js?v=1796752372';
-import { animateNumber, showEnergy, confirmEnd } from './ui.js?v=1796752372';
-import { setupRiders } from './riders.js?v=1796752372';
-import { GFX, GFX_KEY, GFX_FPS_KEY } from './worldview.js?v=1796752372';
+import { setupSync } from './sync.js?v=1796768237'; // first: it watches settings changes from the start
+import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796768237';
+import { clampTarget } from './control.js?v=1796768237';
+import { setupPlayer, rideFromCheckpoint } from './player.js?v=1796768237';
+import { renderProgress } from './progressview.js?v=1796768237';
+import { setupBackup } from './backup.js?v=1796768237';
+import { renderHistory, exportFit } from './history.js?v=1796768237';
+import { hrZone, HR_ZONES } from './zones.js?v=1796768237';
+import { VirtualBike } from './speed.js?v=1796768237';
+import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG, systemMass } from './profile.js?v=1796768237';
+import { drawLive, zoneColor } from './chart.js?v=1796768237';
+import { setupCourses } from './courses.js?v=1796768237';
+import { showRideDetail, hideRideDetail } from './detail.js?v=1796768237';
+import { store, currentUser } from './users.js?v=1796768237';
+import { loadCheckpoint, clearCheckpoint, checkpointNow } from './recovery.js?v=1796768237';
+import { saveRide } from './rides.js?v=1796768237';
+import { formatTime } from './workouts.js?v=1796768237';
+import { animateNumber, showEnergy, confirmEnd } from './ui.js?v=1796768237';
+import { setupRiders } from './riders.js?v=1796768237';
+import { GFX, GFX_KEY, GFX_FPS_KEY } from './worldview.js?v=1796768237';
+import { lastCalibration, recordCalibration, remindEvery, setRemindEvery, calibrationDue, WarmTracker, agoText, EVERY_OPTIONS } from './calibration.js?v=1796768237';
 
 let profile = loadProfile();
 let lowCadenceSince = null;
@@ -221,19 +222,71 @@ function onTrainerStatus(state, detail) {
 }
 
 // Spin-down calibration (FTMS trainers that support it).
-$('calibrate').addEventListener('click', () => {
+// say(text, cls) reports progress; resolves true when done.
+function runCalibration(say) {
   const t = erg.trainer;
   if (erg.on) { erg.on = false; renderErg(); t.ergOff(); }
-  const say = (text, cls = 'connecting') => { $('erg-status').textContent = text; $('erg-status').className = `device-status ${cls}`; };
   say('Starting calibration…');
   $('calibrate').disabled = true;
-  t.spinDown(({ phase, lowKmh, highKmh, message }) => {
-    if (phase === 'speed-up') say(`Calibrating: pedal up to ${speedText(highKmh, profile.units)} ${speedUnit(profile.units)}${lowKmh ? ` (at least ${speedText(lowKmh, profile.units)})` : ''}, then stop when told.`);
-    if (phase === 'stop-pedaling') say('Stop pedaling now and let the flywheel coast to a stop…', 'reconnecting');
-    if (phase === 'done') { say('Calibration done.', 'connected'); $('calibrate').disabled = false; }
-    if (phase === 'error') { say(message, 'error'); $('calibrate').disabled = false; }
-  }).catch((err) => { say(`Calibration failed: ${err.message}`, 'error'); $('calibrate').disabled = false; });
+  return new Promise((resolve) => {
+    const end = (ok) => { $('calibrate').disabled = false; renderCalibration(); resolve(ok); };
+    t.spinDown(({ phase, lowKmh, highKmh, message }) => {
+      if (phase === 'speed-up') say(`Calibrating: pedal up to ${speedText(highKmh, profile.units)} ${speedUnit(profile.units)}${lowKmh ? ` (at least ${speedText(lowKmh, profile.units)})` : ''}, then stop when told.`);
+      if (phase === 'stop-pedaling') say('Stop pedaling now and let the flywheel coast to a stop…', 'reconnecting');
+      if (phase === 'done') { recordCalibration(); say('Calibration done.', 'connected'); end(true); }
+      if (phase === 'error') { say(message, 'error'); end(false); }
+    }).catch((err) => { say(`Calibration failed: ${err.message}`, 'error'); end(false); });
+  });
+}
+$('calibrate').addEventListener('click', () => {
+  runCalibration((text, cls = 'connecting') => { $('erg-status').textContent = text; $('erg-status').className = `device-status ${cls}`; });
 });
+
+// Calibration reminder: after ~10 minutes of riding (warm trainer), offer a spin-down when one is due.
+const warm = new WarmTracker();
+let calSnoozeUntil = 0, calShown = false;
+function renderCalibration() {
+  const last = lastCalibration()?.at;
+  $('cal-last').textContent = `Last calibrated: ${agoText(last)}${last ? ` (${new Date(last).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })})` : ''}.`;
+  $('calibrate').title = `Spin-down calibration · last ${agoText(last)}`;
+}
+$('cal-every').innerHTML = EVERY_OPTIONS.map((o) => `<option value="${o.days}">${o.label}</option>`).join('');
+$('cal-every').value = String(remindEvery());
+$('cal-every').addEventListener('change', () => { setRemindEvery(Number($('cal-every').value)); hideCalToast(); });
+renderCalibration();
+
+function hideCalToast() { $('cal-toast').hidden = true; calShown = false; }
+function showCalToast() {
+  calShown = true;
+  const box = $('cal-toast');
+  const riding = document.body.classList.contains('running');
+  const can = !!erg.trainer?.canSpinDown;
+  $('cal-text').innerHTML = can
+    ? `<b>Trainer's warmed up: calibrate now?</b><div class="muted small-text">A spin-down takes about a minute and keeps power readings accurate. Last done ${agoText(lastCalibration()?.at)}.${riding ? ' Your ride pauses while it runs.' : ''}</div>`
+    : `<b>Calibration due</b><div class="muted small-text">This trainer doesn't offer spin-down over Bluetooth to other apps. After this ride, while it's still warm, run a spin-down in the Wahoo app, then tap Done it. Last done ${agoText(lastCalibration()?.at)}.</div>`;
+  $('cal-go').hidden = !can; $('cal-done').hidden = can; $('cal-later').hidden = false; $('cal-skip').hidden = false; $('cal-ok').hidden = true;
+  box.hidden = false;
+}
+$('cal-go').addEventListener('click', async () => {
+  const riding = document.body.classList.contains('running');
+  if (riding) window.dispatchEvent(new Event('intentio:pause-ride'));
+  $('cal-go').hidden = true; $('cal-later').hidden = true; $('cal-skip').hidden = true;
+  const ok = await runCalibration((text) => { $('cal-text').textContent = text; });
+  if (ok && riding) $('cal-text').textContent = 'Calibration done. Press Resume to carry on with your ride.';
+  $('cal-ok').hidden = false;
+});
+$('cal-later').addEventListener('click', () => { calSnoozeUntil = Date.now() + 10 * 60000; hideCalToast(); });
+$('cal-skip').addEventListener('click', () => { calSnoozeUntil = Date.now() + 12 * 3600000; hideCalToast(); });
+$('cal-ok').addEventListener('click', hideCalToast);
+$('cal-done').addEventListener('click', () => { recordCalibration(); renderCalibration(); hideCalToast(); });
+$('cal-mark').addEventListener('click', () => { recordCalibration(); renderCalibration(); });
+setInterval(() => {
+  warm.tick(1, latest);
+  if (calShown || !warm.warm || Date.now() < calSnoozeUntil) return;
+  if (!erg.trainer) return;
+  if (document.body.classList.contains('testing')) return;
+  if (calibrationDue({ lastAt: lastCalibration()?.at, everyDays: remindEvery() })) showCalToast();
+}, 1000);
 
 // Fake devices for trying the screen without a bike or Bluetooth.
 class DemoDevice {
@@ -241,6 +294,7 @@ class DemoDevice {
   setTargetPower(w) { this.target = w; this.grade = null; }
   setGrade(g) { this.target = null; this.grade = g; }
   get canSimulate() { return true; }
+  get canSpinDown() { return this.kind === 'trainer'; }
   async spinDown(onUpdate) {
     onUpdate({ phase: 'speed-up', lowKmh: 30, highKmh: 36 });
     setTimeout(() => onUpdate({ phase: 'stop-pedaling' }), 3000);
@@ -307,10 +361,11 @@ const player = setupPlayer({
   onTarget: (w) => { currentTarget = w; },
   keepScreenOn,
   onProfile: (p) => { profile = p; },
+  showTab: (name) => showTab(name),
   onFinished: (ride, note, saved) => {
     if (saved) renderHistory();
     showTab('ride');
-    showRideDetail(ride, { note, profile, onExport: saved ? exportFit : null, onSetFtp: setFtp });
+    showRideDetail(ride, { note, profile, onExport: saved ? exportFit : null, onSetFtp: setFtp, detectFtp: saved });
   },
 });
 // Apply a new FTP everywhere (settings field, zones, workout list).
@@ -333,7 +388,7 @@ const courses = setupCourses({
   onFinished: (ride, note, saved) => {
     if (saved) renderHistory();
     showTab('ride');
-    showRideDetail(ride, { note, profile, onExport: saved ? exportFit : null });
+    showRideDetail(ride, { note, profile, onExport: saved ? exportFit : null, onSetFtp: setFtp, detectFtp: saved });
   },
 });
 renderHistory({

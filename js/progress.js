@@ -196,3 +196,42 @@ export function drawFtp(canvas, history, now = Date.now()) {
   ctx.fillStyle = '#8b93a3'; ctx.textAlign = 'center';
   ctx.fillText(fmtDate(t0), pad.l + 20, h - 5); ctx.fillText('today', w - pad.r - 16, h - 5); ctx.textAlign = 'left';
 }
+
+const curveLabel = (d) => (d < 60 ? `${d}s` : d < 3600 ? `${d / 60}m` : `${d / 3600}h`);
+
+/**
+ * Power curve: best watts against duration on a log scale.
+ * all / recent: { [d]: { watts } }; cp: { cp, wPrime } draws the model line.
+ */
+export function drawCurve(canvas, { all, recent, cp }) {
+  const { ctx, w, h } = setup(canvas);
+  const ds = Object.keys(all).map(Number).sort((a, b) => a - b);
+  if (ds.length < 2) {
+    ctx.fillStyle = '#8b93a3'; ctx.fillText('Your power curve appears after a few rides.', 8, h / 2);
+    return;
+  }
+  const pad = { l: 38, r: 8, t: 10, b: 20 };
+  const lx0 = Math.log(5), lx1 = Math.log(3600);
+  const hi = Math.max(...ds.map((d) => all[d].watts)) * 1.08;
+  const lo = Math.max(0, Math.min(...ds.map((d) => all[d].watts)) * 0.7);
+  const x = (d) => pad.l + ((Math.log(d) - lx0) / (lx1 - lx0)) * (w - pad.l - pad.r);
+  const y = (v) => pad.t + ((hi - v) / (hi - lo)) * (h - pad.t - pad.b);
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.fillStyle = '#8b93a3';
+  for (const v of [lo, (lo + hi) / 2, hi]) { ctx.beginPath(); ctx.moveTo(pad.l, y(v)); ctx.lineTo(w - pad.r, y(v)); ctx.stroke(); ctx.fillText(String(Math.round(v)), 2, y(v) + 4); }
+  ctx.textAlign = 'center';
+  for (const d of [5, 15, 60, 300, 1200, 3600]) ctx.fillText(curveLabel(d), x(d), h - 5);
+  ctx.textAlign = 'left';
+  const line = (pts, color, width, dash = []) => {
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash); ctx.beginPath();
+    pts.forEach(([d, v], i) => (i ? ctx.lineTo(x(d), y(v)) : ctx.moveTo(x(d), y(v))));
+    ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1;
+  };
+  if (cp) {
+    const pts = [];
+    for (let d = 120; d <= 3600; d *= 1.15) pts.push([d, Math.min(hi, cp.cp + cp.wPrime / d)]);
+    line(pts, 'rgba(250,204,21,0.7)', 1.5, [4, 4]);
+  }
+  line(ds.map((d) => [d, all[d].watts]), '#64748b', 2);
+  const rd = Object.keys(recent).map(Number).sort((a, b) => a - b);
+  if (rd.length > 1) line(rd.map((d) => [d, recent[d].watts]), '#60a5fa', 2.5);
+}
