@@ -1,18 +1,21 @@
-import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796729742';
-import { clampTarget } from './control.js?v=1796729742';
-import { setupPlayer } from './player.js?v=1796729742';
-import { renderProgress } from './progressview.js?v=1796729742';
-import { setupBackup } from './backup.js?v=1796729742';
-import { renderHistory, exportFit } from './history.js?v=1796729742';
-import { hrZone, HR_ZONES } from './zones.js?v=1796729742';
-import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG } from './profile.js?v=1796729742';
-import { drawLive, zoneColor } from './chart.js?v=1796729742';
-import { setupCourses } from './courses.js?v=1796729742';
-import { showRideDetail, hideRideDetail } from './detail.js?v=1796729742';
-import { store } from './users.js?v=1796729742';
-import { animateNumber, showEnergy } from './ui.js?v=1796729742';
-import { setupRiders } from './riders.js?v=1796729742';
-import { GFX, GFX_KEY, GFX_FPS_KEY } from './worldview.js?v=1796729742';
+import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796734748';
+import { clampTarget } from './control.js?v=1796734748';
+import { setupPlayer, rideFromCheckpoint } from './player.js?v=1796734748';
+import { renderProgress } from './progressview.js?v=1796734748';
+import { setupBackup } from './backup.js?v=1796734748';
+import { renderHistory, exportFit } from './history.js?v=1796734748';
+import { hrZone, HR_ZONES } from './zones.js?v=1796734748';
+import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG } from './profile.js?v=1796734748';
+import { drawLive, zoneColor } from './chart.js?v=1796734748';
+import { setupCourses } from './courses.js?v=1796734748';
+import { showRideDetail, hideRideDetail } from './detail.js?v=1796734748';
+import { store, currentUser } from './users.js?v=1796734748';
+import { loadCheckpoint, clearCheckpoint, checkpointNow } from './recovery.js?v=1796734748';
+import { saveRide } from './rides.js?v=1796734748';
+import { formatTime } from './workouts.js?v=1796734748';
+import { animateNumber, showEnergy, confirmEnd } from './ui.js?v=1796734748';
+import { setupRiders } from './riders.js?v=1796734748';
+import { GFX, GFX_KEY, GFX_FPS_KEY } from './worldview.js?v=1796734748';
 
 let profile = loadProfile();
 let lowCadenceSince = null;
@@ -275,7 +278,7 @@ function onRunChange(running) {
   currentTarget = null;
   renderErg();
 }
-setupPlayer({
+const player = setupPlayer({
   reading: () => ({ ...latest }),
   erg: {
     set: (w) => activeTrainer()?.setTargetPower(w),
@@ -298,7 +301,7 @@ function setFtp(w) { $('ftp').value = w; $('ftp').dispatchEvent(new Event('chang
 let returnTo = null; // tab to go back to after closing a ride summary opened from history
 $('rd-close').addEventListener('click', () => { hideRideDetail(); if (returnTo) { showTab(returnTo); returnTo = null; } });
 
-setupCourses({
+const courses = setupCourses({
   reading: () => ({ ...latest }),
   trainer: {
     set: (w) => activeTrainer()?.setTargetPower(w),
@@ -370,6 +373,61 @@ setupBackup();
 document.addEventListener('gesturestart', (e) => { if (!e.target.closest?.('#cp-map')) e.preventDefault(); });
 // Keep the screen awake during rides too, even if no sensor reconnect triggered it.
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && document.body.classList.contains('running')) keepScreenOn(); });
+
+// Mid-ride, the Trainer / HR dots at the top reconnect with a tap and stay on the ride
+// (handy after resuming). Otherwise they open Setup.
+for (const kind of ['trainer', 'hr']) {
+  $(`conn-${kind}`).addEventListener('click', () => { if (riding() && $(`${kind}-btn`).textContent === 'Connect') $(`${kind}-btn`).click(); });
+}
+
+// ---- Crash protection (see recovery.js) ----
+const riding = () => document.body.classList.contains('running');
+// Write the ride down the moment the page is hidden or closing (iPad locks, app switch, refresh).
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && riding()) checkpointNow(); });
+window.addEventListener('pagehide', () => { if (riding()) checkpointNow(); });
+// A refresh or close mid-ride asks first, where the browser allows it.
+window.addEventListener('beforeunload', (e) => { if (riding()) { checkpointNow(); e.preventDefault(); e.returnValue = ''; } });
+
+// On start: offer to resume or save a ride that didn't finish.
+function offerRecovery() {
+  const cp = loadCheckpoint();
+  const box = $('recover');
+  if (!cp || cp.samples.length < 60 || (cp.user && cp.user !== currentUser()) || riding()) { box.hidden = true; return; }
+  const mins = Math.round((Date.now() - cp.savedAt) / 60000);
+  const ago = mins < 1 ? 'just now' : mins < 60 ? `${mins} min ago` : `${Math.round(mins / 60)} h ago`;
+  $('recover-text').textContent = `${cp.name}: ${formatTime(cp.samples.length)} ridden, stopped ${ago}.`;
+  $('recover-resume').hidden = cp.kind === 'race';
+  $('recover-msg').textContent = '';
+  box.hidden = false;
+  showTab('ride');
+  $('recover-resume').onclick = async () => {
+    const ok = cp.kind === 'course' ? await courses.resume(cp) : player.resume(cp);
+    if (ok) box.hidden = true;
+    else $('recover-msg').textContent = 'Couldn\u2019t pick this ride up again. Save it as is instead.';
+  };
+  $('recover-save').onclick = async () => {
+    const ride = rideFromCheckpoint(cp, profile);
+    if (cp.kind === 'course') {
+      Object.assign(ride, { ascent: Math.round(cp.climbed ?? 0), course: cp.courseId });
+      ride.lapLabels = ride.laps.map((l, i) => `Lap ${i + 1}`);
+    }
+    try {
+      await saveRide(ride);
+      clearCheckpoint();
+      box.hidden = true;
+      renderHistory();
+      showRideDetail(ride, { note: 'Saved from where it stopped.', profile, onExport: exportFit });
+    } catch (err) {
+      $('recover-msg').textContent = `Couldn't save: ${err.message}`;
+    }
+  };
+  $('recover-discard').onclick = async () => {
+    if (!(await confirmEnd(`${formatTime(cp.samples.length)} of ${cp.name} will be thrown away.`, { title: 'Discard this ride?', yes: 'Discard', no: 'Keep it' }))) return;
+    clearCheckpoint();
+    box.hidden = true;
+  };
+}
+offerRecovery();
 riders = setupRiders({ isRiding: () => document.body.classList.contains('running'), onShowRider: () => showTab('rider') });
 document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 $('settings-btn').addEventListener('click', () => showTab(document.body.dataset.tab === 'settings' ? 'setup' : 'settings'));
@@ -381,7 +439,7 @@ $('app-refresh').addEventListener('click', () => {
   location.replace(`${location.pathname}?${q}`);
 });
 if (new URLSearchParams(location.search).has('demo')) { $('app-demo').textContent = 'Leave demo'; $('app-demo').href = location.pathname; }
-document.querySelectorAll('.conn').forEach((c) => c.addEventListener('click', () => showTab('setup')));
+document.querySelectorAll('.conn').forEach((c) => c.addEventListener('click', () => { if (!riding()) showTab('setup'); }));
 showTab(sessionStorage.getItem('intentio.tab') || 'setup');
 
 // ---- Live chart (outside workouts) ----

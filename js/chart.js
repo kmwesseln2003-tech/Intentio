@@ -1,5 +1,5 @@
 // Draws the workout profile (target blocks), progress, and actual power on a canvas.
-import { totalDuration } from './workouts.js?v=1796729742';
+import { totalDuration } from './workouts.js?v=1796734748';
 
 export function zoneColor(fraction) {
   if (fraction === null) return '#4b5563';
@@ -59,10 +59,13 @@ export function drawWorkout(canvas, workout, opts = {}) {
   const total = totalDuration(workout);
   const ftp = opts.ftp ?? 1;
   const intensity = opts.intensity ?? 1;
+  // opts.window = { from, to } seconds: draw only that stretch (the ride screen's 10-minute view).
+  const from0 = opts.window?.from ?? 0, to0 = opts.window?.to ?? total;
+  const span = Math.max(1, to0 - from0);
   const peak = Math.max(1.3, ...workout.intervals.map((i) => Math.max(i.from ?? 0, i.to ?? 0) * intensity));
   const samplePeak = Math.max(0, ...(opts.samples ?? []).map((s) => (s.power ?? 0) / ftp));
   const top = Math.max(peak, samplePeak) * 1.05;
-  const x = (t) => (t / total) * w;
+  const x = (t) => ((t - from0) / span) * w;
   const y = (frac) => h - (frac / top) * h;
 
   // FTP line
@@ -71,34 +74,42 @@ export function drawWorkout(canvas, workout, opts = {}) {
   ctx.beginPath(); ctx.moveTo(0, y(1)); ctx.lineTo(w, y(1)); ctx.stroke();
   ctx.setLineDash([]);
 
-  // Target blocks
+  // Minute ticks in the windowed view
+  if (opts.window) {
+    ctx.fillStyle = 'rgba(255,255,255,0.07)';
+    for (let m = Math.ceil(from0 / 60) * 60; m < to0; m += 60) ctx.fillRect(x(m), 0, 1, h);
+  }
+
+  // Target blocks, clipped to the view. at(iv, t) = fraction of FTP at t seconds into iv.
+  const at = (iv, t) => ((iv.from ?? 0.5) + ((iv.to ?? 0.5) - (iv.from ?? 0.5)) * (t / iv.duration)) * intensity;
+  const visible = [];
   let t = 0;
   for (const iv of workout.intervals) {
-    const x0 = x(t), x1 = x(t + iv.duration);
-    const from = (iv.from ?? 0.5) * intensity, to = (iv.to ?? 0.5) * intensity;
-    ctx.fillStyle = zoneColor(iv.from === null ? null : (iv.from + iv.to) / 2);
-    ctx.globalAlpha = opts.elapsed !== undefined && t + iv.duration <= opts.elapsed ? 0.35 : 0.8;
-    ctx.beginPath();
-    ctx.moveTo(x0, h); ctx.lineTo(x0, y(from)); ctx.lineTo(x1, y(to)); ctx.lineTo(x1, h);
-    ctx.closePath(); ctx.fill();
+    const a = Math.max(t, from0), b = Math.min(t + iv.duration, to0);
+    if (b > a) {
+      const x0 = x(a), x1 = x(b), f0 = at(iv, a - t), f1 = at(iv, b - t);
+      ctx.fillStyle = zoneColor(iv.from === null ? null : (iv.from + iv.to) / 2);
+      ctx.globalAlpha = opts.elapsed !== undefined && t + iv.duration <= opts.elapsed ? 0.35 : 0.8;
+      ctx.beginPath();
+      ctx.moveTo(x0, h); ctx.lineTo(x0, y(f0)); ctx.lineTo(x1, y(f1)); ctx.lineTo(x1, h);
+      ctx.closePath(); ctx.fill();
+      visible.push({ iv, x0, x1, f0, f1 });
+    }
     t += iv.duration;
   }
   ctx.globalAlpha = 1;
 
-  // Watts written on the blocks (builder), where there's room.
+  // Watts written on the blocks, where there's room.
   if (opts.labels) {
     ctx.font = '600 11px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
-    let t0 = 0;
-    for (const iv of workout.intervals) {
-      const x0 = x(t0), x1 = x(t0 + iv.duration);
-      t0 += iv.duration;
+    for (const { iv, x0, x1, f0, f1 } of visible) {
       const text = iv.from === null ? 'free' : iv.hrZone ? `Z${iv.hrZone}`
         : iv.from === iv.to ? `${Math.round(iv.from * ftp * intensity)}`
         : `${Math.round(iv.from * ftp * intensity)}–${Math.round(iv.to * ftp * intensity)}`;
       if (ctx.measureText(text).width + 4 > x1 - x0) continue;
-      const topY = Math.min(y((iv.from ?? 0.5) * intensity), y((iv.to ?? 0.5) * intensity));
+      const topY = Math.min(y(f0), y(f1));
       const ty = h - topY > 18 ? topY + 14 : Math.max(13, topY - 2); // inside the block's top, or just above a low one
       ctx.fillStyle = 'rgba(0,0,0,0.55)';
       ctx.fillText(text, (x0 + x1) / 2 + 1, ty + 1);
@@ -112,12 +123,12 @@ export function drawWorkout(canvas, workout, opts = {}) {
   // Actual power
   const samples = opts.samples ?? [];
   if (opts.showPower !== false && samples.length > 1) {
-    const pts = samples.filter((s) => s.power !== undefined).map((s) => [x(s.t), y(s.power / ftp)]);
+    const pts = samples.filter((s) => s.power !== undefined && s.t >= from0 - 2 && s.t <= to0).map((s) => [x(s.t), y(s.power / ftp)]);
     glowLine(ctx, pts, '#ffffff', { width: 1.6, glow: 4 });
   }
 
   // Heart rate, on its own scale (60 bpm at the bottom to max HR at the top)
-  drawHr(ctx, samples.map((s) => ({ x: x(s.t), hr: s.heartRate })), h, opts.maxHr);
+  drawHr(ctx, samples.filter((s) => s.t >= from0 - 2 && s.t <= to0).map((s) => ({ x: x(s.t), hr: s.heartRate })), h, opts.maxHr);
 
   // Progress cursor
   if (opts.elapsed !== undefined) {

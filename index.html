@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f1115">
   <title>Intentio</title>
-  <link rel="stylesheet" href="style.css?v=1796729742">
+  <link rel="stylesheet" href="style.css?v=1796734748">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -24,7 +24,7 @@
     <span class="conn" id="conn-trainer" title="Trainer">● Trainer</span>
     <span class="conn" id="conn-hr" title="Heart rate">● HR</span>
     <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-    <span id="version" class="muted small-text">v29742</span>
+    <span id="version" class="muted small-text">v34748</span>
     <span id="offline" class="muted small-text" hidden>Works offline</span>
   </header>
 
@@ -36,10 +36,20 @@
   </div>
 
   <div class="tab" id="tab-ride">
+  <section class="panel recover" id="recover" hidden>
+    <div><div class="device-title">Unfinished ride</div><div class="muted" id="recover-text"></div></div>
+    <div class="recover-actions">
+      <button id="recover-resume">Resume</button>
+      <button id="recover-save" class="secondary">Save as is</button>
+      <button id="recover-discard" class="secondary">Discard</button>
+    </div>
+    <div class="error-text" id="recover-msg"></div>
+  </section>
   <section class="panel ride-detail" id="ride-detail" hidden>
     <div class="picker-head">
       <div><span class="device-title" id="rd-name"></span> <span class="muted" id="rd-date"></span></div>
       <span class="row-gap">
+        <button id="rd-share" class="secondary">Share image</button>
         <button id="rd-export" class="secondary">Export .fit</button>
         <button id="rd-close">Done</button>
       </span>
@@ -109,7 +119,11 @@
       </span>
       <span class="muted small-text" id="free-hint"></span>
     </div>
-    <canvas id="player-chart" class="player-chart"></canvas>
+    <div class="pc-wrap">
+      <canvas id="player-chart" class="player-chart"></canvas>
+      <button id="pc-span" class="pc-span" type="button">10 min</button>
+    </div>
+    <canvas id="player-overview" class="player-overview" aria-label="Whole workout"></canvas>
     <div class="player-controls" id="player-controls">
       <button id="back" class="secondary">⏮ Back</button>
       <button id="pause" class="secondary">Pause</button>
@@ -234,6 +248,10 @@
     <div class="metric"><div class="value" id="speed">--</div><div class="label" id="speed-unit">km/h</div></div>
     <div class="metric kcal" id="kcal-tile" hidden><div class="value" id="kcal">0</div><div class="label">kcal <span id="kj"></span></div></div>
   </div>
+  <section class="up-blocks" id="up-blocks" hidden>
+    <div class="up-head"><span class="device-title small">Blocks</span><span class="muted small-text" id="up-count"></span></div>
+    <ol id="up-list" class="up-list"></ol>
+  </section>
 
   <section class="erg" id="erg">
     <div class="erg-head">
@@ -507,6 +525,27 @@
   </section>
   </div>
 
-  <script type="module" src="js/app.js?v=1796729742"></script>
+  <script type="module" src="js/app.js?v=1796734748"></script>
+  <div class="confirm-sheet share-sheet" id="share-sheet" hidden role="dialog" aria-modal="true" aria-label="Ride image">
+    <div class="confirm-card share-card">
+      <img id="share-img" class="share-img" alt="Ride summary image">
+      <div class="muted small-text">On iPad: press and hold the picture to save it to Photos, then post it with your ride on Strava.</div>
+      <div class="confirm-actions">
+        <button id="share-close" class="secondary">Close</button>
+        <a id="share-save" class="button-like" download>Save</a>
+        <button id="share-go">Share…</button>
+      </div>
+    </div>
+  </div>
+  <div class="confirm-sheet" id="confirm-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="confirm-card">
+      <div class="device-title" id="confirm-title">End this ride?</div>
+      <div class="muted" id="confirm-text"></div>
+      <div class="confirm-actions">
+        <button id="confirm-no" class="secondary">Keep riding</button>
+        <button id="confirm-yes" class="danger">End ride</button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>

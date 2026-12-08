@@ -1,14 +1,15 @@
 // Post-ride summary screen: stats, power/HR graph, time in zones, lap table.
-import { drawLive } from './chart.js?v=1796729742';
-import { formatTime, kcalFromKj } from './workouts.js?v=1796729742';
-import { timeInPowerZones, lapStats, POWER_ZONES } from './rides.js?v=1796729742';
-import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796729742';
-import { distanceText, elevText } from './profile.js?v=1796729742';
-import { getCourse } from './rides.js?v=1796729742';
-import { detectClimbs } from './race.js?v=1796729742';
-import { hrDrift } from './drift.js?v=1796729742';
-import { targetCompliance, climbEfforts } from './review.js?v=1796729742';
-import { createCourseView, hasCoordinates } from './courseview.js?v=1796729742';
+import { drawLive } from './chart.js?v=1796734748';
+import { formatTime, kcalFromKj } from './workouts.js?v=1796734748';
+import { timeInPowerZones, lapStats, POWER_ZONES } from './rides.js?v=1796734748';
+import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796734748';
+import { distanceText, elevText } from './profile.js?v=1796734748';
+import { getCourse } from './rides.js?v=1796734748';
+import { detectClimbs } from './race.js?v=1796734748';
+import { hrDrift } from './drift.js?v=1796734748';
+import { targetCompliance, climbEfforts } from './review.js?v=1796734748';
+import { createCourseView, hasCoordinates } from './courseview.js?v=1796734748';
+import { drawShareImage, shareFilename } from './shareimage.js?v=1796734748';
 
 const $ = (id) => document.getElementById(id);
 
@@ -33,6 +34,30 @@ function zoneTable(el, seconds, names) {
 }
 
 let current = null;
+
+// Ride picture to share: shown big so it can be long-pressed into Photos,
+// with the system share sheet where the browser has one, and a Save link.
+let shareUrl = null;
+function openShare(ride, profile) {
+  const canvas = document.createElement('canvas');
+  drawShareImage(canvas, ride, profile);
+  canvas.toBlob((blob) => {
+    if (!blob) return;
+    if (shareUrl) URL.revokeObjectURL(shareUrl);
+    shareUrl = URL.createObjectURL(blob);
+    const name = shareFilename(ride);
+    const file = new File([blob], name, { type: 'image/png' });
+    $('share-img').src = shareUrl;
+    $('share-save').href = shareUrl;
+    $('share-save').download = name;
+    const canShare = !!navigator.canShare?.({ files: [file] });
+    $('share-go').hidden = !canShare;
+    $('share-go').onclick = () => navigator.share({ files: [file], title: ride.name }).catch(() => {});
+    $('share-close').onclick = () => { $('share-sheet').hidden = true; };
+    $('share-sheet').onclick = (e) => { if (e.target === $('share-sheet')) $('share-sheet').hidden = true; };
+    $('share-sheet').hidden = false;
+  }, 'image/png');
+}
 
 // ride: a saved ride (with samples). opts: { note, profile, onExport }
 export function showRideDetail(ride, { note = '', profile = {}, onExport, onSetFtp } = {}) {
@@ -99,6 +124,8 @@ export function showRideDetail(ride, { note = '', profile = {}, onExport, onSetF
       + `<td>${l.avgTarget ? `${l.avgTarget} W` : '–'}</td><td>${l.avgPower ?? '–'}${l.avgPower ? ' W' : ''}</td><td>${held(l)}</td>`
       + `<td>${l.avgHeartRate ?? '–'}</td><td>${l.avgCadence ?? '–'}</td></tr>`).join('')}</tbody>`;
 
+  $('rd-share').hidden = !(ride.samples?.length > 1);
+  $('rd-share').onclick = () => openShare(ride, profile);
   $('rd-export').hidden = !onExport;
   $('rd-export').onclick = () => onExport?.(ride);
   renderTarget(ride);

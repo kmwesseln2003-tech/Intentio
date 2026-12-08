@@ -1,5 +1,5 @@
 // Small UI helpers for a smoother feel: gliding numbers and flashes.
-import { energyOf } from './workouts.js?v=1796729742';
+import { energyOf } from './workouts.js?v=1796734748';
 
 const state = new WeakMap(); // el -> { from, to, start, raf, decimals }
 const ease = (t) => 1 - (1 - t) ** 3;
@@ -57,4 +57,30 @@ export function flash(el, cls = 'flash', ms = 900) {
   el.classList.add(cls);
   clearTimeout(el._flashT);
   el._flashT = setTimeout(() => el.classList.remove(cls), ms);
+}
+
+// "End this ride?" sheet, so a stray tap on End doesn't finish a workout.
+// Resolves true to end, false to keep riding. text: what happens on End.
+export function confirmEnd(text = '', { title = 'End this ride?', yes = 'End ride', no = 'Keep riding' } = {}) {
+  const sheet = document.getElementById('confirm-sheet');
+  if (!sheet) return Promise.resolve(true);
+  document.getElementById('confirm-text').textContent = text;
+  document.getElementById('confirm-title').textContent = title;
+  document.getElementById('confirm-yes').textContent = yes;
+  document.getElementById('confirm-no').textContent = no;
+  sheet.hidden = false;
+  document.getElementById('confirm-no').focus();
+  return new Promise((resolve) => {
+    const done = (v) => {
+      sheet.hidden = true;
+      sheet.removeEventListener('click', onBackdrop);
+      document.getElementById('confirm-yes').onclick = null;
+      document.getElementById('confirm-no').onclick = null;
+      resolve(v);
+    };
+    const onBackdrop = (e) => { if (e.target === sheet) done(false); };
+    sheet.addEventListener('click', onBackdrop);
+    document.getElementById('confirm-yes').onclick = () => done(true);
+    document.getElementById('confirm-no').onclick = () => done(false);
+  });
 }
