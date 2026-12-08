@@ -20,7 +20,7 @@
 //   ]
 // }
 
-import { hrZoneRanges, HrTargetController, HR_ZONE_POWER_GUESS, HR_ZONES } from './zones.js?v=1796586730';
+import { hrZoneRanges, HrTargetController, HR_ZONE_POWER_GUESS, HR_ZONES } from './zones.js?v=1796729742';
 
 const pct = (v) => (v > 3 ? v / 100 : v); // accept 90 or 0.9
 
@@ -297,6 +297,18 @@ export class WorkoutRun {
   adjustIntensity(delta) {
     this.intensity = Math.min(1.5, Math.max(0.5, Math.round((this.intensity + delta) * 100) / 100));
   }
+}
+
+// Calories burned from work done: 1 kJ at the pedals at ~24% gross efficiency
+// costs about 1 kcal of food energy (1 / (0.24 × 4.184) ≈ 1.0), the usual
+// rule of thumb for power-meter calories.
+export const kcalFromKj = (kj) => Math.round(kj / (0.24 * 4.184));
+
+// kJ and kcal so far from 1 Hz samples.
+export function energyOf(samples) {
+  let j = 0;
+  for (const s of samples) j += s.power > 0 ? s.power : 0;
+  return { kj: Math.round(j / 1000), kcal: kcalFromKj(j / 1000) };
 }
 
 export function formatTime(seconds) {

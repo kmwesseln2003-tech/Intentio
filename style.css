@@ -632,3 +632,15 @@ body.pw-full .pw-mets { display: flex; position: absolute; left: 50%; transform:
 .pw-m-btn { align-self: stretch; padding: 0 18px; font-size: 1rem; }
 
 .wv-fps { position: absolute; left: 50%; transform: translateX(-50%); top: 6px; z-index: 4; padding: 2px 8px; border-radius: 8px; background: rgba(0,0,0,0.55); color: #a7f3d0; font: 600 11px ui-monospace, Menlo, monospace; pointer-events: none; }
+
+/* ---- Calories tile, builder watts ---- */
+body.running .metrics:has(#kcal-tile:not([hidden])) { grid-template-columns: repeat(5, 1fr); }
+@media (orientation: landscape) and (min-width: 900px) {
+  body.running .ride-side .metrics:has(#kcal-tile:not([hidden])) { grid-template-columns: 1fr 1fr; }
+}
+.metric.kcal .value { color: #fbbf24; }
+.metric.kcal .label span { letter-spacing: normal; opacity: 0.7; text-transform: none; }
+.pw-met.pw-kcal b { color: #fbbf24; }
+.hud-tile.hud-kcal .hud-v { color: #fbbf24; }
+.step-type { display: flex; flex-direction: column; gap: 2px; }
+.step-watts { font-weight: 500; font-size: 0.8rem; color: #fbbf24; font-variant-numeric: tabular-nums; }

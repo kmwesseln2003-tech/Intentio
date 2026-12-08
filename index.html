@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f1115">
   <title>Intentio</title>
-  <link rel="stylesheet" href="style.css?v=1796586730">
+  <link rel="stylesheet" href="style.css?v=1796729742">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -24,7 +24,7 @@
     <span class="conn" id="conn-trainer" title="Trainer">● Trainer</span>
     <span class="conn" id="conn-hr" title="Heart rate">● HR</span>
     <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-    <span id="version" class="muted small-text">v86730</span>
+    <span id="version" class="muted small-text">v29742</span>
     <span id="offline" class="muted small-text" hidden>Works offline</span>
   </header>
 
@@ -84,7 +84,7 @@
       </div>
     </div>
     <div class="pw-wrap" id="pw-wrap" hidden><div id="pw-map" class="cp-map"></div><div class="cp-map-msg muted small-text" id="pw-msg"></div>
-      <ol id="race-board" class="race-board" hidden></ol><div id="race-podium" class="race-podium" hidden></div><div class="cp-tools"><button id="pw-bots" class="cp-tool cp-tod" aria-label="Other riders">👥 On</button><button id="pw-tod" class="cp-tool cp-tod" aria-label="Time of day">🕒 Now</button><button id="pw-wx" class="cp-tool cp-tod" aria-label="Weather">🌤️ Clear</button><button id="pw-zoom-out" class="cp-tool" aria-label="Zoom out">−</button><button id="pw-zoom-in" class="cp-tool" aria-label="Zoom in">+</button><button id="pw-full" class="cp-tool" aria-label="Full screen">⤢</button></div><div class="pw-mets" id="pw-mets"><div class="pw-met pw-power"><b id="pw-m-power">--</b><span>watts</span></div><div class="pw-met"><b id="pw-m-cadence">--</b><span>rpm</span></div><div class="pw-met pw-hr"><b id="pw-m-hr">--</b><span>bpm</span></div><div class="pw-met"><b id="pw-m-speed">--</b><span id="pw-m-speed-unit">mph</span></div><button id="pw-m-pause" class="secondary pw-m-btn">Pause</button><button id="pw-m-end" class="danger pw-m-btn">End</button></div></div>
+      <ol id="race-board" class="race-board" hidden></ol><div id="race-podium" class="race-podium" hidden></div><div class="cp-tools"><button id="pw-bots" class="cp-tool cp-tod" aria-label="Other riders">👥 On</button><button id="pw-tod" class="cp-tool cp-tod" aria-label="Time of day">🕒 Now</button><button id="pw-wx" class="cp-tool cp-tod" aria-label="Weather">🌤️ Clear</button><button id="pw-zoom-out" class="cp-tool" aria-label="Zoom out">−</button><button id="pw-zoom-in" class="cp-tool" aria-label="Zoom in">+</button><button id="pw-full" class="cp-tool" aria-label="Full screen">⤢</button></div><div class="pw-mets" id="pw-mets"><div class="pw-met pw-power"><b id="pw-m-power">--</b><span>watts</span></div><div class="pw-met"><b id="pw-m-cadence">--</b><span>rpm</span></div><div class="pw-met pw-hr"><b id="pw-m-hr">--</b><span>bpm</span></div><div class="pw-met"><b id="pw-m-speed">--</b><span id="pw-m-speed-unit">mph</span></div><div class="pw-met pw-kcal"><b id="pw-m-kcal">0</b><span>kcal</span></div><button id="pw-m-pause" class="secondary pw-m-btn">Pause</button><button id="pw-m-end" class="danger pw-m-btn">End</button></div></div>
     <div class="interval" id="interval">
       <div class="iv-label" id="iv-label"></div>
       <div class="iv-ring">
@@ -171,6 +171,7 @@
         <div class="cp-m"><span class="cp-mv" id="cp-m-hr">--</span><span class="cp-mk">bpm</span></div>
         <div class="cp-m"><span class="cp-mv" id="cp-m-speed">--</span><span class="cp-mk" id="cp-m-speed-unit">km/h</span></div>
         <div class="cp-m"><span class="cp-mv" id="cp-m-time">0:00</span><span class="cp-mk">time</span></div>
+        <div class="cp-m"><span class="cp-mv" id="cp-m-kcal">0</span><span class="cp-mk">kcal</span></div>
         <button id="cp-m-pause" class="cp-tool cp-m-pause">Pause</button>
       </div>
       <canvas id="cp-minimap" class="cp-minimap cp-full-only" aria-label="Route map"></canvas>
@@ -231,6 +232,7 @@
     <div class="metric"><div class="value" id="cadence">--</div><div class="label">rpm</div></div>
     <div class="metric hr" id="hr-tile"><div class="value" id="heartRate">--</div><div class="label">bpm <span id="hr-zone"></span></div></div>
     <div class="metric"><div class="value" id="speed">--</div><div class="label" id="speed-unit">km/h</div></div>
+    <div class="metric kcal" id="kcal-tile" hidden><div class="value" id="kcal">0</div><div class="label">kcal <span id="kj"></span></div></div>
   </div>
 
   <section class="erg" id="erg">
@@ -505,6 +507,6 @@
   </section>
   </div>
 
-  <script type="module" src="js/app.js?v=1796586730"></script>
+  <script type="module" src="js/app.js?v=1796729742"></script>
 </body>
 </html>

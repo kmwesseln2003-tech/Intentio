@@ -1,18 +1,18 @@
-import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796586730';
-import { clampTarget } from './control.js?v=1796586730';
-import { setupPlayer } from './player.js?v=1796586730';
-import { renderProgress } from './progressview.js?v=1796586730';
-import { setupBackup } from './backup.js?v=1796586730';
-import { renderHistory, exportFit } from './history.js?v=1796586730';
-import { hrZone, HR_ZONES } from './zones.js?v=1796586730';
-import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG } from './profile.js?v=1796586730';
-import { drawLive, zoneColor } from './chart.js?v=1796586730';
-import { setupCourses } from './courses.js?v=1796586730';
-import { showRideDetail, hideRideDetail } from './detail.js?v=1796586730';
-import { store } from './users.js?v=1796586730';
-import { animateNumber } from './ui.js?v=1796586730';
-import { setupRiders } from './riders.js?v=1796586730';
-import { GFX, GFX_KEY, GFX_FPS_KEY } from './worldview.js?v=1796586730';
+import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796729742';
+import { clampTarget } from './control.js?v=1796729742';
+import { setupPlayer } from './player.js?v=1796729742';
+import { renderProgress } from './progressview.js?v=1796729742';
+import { setupBackup } from './backup.js?v=1796729742';
+import { renderHistory, exportFit } from './history.js?v=1796729742';
+import { hrZone, HR_ZONES } from './zones.js?v=1796729742';
+import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG } from './profile.js?v=1796729742';
+import { drawLive, zoneColor } from './chart.js?v=1796729742';
+import { setupCourses } from './courses.js?v=1796729742';
+import { showRideDetail, hideRideDetail } from './detail.js?v=1796729742';
+import { store } from './users.js?v=1796729742';
+import { animateNumber, showEnergy } from './ui.js?v=1796729742';
+import { setupRiders } from './riders.js?v=1796729742';
+import { GFX, GFX_KEY, GFX_FPS_KEY } from './worldview.js?v=1796729742';
 
 let profile = loadProfile();
 let lowCadenceSince = null;
@@ -267,6 +267,14 @@ if (demo) {
 
 // ---- Workouts ----
 const activeTrainer = () => erg.trainer;
+// A ride (workout, free ride, course or race) started or ended.
+function onRunChange(running) {
+  document.body.classList.toggle('running', running);
+  if (running) { erg.on = false; showTab('ride'); showEnergy([]); }
+  $('kcal-tile').hidden = !running;
+  currentTarget = null;
+  renderErg();
+}
 setupPlayer({
   reading: () => ({ ...latest }),
   erg: {
@@ -275,12 +283,7 @@ setupPlayer({
     grade: (g) => activeTrainer()?.setGrade(g),
     canSimulate: () => !!activeTrainer()?.canSimulate,
   },
-  onRunChange: (running) => {
-    document.body.classList.toggle('running', running);
-    if (running) { erg.on = false; showTab('ride'); }
-    currentTarget = null;
-    renderErg();
-  },
+  onRunChange,
   onTarget: (w) => { currentTarget = w; },
   keepScreenOn,
   onProfile: (p) => { profile = p; },
@@ -303,12 +306,7 @@ setupCourses({
     off: () => activeTrainer()?.ergOff(),
     canSimulate: () => !!activeTrainer()?.canSimulate,
   },
-  onRunChange: (running) => {
-    document.body.classList.toggle('running', running);
-    if (running) { erg.on = false; showTab('ride'); }
-    currentTarget = null;
-    renderErg();
-  },
+  onRunChange,
   onTarget: (w) => { currentTarget = w; },
   keepScreenOn,
   onFinished: (ride, note, saved) => {

@@ -1,5 +1,5 @@
 // Draws the workout profile (target blocks), progress, and actual power on a canvas.
-import { totalDuration } from './workouts.js?v=1796586730';
+import { totalDuration } from './workouts.js?v=1796729742';
 
 export function zoneColor(fraction) {
   if (fraction === null) return '#4b5563';
@@ -84,6 +84,30 @@ export function drawWorkout(canvas, workout, opts = {}) {
     t += iv.duration;
   }
   ctx.globalAlpha = 1;
+
+  // Watts written on the blocks (builder), where there's room.
+  if (opts.labels) {
+    ctx.font = '600 11px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    let t0 = 0;
+    for (const iv of workout.intervals) {
+      const x0 = x(t0), x1 = x(t0 + iv.duration);
+      t0 += iv.duration;
+      const text = iv.from === null ? 'free' : iv.hrZone ? `Z${iv.hrZone}`
+        : iv.from === iv.to ? `${Math.round(iv.from * ftp * intensity)}`
+        : `${Math.round(iv.from * ftp * intensity)}–${Math.round(iv.to * ftp * intensity)}`;
+      if (ctx.measureText(text).width + 4 > x1 - x0) continue;
+      const topY = Math.min(y((iv.from ?? 0.5) * intensity), y((iv.to ?? 0.5) * intensity));
+      const ty = h - topY > 18 ? topY + 14 : Math.max(13, topY - 2); // inside the block's top, or just above a low one
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.fillText(text, (x0 + x1) / 2 + 1, ty + 1);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(text, (x0 + x1) / 2, ty);
+    }
+    ctx.textAlign = 'start';
+    ctx.textBaseline = 'alphabetic';
+  }
 
   // Actual power
   const samples = opts.samples ?? [];

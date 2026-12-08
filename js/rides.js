@@ -1,5 +1,6 @@
 // Saved rides: summary maths (pure) and IndexedDB storage (browser only).
-import { currentUser, rideUser } from './users.js?v=1796586730';
+import { currentUser, rideUser } from './users.js?v=1796729742';
+import { kcalFromKj } from './workouts.js?v=1796729742';
 
 // Laps: one per workout interval, from the interval index stored on each sample.
 export function lapsFromSamples(samples) {
@@ -42,6 +43,7 @@ export function summarize(samples, ftp) {
     maxHeartRate: hrs.length ? Math.max(...hrs) : undefined,
     avgCadence: avg(cads),
     kilojoules: Math.round(powers.reduce((a, p) => a + p, 0) / 1000),
+    kcal: kcalFromKj(powers.reduce((a, p) => a + (p > 0 ? p : 0), 0) / 1000),
     distanceKm: samples.length ? Math.round((samples[samples.length - 1].distance ?? 0) / 100) / 10 : 0,
     tss: intensityFactor ? Math.round((duration * np * intensityFactor) / (ftp * 3600) * 100) : undefined,
   };

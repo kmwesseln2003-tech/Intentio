@@ -1,21 +1,21 @@
 // Workout picker and player screen.
-import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796586730';
-import { NORWEGIAN } from './library-norwegian.js?v=1796586730';
-import { TRI } from './library-tri.js?v=1796586730';
-import { LIBRARY } from './library.js?v=1796586730';
-import { flash } from './ui.js?v=1796586730';
-import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796586730';
-import { powerBests } from './progress.js?v=1796586730';
-import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796586730';
-import { setupBuilder, defToRows, intervalsToRows } from './builder.js?v=1796586730';
-import { loadProfile, saveProfile } from './profile.js?v=1796586730';
-import { unlock, beep, say, spokenDuration } from './audio.js?v=1796586730';
-import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796586730';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796586730';
-import { loadKit } from './kit.js?v=1796586730';
-import { createRace } from './botrace.js?v=1796586730';
-import { gradeAt } from './course.js?v=1796586730';
-import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796586730';
+import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796729742';
+import { NORWEGIAN } from './library-norwegian.js?v=1796729742';
+import { TRI } from './library-tri.js?v=1796729742';
+import { LIBRARY } from './library.js?v=1796729742';
+import { flash, showEnergy } from './ui.js?v=1796729742';
+import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796729742';
+import { powerBests } from './progress.js?v=1796729742';
+import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796729742';
+import { setupBuilder, defToRows, intervalsToRows, estimate } from './builder.js?v=1796729742';
+import { loadProfile, saveProfile } from './profile.js?v=1796729742';
+import { unlock, beep, say, spokenDuration } from './audio.js?v=1796729742';
+import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796729742';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796729742';
+import { loadKit } from './kit.js?v=1796729742';
+import { createRace } from './botrace.js?v=1796729742';
+import { gradeAt } from './course.js?v=1796729742';
+import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796729742';
 
 const $ = (id) => document.getElementById(id);
 const CUSTOM_KEY = 'intentio.workouts';
@@ -167,7 +167,7 @@ export function setupPlayer(deps) {
 
   // ---- picker ----
   function allWorkouts() {
-    const builtIn = [...LIBRARY, ...TRI, ...NORWEGIAN].map((def) => ({ id: def.id, workout: fromJson(def), custom: false, group: def.group ?? 'Classic workouts' }));
+    const builtIn = [...LIBRARY, ...TRI, ...NORWEGIAN].map((def) => ({ id: def.id, workout: fromJson(def), def, custom: false, group: def.group ?? 'Classic workouts' }));
     const custom = load(CUSTOM_KEY, []).map((c) => ({ id: c.id, workout: c.workout, def: c.def, custom: true, group: 'My workouts' }));
     return [...custom, ...builtIn];
   }
@@ -195,7 +195,7 @@ export function setupPlayer(deps) {
       li.innerHTML = `
         <div class="wi-head">
           <span class="wi-name"></span>
-          <span class="wi-time">${item.workout.race ? `${loadProfile().units === 'km' ? `${Math.round(item.workout.race.distance / 1000)} km` : `${Math.round(item.workout.race.distance / 1609.344)} mi`} · 🏁 vs 5` : formatTime(totalDuration(item.workout))}</span>
+          <span class="wi-time">${item.workout.race ? `${loadProfile().units === 'km' ? `${Math.round(item.workout.race.distance / 1000)} km` : `${Math.round(item.workout.race.distance / 1609.344)} mi`} · 🏁 vs 5` : formatTime(totalDuration(item.workout)) + (item.id === 'free-ride' ? '' : ` · ≈ ${estimate(item.workout, ftp()).kcal} kcal`)}</span>
         </div>
         <canvas class="wi-chart"></canvas>
         <div class="wi-desc"></div>`;
@@ -207,6 +207,19 @@ export function setupPlayer(deps) {
         a.textContent = `Source: ${item.workout.source.title} ↗`;
         a.addEventListener('click', (e) => e.stopPropagation());
         li.appendChild(a);
+      }
+      // Copy any workout (built-in or your own) into the builder to make it yours.
+      if (!item.workout.race && item.id !== 'free-ride') {
+        const copy = document.createElement('button');
+        copy.className = 'link'; copy.textContent = 'Copy'; copy.title = 'Copy into the builder and customise';
+        copy.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openBuilder({
+            name: `${item.workout.name} (my version)`, description: item.workout.description, copyOf: item.workout.name,
+            rows: item.def ? defToRows(item.def) : intervalsToRows(item.workout.intervals),
+          });
+        });
+        li.querySelector('.wi-head').appendChild(copy);
       }
       if (item.custom) {
         const edit = document.createElement('button');
@@ -239,6 +252,7 @@ export function setupPlayer(deps) {
 
   const builder = setupBuilder({
     getFtp: ftp,
+    getProfile: loadProfile,
     onSave: (def, id) => {
       const workout = fromJson(def);
       const all = load(CUSTOM_KEY, []);
@@ -419,6 +433,7 @@ export function setupPlayer(deps) {
 
   function render() {
     renderFree();
+    showEnergy(run.samples);
     if (race) { renderRace(); return; }
     const p = run.position;
     const next = run.workout.intervals[p.index + 1];

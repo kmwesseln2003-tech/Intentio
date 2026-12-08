@@ -2,8 +2,8 @@
 // Tiles need no API key: Esri World Imagery / World Street Map for the ground,
 // AWS Terrain Tiles (terrarium) for 3D relief. MapLibre loads only when a map
 // view is opened, so the profile view and the rest of the app stay light.
-import { positionAt, headingAt } from './course.js?v=1796586730';
-import { treePoints, markerPoints, sceneryImages, markerImage, pxPerMeter, TREE_IMAGE_H } from './scenery.js?v=1796586730';
+import { positionAt, headingAt } from './course.js?v=1796729742';
+import { treePoints, markerPoints, sceneryImages, markerImage, pxPerMeter, TREE_IMAGE_H } from './scenery.js?v=1796729742';
 
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
 const TILES = {

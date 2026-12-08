@@ -1,14 +1,14 @@
 // Post-ride summary screen: stats, power/HR graph, time in zones, lap table.
-import { drawLive } from './chart.js?v=1796586730';
-import { formatTime } from './workouts.js?v=1796586730';
-import { timeInPowerZones, lapStats, POWER_ZONES } from './rides.js?v=1796586730';
-import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796586730';
-import { distanceText, elevText } from './profile.js?v=1796586730';
-import { getCourse } from './rides.js?v=1796586730';
-import { detectClimbs } from './race.js?v=1796586730';
-import { hrDrift } from './drift.js?v=1796586730';
-import { targetCompliance, climbEfforts } from './review.js?v=1796586730';
-import { createCourseView, hasCoordinates } from './courseview.js?v=1796586730';
+import { drawLive } from './chart.js?v=1796729742';
+import { formatTime, kcalFromKj } from './workouts.js?v=1796729742';
+import { timeInPowerZones, lapStats, POWER_ZONES } from './rides.js?v=1796729742';
+import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796729742';
+import { distanceText, elevText } from './profile.js?v=1796729742';
+import { getCourse } from './rides.js?v=1796729742';
+import { detectClimbs } from './race.js?v=1796729742';
+import { hrDrift } from './drift.js?v=1796729742';
+import { targetCompliance, climbEfforts } from './review.js?v=1796729742';
+import { createCourseView, hasCoordinates } from './courseview.js?v=1796729742';
 
 const $ = (id) => document.getElementById(id);
 
@@ -73,6 +73,7 @@ export function showRideDetail(ride, { note = '', profile = {}, onExport, onSetF
     ['Avg HR', s.avgHeartRate && `${s.avgHeartRate} bpm`],
     ['Max HR', s.maxHeartRate && `${s.maxHeartRate} bpm`],
     ['Avg cadence', s.avgCadence && `${s.avgCadence} rpm`],
+    ['Calories', s.kilojoules ? `${s.kcal ?? kcalFromKj(s.kilojoules)} kcal` : undefined],
     ['Energy', `${s.kilojoules} kJ`],
     ['TSS', s.tss],
     ['Intensity', s.normalizedPower && (s.normalizedPower / ftp).toFixed(2)],
