@@ -1,10 +1,11 @@
 // Ride history list and .fit export.
-import { listRides, getRide, deleteRide, fitFilename } from './rides.js?v=1796686041';
-import { encodeFit } from './fit.js?v=1796686041';
-import { formatTime } from './workouts.js?v=1796686041';
-import { renderZoneBar } from './player.js?v=1796686041';
-import { distanceText, loadProfile } from './profile.js?v=1796686041';
-import { efTrend } from './zones.js?v=1796686041';
+import { listRides, getRide, deleteRide, fitFilename, getCourse } from './rides.js?v=1796752372';
+import { positionAt } from './course.js?v=1796752372';
+import { encodeFit } from './fit.js?v=1796752372';
+import { formatTime } from './workouts.js?v=1796752372';
+import { renderZoneBar } from './player.js?v=1796752372';
+import { distanceText, loadProfile } from './profile.js?v=1796752372';
+import { efTrend } from './zones.js?v=1796752372';
 
 const $ = (id) => document.getElementById(id);
 
@@ -12,7 +13,12 @@ const $ = (id) => document.getElementById(id);
 // (Save to Files, AirDrop, open in another app). On computers, a download.
 export async function exportFit(ride) {
   const full = ride.samples ? ride : await getRide(ride.id);
-  const bytes = encodeFit(full);
+  // Course rides with GPS get a map in Garmin Connect / Strava.
+  const course = full.course ? await getCourse(full.course).catch(() => null) : null;
+  const bytes = encodeFit(full, {
+    profile: loadProfile(),
+    positionAt: course?.lat?.length ? (d) => positionAt(course, d) : null,
+  });
   const name = fitFilename(full);
   const file = new File([bytes], name, { type: 'application/octet-stream' });
   const touch = navigator.maxTouchPoints > 1;

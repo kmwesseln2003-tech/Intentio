@@ -1,17 +1,19 @@
 // Courses: GPX import, course list in Setup, and the course ride screen.
-import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796686041';
-import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796686041';
-import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796686041';
-import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796686041';
-import { formatTime } from './workouts.js?v=1796686041';
-import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796686041';
-import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796686041';
-import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796686041';
-import { unlock, say, beep } from './audio.js?v=1796686041';
-import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796686041';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796686041';
-import { setupHud } from './hud.js?v=1796686041';
-import { loadKit } from './kit.js?v=1796686041';
+import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796752372';
+import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796752372';
+import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796752372';
+import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796752372';
+import { formatTime } from './workouts.js?v=1796752372';
+import { showEnergy, confirmEnd } from './ui.js?v=1796752372';
+import { saveCheckpoint, clearCheckpoint, saveCheckpointCourse, loadCheckpointCourse } from './recovery.js?v=1796752372';
+import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796752372';
+import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796752372';
+import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796752372';
+import { unlock, say, beep } from './audio.js?v=1796752372';
+import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796752372';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796752372';
+import { setupHud } from './hud.js?v=1796752372';
+import { loadKit } from './kit.js?v=1796752372';
 
 const $ = (id) => document.getElementById(id);
 const OPTS_KEY = 'intentio.courseOptions';
@@ -461,6 +463,8 @@ export function setupCourses(deps) {
 
   function render() {
     const units = loadProfile().units;
+    showEnergy(run.samples);
+    deps.setGrade?.(run.grade); // virtual speed follows the real road grade
     const g = run.effectiveGrade;
     $('cp-grade').textContent = `${g > 0 ? '' : ''}${g.toFixed(1)}%`;
     $('cp-grade').style.color = gradeColor(g);
@@ -499,7 +503,7 @@ export function setupCourses(deps) {
     $('cp-time').textContent = formatTime(run.samples.length);
     $('cp-difficulty').textContent = `${Math.round(run.difficulty * 100)}%`;
     $('cp-pause').textContent = run.paused ? 'Resume' : 'Pause';
-    const st = run.paused ? 'Paused' : autoPaused ? 'Paused: start pedaling to continue' : '';
+    const st = run.paused ? (run.resumed ? 'Picked up where you left off. Tap Trainer at the top to reconnect, then Resume.' : 'Paused') : autoPaused ? 'Paused: start pedaling to continue' : '';
     if (st || !stateNote()) $('cp-state').textContent = st;
     const ahead = units === 'mi' ? KM_PER_MI * 1000 : 2000;
     drawProfile($('cp-profile'), course, { position: run.distance, ghost: ghostAt(), climbs });
@@ -507,19 +511,31 @@ export function setupCourses(deps) {
     $('cp-ahead-label').textContent = units === 'mi' ? 'Next mile' : 'Next 2 km';
   }
 
-  async function start() {
-    if (!selected) return;
+  // resumeFrom: a checkpoint (see recovery.js) to carry on from after a refresh or crash.
+  async function start(resumeFrom = null) {
+    if (!selected && !resumeFrom) return;
     unlock();
-    course = selected.ele ? selected : await getCourse(selected.id);
+    course = resumeFrom ? (loadCheckpointCourse(resumeFrom.courseId) ?? await getCourse(resumeFrom.courseId))
+      : selected.ele ? selected : await getCourse(selected.id);
+    if (!course) return false;
     const p = loadProfile();
-    run = new CourseRun(course, { difficulty: opts.difficulty, mode: opts.mode, ftp: p.ftp, effort: opts.effort, units: p.units, pace: opts.pace });
-    if (run.mode === 'sim' && !deps.trainer.canSimulate()) {
+    const o = resumeFrom?.opts ?? opts;
+    run = new CourseRun(course, { difficulty: o.difficulty, mode: o.mode, ftp: resumeFrom?.ftp ?? p.ftp, effort: o.effort, units: p.units, pace: o.pace });
+    if (resumeFrom) {
+      run.samples = resumeFrom.samples;
+      run.distance = resumeFrom.distance ?? 0;
+      run.elapsed = resumeFrom.elapsed ?? run.samples.length;
+      run.paused = true; run.resumed = true; // reconnect the trainer, then press Resume
+      if (run.mode === 'sim' && !deps.trainer.canSimulate()) run.mode = 'erg'; // trainer not back yet: ERG until it is
+    }
+    if (!resumeFrom && run.mode === 'sim' && !deps.trainer.canSimulate()) {
       $('course-msg').className = 'error-text';
       $('course-msg').textContent = 'Connect a trainer that supports simulation (FTMS) first, or choose ERG by grade.';
       run = null;
       return;
     }
-    startedAt = Date.now(); lastSent = null; idleSince = null; autoPaused = false;
+    startedAt = resumeFrom?.startedAt ?? Date.now(); lastSent = null; idleSince = null; autoPaused = false; lastCheckpoint = 0;
+    saveCheckpointCourse(course);
     climbs = detectClimbs(course); cued = new Set(); finishEta = null; etaAt = 0;
     ghost = null;
     listRidesFull().then((rides) => { if (run?.course === course) ghost = pickGhost(rides, course); }).catch(() => {});
@@ -543,9 +559,24 @@ export function setupCourses(deps) {
       if (!autoPaused) run.tick(dt, { at: Date.now(), power: r.power, cadence: r.cadence, heartRate: r.heartRate, speed: r.speed });
       sendToTrainer();
       render();
+      if (run.samples.length - lastCheckpoint >= 5) checkpoint();
       if (run.done) finish();
     }, 1000);
+    return true;
   }
+
+  // Copy the ride so far to this device every 5 s ridden (see recovery.js).
+  let lastCheckpoint = 0;
+  function checkpoint() {
+    if (!run || run.samples.length < 10) return;
+    lastCheckpoint = run.samples.length;
+    saveCheckpoint({
+      kind: 'course', user: currentUser(), name: course.name, startedAt, ftp: run.ftp, courseId: course.id,
+      distance: run.distance, elapsed: run.elapsed, climbed: run.climbed, samples: run.samples,
+      opts: { difficulty: run.difficulty, mode: run.mode, effort: run.effort, pace: run.pace },
+    });
+  }
+  window.addEventListener('intentio:checkpoint', checkpoint);
 
   async function finish() {
     clearInterval(timer); timer = null;
@@ -563,18 +594,20 @@ export function setupCourses(deps) {
       lapLabels: laps.map((l) => { const n = samples[l.startIndex].iv; return `${p.units === 'mi' ? 'Mile' : 'Km'} ${n * lapLen}–${(n + 1) * lapLen}`; }),
     };
     const done = run.done;
-    close();
-    if (samples.length < 60) { deps.onFinished(ride, 'Under a minute, so not saved.', false); return; }
+    close({ keepCheckpoint: true }); // until the ride is safely saved
+    if (samples.length < 60) { clearCheckpoint(); deps.onFinished(ride, 'Under a minute, so not saved.', false); return; }
     try {
       await saveRide(ride);
+      clearCheckpoint();
       deps.onFinished(ride, done ? 'Course complete! Saved to Ride history.' : 'Saved to Ride history.', true);
     } catch (err) {
       deps.onFinished(ride, `Couldn't save this ride: ${err.message}`, false);
     }
   }
 
-  function close() {
+  function close({ keepCheckpoint = false } = {}) {
     clearInterval(timer); timer = null;
+    if (!keepCheckpoint) clearCheckpoint();
     run = null;
     setFull(false);
     destroyView();
@@ -586,14 +619,23 @@ export function setupCourses(deps) {
   }
 
   $('start-course').addEventListener('click', () => start());
-  $('cp-pause').addEventListener('click', () => { run.paused = !run.paused; sendToTrainer(); render(); });
+  $('cp-pause').addEventListener('click', () => { run.paused = !run.paused; run.resumed = false; sendToTrainer(); render(); });
   $('cp-easier').addEventListener('click', () => { run.adjustDifficulty(-0.1); sendToTrainer(); render(); });
   $('cp-harder').addEventListener('click', () => { run.adjustDifficulty(0.1); sendToTrainer(); render(); });
-  $('cp-end').addEventListener('click', () => { if (run.samples.length < 60) { deps.trainer.off(); close(); } else finish(); });
+  $('cp-end').addEventListener('click', async () => {
+    if (!run) return;
+    const short = run.samples.length < 60;
+    if (!(await confirmEnd(short ? 'Under a minute ridden, so it won\u2019t be saved.' : `${formatTime(run.samples.length)} ridden. It will be saved to Ride history.`))) return;
+    if (!run) return;
+    if (short) { deps.trainer.off(); close(); } else finish();
+  });
   window.addEventListener('resize', () => { if (run) { render(); view?.resize(); } });
 
   renderOptions();
   renderList();
   refreshLibrary();
-  return { refresh: renderList };
+  return {
+    refresh: renderList,
+    resume: async (cp) => (!run && cp.kind === 'course' ? !!(await start(cp)) : false),
+  };
 }

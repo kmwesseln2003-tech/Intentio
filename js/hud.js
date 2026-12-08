@@ -13,6 +13,7 @@ export const HUD_TILES = {
   hr:      { name: 'Heart rate',   src: 'cp-m-hr',      unit: 'bpm', cls: 'hud-hr' },
   speed:   { name: 'Speed',        src: 'cp-m-speed',   unitSrc: 'cp-m-speed-unit' },
   time:    { name: 'Time',         src: 'cp-m-time',    unit: 'time' },
+  kcal:    { name: 'Calories',     src: 'cp-m-kcal',    unit: 'kcal', cls: 'hud-kcal' },
   grade:   { name: 'Grade',        src: 'cp-o-grade',   unit: 'grade', copyColor: true },
   done:    { name: 'Distance done', src: 'cp-o-done',   unit: 'done' },
   left:    { name: 'Distance to go', src: 'cp-o-left',  unit: 'to go' },
@@ -32,7 +33,7 @@ export const HUD_PANELS = {
 };
 
 const DEFAULT = () => ({
-  tiles: ['power', 'cadence', 'hr', 'speed', 'time', 'pause'].map((id) => ({ id, size: 'm', x: null, y: null })),
+  tiles: ['power', 'cadence', 'hr', 'speed', 'time', 'kcal', 'pause'].map((id) => ({ id, size: 'm', x: null, y: null })),
   panels: { figs: true, ahead: true, chart: true, map: true },
 });
 

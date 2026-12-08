@@ -1,6 +1,7 @@
 // GPX courses: parsing, elevation smoothing, grade, and riding a course.
 // Pure code, unit tested in Node.
-import { pacingWatts } from './race.js?v=1796686041';
+import { pacingWatts } from './race.js?v=1796752372';
+import { pushSamples } from './workouts.js?v=1796752372';
 
 const R = 6371000; // earth radius, m
 function haversine(a, b) {
@@ -127,12 +128,17 @@ export class CourseRun {
   tick(dt, reading = {}) {
     if (this.paused || this.done) return;
     const speed = reading.speed ?? 0; // km/h
+    const d0 = this.distance, t0 = this.elapsed;
     this.distance = Math.min(this.course.distance, this.distance + (speed / 3.6) * dt);
     this.elapsed += dt;
-    this.samples.push({
-      t: this.elapsed, iv: Math.floor(this.distance / this.lapM), target: this.target ?? this.paceTarget ?? undefined,
-      grade: this.effectiveGrade, altitude: Math.round(this.altitude * 10) / 10,
-      ...reading, distance: this.distance,
+    const { distance: _ignored, ...rest } = reading;
+    // One sample per second ridden, even if this tick came late (see workouts.js pushSamples).
+    pushSamples(this, dt, rest, (f) => {
+      const d = d0 + (this.distance - d0) * f;
+      return {
+        t: t0 + dt * f, iv: Math.floor(d / this.lapM), target: this.target ?? this.paceTarget ?? undefined,
+        grade: this.effectiveGrade, altitude: Math.round(elevationAt(this.course, d) * 10) / 10, distance: d,
+      };
     });
   }
 
