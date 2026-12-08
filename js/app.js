@@ -1,21 +1,22 @@
-import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796734748';
-import { clampTarget } from './control.js?v=1796734748';
-import { setupPlayer, rideFromCheckpoint } from './player.js?v=1796734748';
-import { renderProgress } from './progressview.js?v=1796734748';
-import { setupBackup } from './backup.js?v=1796734748';
-import { renderHistory, exportFit } from './history.js?v=1796734748';
-import { hrZone, HR_ZONES } from './zones.js?v=1796734748';
-import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG } from './profile.js?v=1796734748';
-import { drawLive, zoneColor } from './chart.js?v=1796734748';
-import { setupCourses } from './courses.js?v=1796734748';
-import { showRideDetail, hideRideDetail } from './detail.js?v=1796734748';
-import { store, currentUser } from './users.js?v=1796734748';
-import { loadCheckpoint, clearCheckpoint, checkpointNow } from './recovery.js?v=1796734748';
-import { saveRide } from './rides.js?v=1796734748';
-import { formatTime } from './workouts.js?v=1796734748';
-import { animateNumber, showEnergy, confirmEnd } from './ui.js?v=1796734748';
-import { setupRiders } from './riders.js?v=1796734748';
-import { GFX, GFX_KEY, GFX_FPS_KEY } from './worldview.js?v=1796734748';
+import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796738209';
+import { clampTarget } from './control.js?v=1796738209';
+import { setupPlayer, rideFromCheckpoint } from './player.js?v=1796738209';
+import { renderProgress } from './progressview.js?v=1796738209';
+import { setupBackup } from './backup.js?v=1796738209';
+import { renderHistory, exportFit } from './history.js?v=1796738209';
+import { hrZone, HR_ZONES } from './zones.js?v=1796738209';
+import { VirtualBike } from './speed.js?v=1796738209';
+import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG, systemMass } from './profile.js?v=1796738209';
+import { drawLive, zoneColor } from './chart.js?v=1796738209';
+import { setupCourses } from './courses.js?v=1796738209';
+import { showRideDetail, hideRideDetail } from './detail.js?v=1796738209';
+import { store, currentUser } from './users.js?v=1796738209';
+import { loadCheckpoint, clearCheckpoint, checkpointNow } from './recovery.js?v=1796738209';
+import { saveRide } from './rides.js?v=1796738209';
+import { formatTime } from './workouts.js?v=1796738209';
+import { animateNumber, showEnergy, confirmEnd } from './ui.js?v=1796738209';
+import { setupRiders } from './riders.js?v=1796738209';
+import { GFX, GFX_KEY, GFX_FPS_KEY } from './worldview.js?v=1796738209';
 
 let profile = loadProfile();
 let lowCadenceSince = null;
@@ -49,7 +50,20 @@ function colourPower(p) {
   tile.classList.add(ratio < 0.95 ? 'low' : ratio > 1.05 ? 'high' : 'on');
 }
 
+// Speed shown and used for distance is virtual road speed from your watts (see
+// speed.js), on the flat or on the course / free-ride grade. The trainer's own
+// flywheel speed is only used when there's no power.
+const bike = new VirtualBike();
+let roadGrade = 0, lastPowerAt = 0;
 function show(data) {
+  if (data.power !== undefined) {
+    const now = Date.now();
+    const dt = lastPowerAt ? Math.min(5, (now - lastPowerAt) / 1000) : 0;
+    lastPowerAt = now;
+    data = { ...data, speed: bike.update(data.power, dt, { grade: roadGrade, mass: systemMass(profile) }) };
+  } else if (data.speed !== undefined && Date.now() - lastPowerAt < 5000) {
+    data = { ...data }; delete data.speed; // power is flowing: keep the virtual speed
+  }
   Object.assign(latest, data);
   if (data.power !== undefined) {
     recentPower.push({ at: Date.now(), power: data.power });
@@ -85,7 +99,7 @@ function statusHandler(kind) {
     btn.classList.toggle('secondary', btn.textContent === 'Disconnect');
     btn.disabled = state === 'connecting';
     if (state === 'disconnected' && kind === 'hr') { animateNumber($('heartRate'), '--'); delete latest.heartRate; }
-    if (state === 'disconnected' && kind === 'trainer') ['power', 'cadence', 'speed'].forEach((k) => { animateNumber($(k), '--'); delete latest[k]; });
+    if (state === 'disconnected' && kind === 'trainer') { ['power', 'cadence', 'speed'].forEach((k) => { animateNumber($(k), '--'); delete latest[k]; }); bike.reset(); lastPowerAt = 0; }
   };
 }
 
@@ -273,6 +287,7 @@ const activeTrainer = () => erg.trainer;
 // A ride (workout, free ride, course or race) started or ended.
 function onRunChange(running) {
   document.body.classList.toggle('running', running);
+  if (!running) roadGrade = 0;
   if (running) { erg.on = false; showTab('ride'); showEnergy([]); }
   $('kcal-tile').hidden = !running;
   currentTarget = null;
@@ -287,6 +302,7 @@ const player = setupPlayer({
     canSimulate: () => !!activeTrainer()?.canSimulate,
   },
   onRunChange,
+  setGrade: (g) => { roadGrade = g; },
   onTarget: (w) => { currentTarget = w; },
   keepScreenOn,
   onProfile: (p) => { profile = p; },
@@ -310,6 +326,7 @@ const courses = setupCourses({
     canSimulate: () => !!activeTrainer()?.canSimulate,
   },
   onRunChange,
+  setGrade: (g) => { roadGrade = g; },
   onTarget: (w) => { currentTarget = w; },
   keepScreenOn,
   onFinished: (ride, note, saved) => {

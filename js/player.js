@@ -1,22 +1,22 @@
 // Workout picker and player screen.
-import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796734748';
-import { NORWEGIAN } from './library-norwegian.js?v=1796734748';
-import { TRI } from './library-tri.js?v=1796734748';
-import { LIBRARY } from './library.js?v=1796734748';
-import { flash, showEnergy, confirmEnd } from './ui.js?v=1796734748';
-import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796734748';
-import { powerBests } from './progress.js?v=1796734748';
-import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796734748';
-import { setupBuilder, defToRows, intervalsToRows, estimate } from './builder.js?v=1796734748';
-import { loadProfile, saveProfile } from './profile.js?v=1796734748';
-import { unlock, beep, say, spokenDuration } from './audio.js?v=1796734748';
-import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796734748';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796734748';
-import { loadKit } from './kit.js?v=1796734748';
-import { createRace } from './botrace.js?v=1796734748';
-import { gradeAt } from './course.js?v=1796734748';
-import { saveCheckpoint, clearCheckpoint } from './recovery.js?v=1796734748';
-import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796734748';
+import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796738209';
+import { NORWEGIAN } from './library-norwegian.js?v=1796738209';
+import { TRI } from './library-tri.js?v=1796738209';
+import { LIBRARY } from './library.js?v=1796738209';
+import { flash, showEnergy, confirmEnd } from './ui.js?v=1796738209';
+import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796738209';
+import { powerBests } from './progress.js?v=1796738209';
+import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796738209';
+import { setupBuilder, defToRows, intervalsToRows, estimate } from './builder.js?v=1796738209';
+import { loadProfile, saveProfile } from './profile.js?v=1796738209';
+import { unlock, beep, say, spokenDuration } from './audio.js?v=1796738209';
+import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796738209';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796738209';
+import { loadKit } from './kit.js?v=1796738209';
+import { createRace } from './botrace.js?v=1796738209';
+import { gradeAt } from './course.js?v=1796738209';
+import { saveCheckpoint, clearCheckpoint } from './recovery.js?v=1796738209';
+import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796738209';
 
 const $ = (id) => document.getElementById(id);
 const CUSTOM_KEY = 'intentio.workouts';
@@ -459,6 +459,7 @@ export function setupPlayer(deps) {
   function render() {
     renderFree();
     showEnergy(run.samples);
+    deps.setGrade?.(inFree() && free.mode === 'grade' ? free.grade : 0); // flat road, or the free-ride hill
     if (race) { renderRace(); return; }
     const p = run.position;
     const next = run.workout.intervals[p.index + 1];

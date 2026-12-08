@@ -30,7 +30,10 @@ test('Garmin FIT SDK decodes our file without errors', () => {
   assert.equal(messages.fileIdMesgs[0].type, 'activity');
   assert.equal(messages.fileIdMesgs[0].productName, 'Intentio');
   assert.equal(messages.deviceInfoMesgs[0].productName, 'Intentio');
-  assert.equal(messages.workoutMesgs[0].wktName, 'Intentio: Sweet spot 3×10');
+  assert.equal(messages.workoutMesgs[0].wktName, 'Intentio - Sweet spot 3×10');
+  assert.equal(messages.sportMesgs[0].name, 'Intentio - Sweet spot 3×10');
+  assert.equal(messages.sportMesgs[0].subSport, 'indoorCycling');
+  assert.equal(messages.sessionMesgs[0].sportProfileName, 'Intentio - Sweet spot 3×10');
   assert.equal(messages.recordMesgs.length, 120);
   const r = messages.recordMesgs[13];
   assert.equal(r.power, 203);

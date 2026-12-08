@@ -1,6 +1,6 @@
 // GPX courses: parsing, elevation smoothing, grade, and riding a course.
 // Pure code, unit tested in Node.
-import { pacingWatts } from './race.js?v=1796734748';
+import { pacingWatts } from './race.js?v=1796738209';
 
 const R = 6371000; // earth radius, m
 function haversine(a, b) {

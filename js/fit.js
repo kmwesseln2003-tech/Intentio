@@ -37,6 +37,9 @@ const MESGS = {
   file_id: [0, [[0, 'enum', 'type'], [1, 'uint16', 'manufacturer'], [2, 'uint16', 'product'], [3, 'uint32z', 'serial'], [4, 'uint32', 'timeCreated'], [8, 'string16', 'productName']]],
   device_info: [23, [[253, 'uint32', 'timestamp'], [0, 'uint8', 'deviceIndex'], [2, 'uint16', 'manufacturer'], [4, 'uint16', 'product'], [5, 'uint16', 'softwareVersion'], [27, 'string16', 'productName']]],
   workout: [26, [[4, 'enum', 'sport'], [11, 'enum', 'subSport'], [8, 'string48', 'name']]],
+  // The activity profile name: what Garmin devices write when you rename a profile,
+  // and what Garmin Connect can use for the activity's name.
+  sport: [12, [[0, 'enum', 'sport'], [1, 'enum', 'subSport'], [3, 'string48', 'name']]],
   event: [21, [[253, 'uint32', 'timestamp'], [0, 'enum', 'event'], [1, 'enum', 'eventType']]],
   record: [20, [[253, 'uint32', 'timestamp'], [7, 'uint16', 'power'], [4, 'uint8', 'cadence'], [3, 'uint8', 'heartRate'], [6, 'uint16', 'speed'], [5, 'uint32', 'distance'], [2, 'uint16', 'altitude']]],
   lap: [19, [[253, 'uint32', 'timestamp'], [254, 'uint16', 'index'], [0, 'enum', 'event'], [1, 'enum', 'eventType'], [2, 'uint32', 'startTime'],
@@ -45,7 +48,8 @@ const MESGS = {
   session: [18, [[253, 'uint32', 'timestamp'], [254, 'uint16', 'index'], [0, 'enum', 'event'], [1, 'enum', 'eventType'], [2, 'uint32', 'startTime'],
     [7, 'uint32', 'elapsed'], [8, 'uint32', 'timer'], [9, 'uint32', 'distance'], [5, 'enum', 'sport'], [6, 'enum', 'subSport'],
     [25, 'uint16', 'firstLapIndex'], [26, 'uint16', 'numLaps'], [22, 'uint16', 'totalAscent'],
-    [20, 'uint16', 'avgPower'], [21, 'uint16', 'maxPower'], [16, 'uint8', 'avgHeartRate'], [17, 'uint8', 'maxHeartRate'], [18, 'uint8', 'avgCadence'], [19, 'uint8', 'maxCadence']]],
+    [20, 'uint16', 'avgPower'], [21, 'uint16', 'maxPower'], [16, 'uint8', 'avgHeartRate'], [17, 'uint8', 'maxHeartRate'], [18, 'uint8', 'avgCadence'], [19, 'uint8', 'maxCadence'],
+    [110, 'string48', 'sportProfileName']]],
   activity: [34, [[253, 'uint32', 'timestamp'], [0, 'uint32', 'timer'], [1, 'uint16', 'numSessions'], [2, 'enum', 'type'], [3, 'enum', 'event'], [4, 'enum', 'eventType'], [5, 'uint32', 'localTimestamp']]],
 };
 
@@ -98,6 +102,9 @@ function stats(samples) {
 
 // ride: { startedAt (ms), samples: [{ at (ms), power, cadence, heartRate, speed (km/h), distance (m) }],
 //         laps: [{ startIndex, endIndex }] (indexes into samples; optional) }
+// "Intentio - Sweet spot 3×10": the name written into the file for Garmin Connect / Strava.
+export const fitTitle = (ride) => (ride.name ? `Intentio - ${ride.name}` : 'Intentio');
+
 export function encodeFit(ride) {
   const s = ride.samples;
   if (!s.length) throw new Error('Ride has no data');
@@ -108,7 +115,9 @@ export function encodeFit(ride) {
 
   w.mesg('file_id', { type: 4, manufacturer: 255, product: 0, serial: (ride.startedAt / 1000) >>> 0, timeCreated: start, productName: 'Intentio' });
   w.mesg('device_info', { timestamp: start, deviceIndex: 0, manufacturer: 255, product: 0, softwareVersion: 100, productName: 'Intentio' });
-  if (ride.name) w.mesg('workout', { sport: SPORT_CYCLING, subSport: SUB_SPORT_INDOOR, name: `Intentio: ${ride.name}` });
+  const title = fitTitle(ride);
+  w.mesg('sport', { sport: SPORT_CYCLING, subSport: SUB_SPORT_INDOOR, name: title });
+  if (ride.name) w.mesg('workout', { sport: SPORT_CYCLING, subSport: SUB_SPORT_INDOOR, name: title });
   w.mesg('event', { timestamp: start, event: EVENT.timer, eventType: EVENT_TYPE.start });
   for (const r of s) {
     w.mesg('record', {
@@ -142,7 +151,7 @@ export function encodeFit(ride) {
     elapsed: (end - start) * 1000, timer: timer * 1000,
     distance: lastDist === undefined ? undefined : lastDist * 100,
     sport: SPORT_CYCLING, subSport: SUB_SPORT_INDOOR, firstLapIndex: 0, numLaps: laps.length, ...stats(s),
-    totalAscent: ride.ascent,
+    totalAscent: ride.ascent, sportProfileName: title,
   });
   const tzOffset = -new Date(ride.startedAt).getTimezoneOffset() * 60;
   w.mesg('activity', {
