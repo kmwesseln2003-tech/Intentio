@@ -1,6 +1,7 @@
 // Saved rides: summary maths (pure) and IndexedDB storage (browser only).
-import { currentUser, rideUser, markDeleted } from './users.js?v=1796768813';
-import { kcalFromKj } from './workouts.js?v=1796768813';
+import { currentUser, rideUser, markDeleted } from './users.js?v=1796771146';
+import { kcalFromKj } from './workouts.js?v=1796771146';
+import { unpackSamples } from './garmin.js?v=1796771146';
 
 // Laps: one per workout interval, from the interval index stored on each sample.
 export function lapsFromSamples(samples) {
@@ -63,11 +64,13 @@ const STORE = 'rides';
 
 function open() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 2);
+    const req = indexedDB.open(DB, 3);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains('rides')) db.createObjectStore('rides', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('courses')) db.createObjectStore('courses', { keyPath: 'id' });
+      // Second-by-second data of imported rides: kept on this device only (never synced).
+      if (!db.objectStoreNames.contains('streams')) db.createObjectStore('streams', { keyPath: 'id' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -93,12 +96,52 @@ export async function saveRide(ride) {
 export async function deleteRide(id) {
   markDeleted('rides', id); // so sync removes it from your other devices too
   await tx('readwrite', (s) => s.delete(id));
+  await tx('readwrite', (s) => s.delete(id), 'streams').catch(() => {});
   tell('intentio:deleted');
+}
+
+// ---- Imported rides (Garmin history) ----
+/** Save an imported ride and its stream in one go; no sync event (the import sends one at the end). */
+export async function saveImported(ride, stream, { replaceId = null } = {}) {
+  const db = await open();
+  await new Promise((resolve, reject) => {
+    const t = db.transaction(['rides', 'streams'], 'readwrite');
+    if (replaceId) { t.objectStore('rides').delete(replaceId); t.objectStore('streams').delete(replaceId); }
+    t.objectStore('rides').put({ user: currentUser(), ...ride });
+    if (stream) t.objectStore('streams').put(stream);
+    t.oncomplete = resolve;
+    t.onerror = () => reject(t.error);
+    t.onabort = () => reject(t.error ?? new Error('Storage is full'));
+  });
+  if (replaceId) markDeleted('rides', replaceId);
+}
+export const importDone = () => tell('intentio:ride-saved');
+export const getStream = (id) => tx('readonly', (s) => s.get(id), 'streams');
+/** Remove every imported ride of the current rider. Returns how many. */
+export async function deleteImported(source = 'garmin') {
+  const me = currentUser();
+  const all = (await tx('readonly', (s) => s.getAll())).filter((r) => r.source === source && rideUser(r) === me);
+  for (const r of all) markDeleted('rides', r.id);
+  const db = await open();
+  await new Promise((resolve, reject) => {
+    const t = db.transaction(['rides', 'streams'], 'readwrite');
+    for (const r of all) { t.objectStore('rides').delete(r.id); t.objectStore('streams').delete(r.id); }
+    t.oncomplete = resolve;
+    t.onerror = () => reject(t.error);
+  });
+  tell('intentio:deleted');
+  return all.length;
 }
 // Sync's own writes: stored exactly as given, with no events.
 export const putRaw = (item, store = STORE) => tx('readwrite', (s) => s.put(item), store);
 export const deleteRaw = (id, store = STORE) => tx('readwrite', (s) => s.delete(id), store);
-export const getRide = (id) => tx('readonly', (s) => s.get(id));
+/** A ride with its samples (imported rides get theirs from the stream, if this device has it). */
+export async function getRide(id) {
+  const ride = await tx('readonly', (s) => s.get(id));
+  if (!ride || ride.samples || !ride.hasStream) return ride;
+  const stream = await getStream(id).catch(() => null);
+  return { ...ride, samples: unpackSamples(stream), track: stream?.track ?? null, streamHere: !!stream };
+}
 export async function listRides() {
   const me = currentUser();
   const all = (await tx('readonly', (s) => s.getAll())).filter((r) => rideUser(r) === me);
