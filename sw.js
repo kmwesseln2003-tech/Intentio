@@ -1,7 +1,7 @@
 // Offline support: keep the app's own files cached. Serve from cache right
 // away and refresh the cache in the background, so a new version shows up
 // on the next launch even without bumping VERSION.
-const VERSION = 'intentio-1796738209';
+const VERSION = 'intentio-1796751716';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',

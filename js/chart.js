@@ -1,5 +1,5 @@
 // Draws the workout profile (target blocks), progress, and actual power on a canvas.
-import { totalDuration } from './workouts.js?v=1796738209';
+import { totalDuration } from './workouts.js?v=1796751716';
 
 export function zoneColor(fraction) {
   if (fraction === null) return '#4b5563';
