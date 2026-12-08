@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f1115">
   <title>Intentio</title>
-  <link rel="stylesheet" href="style.css?v=1796586730">
+  <link rel="stylesheet" href="style.css?v=1796752982">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -24,7 +24,7 @@
     <span class="conn" id="conn-trainer" title="Trainer">● Trainer</span>
     <span class="conn" id="conn-hr" title="Heart rate">● HR</span>
     <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-    <span id="version" class="muted small-text">v86730</span>
+    <span id="version" class="muted small-text">v52982</span>
     <span id="offline" class="muted small-text" hidden>Works offline</span>
   </header>
 
@@ -46,6 +46,7 @@
     </div>
     <div id="rd-note" class="muted small-text"></div>
     <div id="rd-ftp" class="rd-ftp" hidden></div>
+    <div id="rd-ftp-auto" class="rd-ftp" hidden></div>
     <div class="stats" id="rd-stats"></div>
     <div class="muted small-text"><span class="legend-power">━ power</span> <span class="legend-hr">━ heart rate</span> <span class="legend-target">▇ target</span></div>
     <div class="rd-chart-wrap" id="rd-chart-wrap">
@@ -66,6 +67,7 @@
       <div class="rd-card" id="rd-target" hidden></div>
       <div class="rd-card" id="rd-drift" hidden></div>
     </div>
+    <div id="rd-segments" class="rd-segments small-text" hidden></div>
     <div class="table-wrap" id="rd-climbs-wrap" hidden><div class="device-title small">Climbs</div><table id="rd-climbs" class="laps"></table></div>
     <div class="zones-grid">
       <div><div class="device-title small">Time in power zones</div><div id="rd-power-zones" class="zone-bar big"></div><div id="rd-power-zones-list" class="zone-list"></div></div>
@@ -363,6 +365,17 @@
     </div>
     <div class="muted small-text">Applies the next time the World opens.</div>
   </section>
+  <section class="panel" id="cal-panel">
+    <div class="picker-head">
+      <div class="device-title"><span class="set-ic">🎯</span> Trainer calibration</div>
+      <span class="muted small-text">Spin-down keeps power readings accurate</span>
+    </div>
+    <div class="set-rows">
+      <div class="set-row"><div><b>Remind me to calibrate</b><div class="muted small-text">After about 10 minutes of riding, once the trainer is warm, Intentio offers a spin-down when one is due. Never during a ramp test.</div></div><select id="cal-every"></select></div>
+      <div class="set-row"><div><b>Last calibration</b><div class="muted small-text" id="cal-last"></div></div><button id="cal-mark" class="secondary">Did one in another app</button></div>
+    </div>
+    <div class="muted small-text">To calibrate any time, connect the trainer and press Calibrate in the ERG panel on the Ride tab.</div>
+  </section>
   <section class="panel" id="bt-help">
     <div class="picker-head">
       <div class="device-title"><span class="set-ic">📶</span> Bluetooth troubleshooting</div>
@@ -483,6 +496,17 @@
   <section class="panel" id="bests">
     <div class="picker-head"><div class="device-title">Power bests</div><span class="muted small-text">all time · last 6 weeks</span></div>
     <table class="pg-bests"><thead><tr><th></th><th>All time</th><th>Last 6 weeks</th></tr></thead><tbody id="pg-bests"></tbody></table>
+    <div class="muted small-text pg-legend"><span class="legend-ctl">━ last 6 weeks</span> <span class="legend-all">━ all time</span> <span class="legend-cp">┅ critical power model</span></div>
+    <canvas id="pg-curve" class="pg-chart"></canvas>
+  </section>
+  <section class="panel" id="pp-panel">
+    <div class="picker-head">
+      <div class="device-title">Power profile</div>
+      <label class="muted small-text row-gap">Compare with <select id="pp-ref"><option value="m">men</option><option value="f">women</option></select></label>
+    </div>
+    <div class="muted small-text">Your best 5 s, 1 min, 5 min and threshold from the last 90 days, scored 0 to 100 in W/kg against Coggan's power profile table.</div>
+    <div id="pp-bars" class="pp-bars"></div>
+    <div id="pp-summary" class="pp-summary"></div>
   </section>
   <section class="panel" id="ftp-panel">
     <div class="picker-head"><div class="device-title">FTP</div><span class="muted small-text" id="pg-ftp-now"></span></div>
@@ -505,6 +529,16 @@
   </section>
   </div>
 
-  <script type="module" src="js/app.js?v=1796586730"></script>
+  <script type="module" src="js/app.js?v=1796752982"></script>
+<div id="cal-toast" class="cal-toast" hidden>
+  <div id="cal-text"></div>
+  <span class="row-gap">
+    <button id="cal-go">Calibrate now</button>
+    <button id="cal-done" hidden>Done it</button>
+    <button id="cal-later" class="secondary">In 10 min</button>
+    <button id="cal-skip" class="secondary">Not today</button>
+    <button id="cal-ok" class="secondary" hidden>Close</button>
+  </span>
+</div>
 </body>
 </html>

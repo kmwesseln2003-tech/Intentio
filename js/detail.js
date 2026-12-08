@@ -1,14 +1,18 @@
 // Post-ride summary screen: stats, power/HR graph, time in zones, lap table.
-import { drawLive } from './chart.js?v=1796586730';
-import { formatTime } from './workouts.js?v=1796586730';
-import { timeInPowerZones, lapStats, POWER_ZONES } from './rides.js?v=1796586730';
-import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796586730';
-import { distanceText, elevText } from './profile.js?v=1796586730';
-import { getCourse } from './rides.js?v=1796586730';
-import { detectClimbs } from './race.js?v=1796586730';
-import { hrDrift } from './drift.js?v=1796586730';
-import { targetCompliance, climbEfforts } from './review.js?v=1796586730';
-import { createCourseView, hasCoordinates } from './courseview.js?v=1796586730';
+import { drawLive } from './chart.js?v=1796752982';
+import { formatTime } from './workouts.js?v=1796752982';
+import { timeInPowerZones, lapStats, POWER_ZONES } from './rides.js?v=1796752982';
+import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796752982';
+import { distanceText, elevText } from './profile.js?v=1796752982';
+import { getCourse } from './rides.js?v=1796752982';
+import { detectClimbs } from './race.js?v=1796752982';
+import { hrDrift } from './drift.js?v=1796752982';
+import { targetCompliance, climbEfforts } from './review.js?v=1796752982';
+import { createCourseView, hasCoordinates } from './courseview.js?v=1796752982';
+import { listRidesFull } from './rides.js?v=1796752982';
+import { courseSegments, segmentBoard, segmentResult, segmentTime } from './segments.js?v=1796752982';
+import { checkFtp, dismissFtp } from './progressview.js?v=1796752982';
+import { METHOD_LABEL } from './ftpdetect.js?v=1796752982';
 
 const $ = (id) => document.getElementById(id);
 
@@ -35,7 +39,7 @@ function zoneTable(el, seconds, names) {
 let current = null;
 
 // ride: a saved ride (with samples). opts: { note, profile, onExport }
-export function showRideDetail(ride, { note = '', profile = {}, onExport, onSetFtp } = {}) {
+export function showRideDetail(ride, { note = '', profile = {}, onExport, onSetFtp, detectFtp = false } = {}) {
   current = { ride, profile };
   const s = ride.summary;
   const ftp = ride.ftp || profile.ftp || 200;
@@ -63,6 +67,8 @@ export function showRideDetail(ride, { note = '', profile = {}, onExport, onSetF
       box.append(b);
     }
   }
+  $('rd-ftp-auto').hidden = true;
+  if (detectFtp && !t && onSetFtp) showFtpDetection(ride, onSetFtp);
   const tiles = [
     ['Time', formatTime(s.duration)],
     ['Distance', s.distanceKm ? distanceText(s.distanceKm, profile.units) : undefined],
@@ -175,6 +181,7 @@ async function setupReview(ride, profile) {
   const n = samples.length;
   $('rd-review').hidden = n < 60;
   $('rd-climbs-wrap').hidden = true;
+  $('rd-segments').hidden = true;
   if (n < 60) return;
   const r = review = { i: 0, playing: false, raf: 0, speed: 30, view: null, course: null };
   const scrub = $('rd-scrub');
@@ -223,8 +230,10 @@ async function setupReview(ride, profile) {
   const course = await getCourse(ride.course).catch(() => null);
   if (review !== r || !course) return;
   r.course = course;
-  const efforts = climbEfforts(samples, detectClimbs(course)).filter((e) => e.seconds);
+  const climbs = detectClimbs(course);
+  const efforts = climbEfforts(samples, climbs).filter((e) => e.seconds);
   renderClimbs(efforts, profile, r);
+  renderSegments(ride, course, climbs, efforts, r).catch((err) => console.warn('Segments', err));
   if (hasCoordinates(course)) {
     const el = $('rd-map');
     el.hidden = false;
@@ -254,4 +263,77 @@ function renderClimbs(efforts, profile, r) {
     review.show(Number(tr.dataset.i));
     $('rd-review').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }));
+}
+
+// ── Automatic FTP detection after a ride ─────────────────────────────────────
+
+async function showFtpDetection(ride, onSetFtp) {
+  const { suggestion: sug } = await checkFtp().catch(() => ({}));
+  if (!sug || sug.source.rideId !== ride.id || current?.ride !== ride) return;
+  const box = $('rd-ftp-auto');
+  box.hidden = false;
+  box.innerHTML = `<div><div class="stat-k">New FTP detected</div><div class="rd-ftp-v">${sug.ftp} W <span class="ftp-up">+${sug.gain}</span></div>`
+    + `<div class="muted small-text">${esc(METHOD_LABEL[sug.method])}: ${esc(sug.detail)} on this ride. Up from ${sug.from} W.</div></div>`;
+  const btns = document.createElement('span'); btns.className = 'row-gap';
+  const yes = document.createElement('button'); yes.textContent = `Use ${sug.ftp} W`;
+  yes.addEventListener('click', () => { onSetFtp(sug.ftp); yes.disabled = true; no.hidden = true; yes.textContent = `FTP set to ${sug.ftp} W, zones updated`; });
+  const no = document.createElement('button'); no.className = 'secondary'; no.textContent = 'Not now';
+  no.addEventListener('click', () => { dismissFtp(sug.ftp); box.hidden = true; });
+  btns.append(yes, no); box.append(btns);
+}
+
+// ── Segment PBs on course rides ──────────────────────────────────────────────
+
+const signed = (sec) => `${sec < 0 ? '−' : '+'}${formatTime(Math.round(Math.abs(sec)))}`;
+const ordinal = (n) => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
+
+/** "🏆 PB −0:12", "First time", or "+0:08 · 2nd of 5". */
+export function resultText(res, others) {
+  if (!others.length) return '<span class="muted">First time</span>';
+  if (res.pb) return `<span class="seg-pb">🏆 PB ${signed(res.delta)}</span>`;
+  return `<span class="seg-slower">${signed(res.delta)}</span> <span class="muted">· ${ordinal(res.rank)} of ${res.of}</span>`;
+}
+
+async function renderSegments(ride, course, climbs, efforts, r) {
+  const rides = await listRidesFull();
+  if (review !== r) return;
+  const segs = courseSegments(course, climbs);
+  const board = segmentBoard(rides, course, segs, { exclude: ride.id });
+  const ridden = new Map(efforts.map((e) => [e.climb.index, e]));
+  // PB column on the climbs table.
+  const table = $('rd-climbs');
+  const head = table.querySelector('thead tr');
+  if (head && ridden.size) {
+    head.insertAdjacentHTML('beforeend', '<th>vs your best</th>');
+    table.querySelectorAll('tbody tr').forEach((tr, k) => {
+      const e = efforts[k];
+      const seg = segs.find((sg) => sg.kind === 'climb' && sg.climb.index === e.climb.index);
+      const secs = e.ridden ? segmentTime(ride.samples, seg) : null;
+      const others = board[seg.id];
+      let cell = '–';
+      if (secs) {
+        cell = resultText(segmentResult(secs, others), others);
+        const best = others[0];
+        if (best && best.difficulty !== undefined && ride.difficulty !== undefined && Math.abs(best.difficulty - ride.difficulty) > 0.04) cell += ` <span class="muted">(best at ${Math.round(best.difficulty * 100)}%)</span>`;
+      }
+      tr.insertAdjacentHTML('beforeend', `<td>${cell}</td>`);
+    });
+  }
+  // Full course and a PB count.
+  const full = segs.find((sg) => sg.kind === 'course');
+  const fullSecs = segmentTime(ride.samples, full);
+  const bits = [];
+  if (fullSecs) {
+    const others = board[full.id];
+    const res = segmentResult(fullSecs, others);
+    bits.push(`<b>Full course</b> ${formatTime(Math.round(fullSecs))} · ${resultText(res, others)}`);
+  }
+  const pbs = segs.filter((sg) => sg.kind === 'climb').filter((sg) => {
+    const secs = segmentTime(ride.samples, sg);
+    return secs && board[sg.id].length && secs < board[sg.id][0].seconds;
+  }).length;
+  if (pbs) bits.push(`<span class="seg-pb">${pbs} climb PB${pbs === 1 ? '' : 's'} 🏆</span>`);
+  const note = $('rd-segments');
+  note.hidden = !bits.length;
+  note.innerHTML = bits.join(' · ');
 }

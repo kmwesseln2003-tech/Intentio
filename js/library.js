@@ -70,6 +70,48 @@ export const LIBRARY = [
     ],
   },
   {
+    id: 'vo2-30-30',
+    name: 'VO2 max 30/30s',
+    description: 'Three sets of 10 × 30 s hard at 130% with 30 s easy. Short enough to stay on top of, long enough in total to push your aerobic ceiling.',
+    steps: [
+      { minutes: 10, from: 45, to: 75, label: 'Warm up' },
+      { repeat: 3, steps: [
+        { repeat: 10, steps: [
+          { seconds: 30, power: 130, label: 'Hard' },
+          { seconds: 30, power: 50, label: 'Easy' },
+        ] },
+        { minutes: 5, power: 50, label: 'Recover' },
+      ] },
+      { minutes: 5, from: 60, to: 40, label: 'Cool down' },
+    ],
+  },
+  {
+    id: 'anaerobic-6x1',
+    name: 'Anaerobic 6×1 min',
+    description: 'Six 1-minute efforts at 150% with 4 minutes easy. Builds the punch for short climbs and surges.',
+    steps: [
+      { minutes: 12, from: 45, to: 75, label: 'Warm up' },
+      { repeat: 6, steps: [
+        { minutes: 1, power: 150, label: 'Hard: hold it' },
+        { minutes: 4, power: 50, label: 'Recover' },
+      ] },
+      { minutes: 8, from: 60, to: 40, label: 'Cool down' },
+    ],
+  },
+  {
+    id: 'sprints-8x12',
+    name: 'Sprints 8×12 s',
+    description: 'Eight all-out 12-second sprints with full recovery. ERG lets go for each sprint: shift to a big gear, jump out of the saddle and go.',
+    steps: [
+      { minutes: 12, from: 45, to: 70, label: 'Warm up' },
+      { repeat: 8, steps: [
+        { seconds: 12, free: true, label: 'SPRINT! all out' },
+        { minutes: 3, seconds: 48, power: 50, label: 'Recover' },
+      ] },
+      { minutes: 8, from: 60, to: 40, label: 'Cool down' },
+    ],
+  },
+  {
     id: 'ramp-test',
     name: 'Ramp test (FTP)',
     test: 'ramp',
