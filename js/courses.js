@@ -1,20 +1,20 @@
 // Courses: GPX import, course list in Setup, and the course ride screen.
-import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796771146';
-import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796771146';
-import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796771146';
-import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796771146';
-import { formatTime } from './workouts.js?v=1796771146';
-import { showEnergy, confirmEnd } from './ui.js?v=1796771146';
-import { saveCheckpoint, clearCheckpoint, saveCheckpointCourse, loadCheckpointCourse } from './recovery.js?v=1796771146';
-import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796771146';
-import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796771146';
-import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796771146';
-import { unlock, say, beep } from './audio.js?v=1796771146';
-import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796771146';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796771146';
-import { setupHud } from './hud.js?v=1796771146';
-import { loadKit } from './kit.js?v=1796771146';
-import { courseSegments, segmentBoard, liveGap, segmentTime, segmentResult } from './segments.js?v=1796771146';
+import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796814987';
+import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796814987';
+import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796814987';
+import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796814987';
+import { formatTime } from './workouts.js?v=1796814987';
+import { showEnergy, confirmEnd } from './ui.js?v=1796814987';
+import { saveCheckpoint, clearCheckpoint, saveCheckpointCourse, loadCheckpointCourse } from './recovery.js?v=1796814987';
+import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796814987';
+import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796814987';
+import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796814987';
+import { unlock, say, beep } from './audio.js?v=1796814987';
+import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796814987';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796814987';
+import { setupHud } from './hud.js?v=1796814987';
+import { loadKit } from './kit.js?v=1796814987';
+import { courseSegments, segmentBoard, liveGap, segmentTime, segmentResult } from './segments.js?v=1796814987';
 
 const $ = (id) => document.getElementById(id);
 const OPTS_KEY = 'intentio.courseOptions';
