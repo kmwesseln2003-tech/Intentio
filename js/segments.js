@@ -1,7 +1,7 @@
 // Personal-best segments on courses: every climb (found automatically) and the
 // full course. Times come straight from saved rides, so there's nothing extra
 // to store or sync. Pure functions, unit tested.
-import { detectClimbs, ghostTimeAt } from './race.js?v=1796815852';
+import { detectClimbs, ghostTimeAt } from './race.js?v=1796819012';
 
 /** The segments of a course: its climbs, then the full course. */
 export function courseSegments(course, climbs = detectClimbs(course)) {
