@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { powerProfile, riderType, WORKOUTS } from '../js/powerprofile.js';
+import { powerProfile, riderType, WORKOUTS, LOOKBACKS, lookback, pickBests } from '../js/powerprofile.js';
 import { LIBRARY } from '../js/library.js';
 import { NORWEGIAN } from '../js/library-norwegian.js';
 import { TRI } from '../js/library-tri.js';
@@ -32,4 +32,21 @@ test('even profile is an all-rounder', () => {
 test('suggested workouts exist', () => {
   const ids = new Set([...LIBRARY, ...TRI, ...NORWEGIAN].map((d) => d.id));
   for (const list of Object.values(WORKOUTS)) for (const id of list) assert.ok(ids.has(id), id);
+});
+
+test('lookback: unknown key falls back to 90 days', () => {
+  assert.equal(lookback('nope').key, '90d');
+  assert.equal(lookback('1y').days, 365);
+  assert.equal(lookback('all').days, null);
+  assert.deepEqual(LOOKBACKS.map((l) => l.key), ['90d', '6m', '1y', 'all']);
+});
+
+test('pickBests fills gaps from all time and flags them', () => {
+  const win = { 5: { watts: 900, at: 3 }, 60: { watts: 480, at: 4 } };
+  const all = { 5: { watts: 1000, at: 1 }, 60: { watts: 500, at: 1 }, 300: { watts: 340, at: 2 }, 1200: { watts: 300, at: 2 } };
+  const p = pickBests(win, all);
+  assert.deepEqual(p.bests, { 5: 900, 60: 480, 300: 340, 1200: 300 });
+  assert.deepEqual([...p.older].sort((a, b) => a - b), [300, 1200]);
+  assert.equal(p.at[5], 3);
+  assert.equal(pickBests(all, all).older.size, 0);
 });
