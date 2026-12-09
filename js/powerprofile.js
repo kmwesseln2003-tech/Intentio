@@ -78,3 +78,29 @@ export function riderType(dims) {
     threshold: { name: 'Time trialist', text: 'A diesel: you hold high power for a long time. Built for triathlon and time trials.' },
   }[top];
 }
+
+// How far back the profile looks for best efforts. 90 days is the default.
+export const LOOKBACKS = [
+  { key: '90d', label: '90 days', span: '90 days', days: 90 },
+  { key: '6m', label: '6 months', span: '6 months', days: 182 },
+  { key: '1y', label: '1 year', span: 'a year', days: 365 },
+  { key: 'all', label: 'All time', days: null },
+];
+export const lookback = (key) => LOOKBACKS.find((l) => l.key === key) ?? LOOKBACKS[0];
+
+/**
+ * Picks the four profile efforts. windowBests and allBests are curveBests()
+ * results ({ d: { watts, at, ... } }) for the lookback window and all time.
+ * A gap in the window is filled from all time and flagged as older.
+ * Returns { bests: { d: watts }, older: Set<d>, at: { d: ms } }.
+ */
+export function pickBests(windowBests, allBests) {
+  const bests = {}, at = {}, older = new Set();
+  for (const { d } of DIMENSIONS) {
+    const b = windowBests[d] ?? allBests[d];
+    if (!b) continue;
+    bests[d] = b.watts; at[d] = b.at;
+    if (!windowBests[d]) older.add(d);
+  }
+  return { bests, older, at };
+}

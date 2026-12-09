@@ -2,7 +2,7 @@
 // The rider picks which numbers show, drags them anywhere, and sets their size.
 // Tiles copy their values from the course player's own elements (kept up to date
 // by courses.js), so this file only owns the layout. Saved per rider.
-import { store } from './users.js?v=1796771146';
+import { store } from './users.js?v=1796815852';
 
 const KEY = 'intentio.hudLayout';
 

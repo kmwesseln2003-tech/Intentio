@@ -12,8 +12,8 @@
 // remembered). Each setting keeps the value that was changed most recently, using change
 // times recorded below. A device's first sync takes the cloud's settings, so a fresh
 // phone can't overwrite the iPad's FTP with defaults.
-import { listRidesFull, listCourses, putRaw, deleteRaw } from './rides.js?v=1796771146';
-import { listUsers, MAIN, TOMB_KEY, readTombs } from './users.js?v=1796771146';
+import { listRidesFull, listCourses, putRaw, deleteRaw } from './rides.js?v=1796815852';
+import { listUsers, MAIN, TOMB_KEY, readTombs } from './users.js?v=1796815852';
 
 const API = 'https://api.github.com';
 const INDEX_FILE = 'intentio-sync.json';

@@ -1,20 +1,21 @@
 // Progress tab: renders training load, weekly TSS, power bests and FTP history.
-import { hrDrift } from './drift.js?v=1796771146';
-import { listRidesFull } from './rides.js?v=1796771146';
-import { loadProfile, saveProfile, ftpHistory } from './profile.js?v=1796771146';
-import { trainingLoad, weeklyTotals, bestsAcross, estimateFtp, powerBests, drawLoad, drawWeekly, drawFtp, BEST_DURATIONS, drawCurve } from './progress.js?v=1796771146';
-import { CURVE, curveBests, estimateFtpFrom, ftpSuggestion, METHOD_LABEL } from './ftpdetect.js?v=1796771146';
-import { powerProfile } from './powerprofile.js?v=1796771146';
-import { LIBRARY } from './library.js?v=1796771146';
-import { NORWEGIAN } from './library-norwegian.js?v=1796771146';
-import { TRI } from './library-tri.js?v=1796771146';
-import { store } from './users.js?v=1796771146';
+import { hrDrift } from './drift.js?v=1796815852';
+import { listRidesFull } from './rides.js?v=1796815852';
+import { loadProfile, saveProfile, ftpHistory } from './profile.js?v=1796815852';
+import { trainingLoad, weeklyTotals, bestsAcross, estimateFtp, powerBests, drawLoad, drawWeekly, drawFtp, BEST_DURATIONS, drawCurve } from './progress.js?v=1796815852';
+import { CURVE, curveBests, estimateFtpFrom, ftpSuggestion, METHOD_LABEL } from './ftpdetect.js?v=1796815852';
+import { powerProfile, LOOKBACKS, lookback, pickBests } from './powerprofile.js?v=1796815852';
+import { LIBRARY } from './library.js?v=1796815852';
+import { NORWEGIAN } from './library-norwegian.js?v=1796815852';
+import { TRI } from './library-tri.js?v=1796815852';
+import { store } from './users.js?v=1796815852';
 
 const $ = (id) => document.getElementById(id);
 const bestsCache = new Map(); // ride id -> bests (rides don't change once saved)
 const DAY = 86400000;
 const DISMISSED_KEY = 'intentio.ftpDismissed';
 const REF_KEY = 'intentio.powerProfileRef';
+const LOOKBACK_KEY = 'intentio.powerProfileLookback';
 const WORKOUT_NAMES = new Map([...LIBRARY, ...TRI, ...NORWEGIAN].map((d) => [d.id, d.name]));
 
 /** Power curve bests for a ride (cached by ride id). */
@@ -179,20 +180,22 @@ function renderProfile(rides, p) {
   const ref = store.get(REF_KEY) === 'f' ? 'f' : 'm';
   $('pp-ref').value = ref;
   $('pp-ref').onchange = () => { store.set(REF_KEY, $('pp-ref').value); renderProfile(rides, loadProfile()); };
-  const b90 = curveBests(rides, { since: Date.now() - 90 * DAY });
+  const lb = lookback(store.get(LOOKBACK_KEY));
+  const sel = $('pp-lookback');
+  if (!sel.options.length) sel.innerHTML = LOOKBACKS.map((l) => `<option value="${l.key}">${l.label}</option>`).join('');
+  sel.value = lb.key;
+  sel.onchange = () => { store.set(LOOKBACK_KEY, sel.value); renderProfile(rides, loadProfile()); };
+  $('pp-window').textContent = lb.days ? `the last ${lb.span.replace(/^a /, '')}` : 'all your rides';
   const ballTime = curveBests(rides);
-  const bests = {}, older = new Set();
-  for (const d of [5, 60, 300, 1200]) {
-    if (b90[d]) bests[d] = b90[d].watts;
-    else if (ballTime[d]) { bests[d] = ballTime[d].watts; older.add(d); }
-  }
+  const { bests, older, at } = pickBests(lb.days ? curveBests(rides, { since: Date.now() - lb.days * DAY }) : ballTime, ballTime);
+  const fmtWhen = (ms) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(Date.now() - ms > 300 * DAY ? { year: 'numeric' } : {}) });
   const prof = powerProfile(bests, { weight: p.weight, ftp: p.ftp, ref });
   const box = $('pp-bars');
   box.innerHTML = prof.dims.map((d) => {
     const pct = d.score ?? 0;
     const watts = d.watts ? `${d.watts} W` : '–';
     const wkg = d.wkg ? `${d.wkg.toFixed(2)} W/kg` : '';
-    const flag = d.fromSetting ? ' · from your FTP setting' : older.has(d.d) ? ' · older than 90 days' : '';
+    const flag = d.fromSetting ? ' · from your FTP setting' : older.has(d.d) ? ` · ${fmtWhen(at[d.d])}, older than ${lb.span}` : at[d.d] ? ` · ${fmtWhen(at[d.d])}` : '';
     return `<div class="pp-row${prof.weakness === d.key ? ' weak' : ''}${prof.strength === d.key ? ' strong' : ''}">`
       + `<div class="pp-name"><b>${d.label}</b><span class="muted small-text">${d.sub}</span></div>`
       + `<div class="pp-bar"><span style="width:${pct}%"></span>${d.score !== null ? `<i>${d.score}</i>` : ''}</div>`
