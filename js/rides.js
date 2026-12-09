@@ -1,7 +1,7 @@
 // Saved rides: summary maths (pure) and IndexedDB storage (browser only).
-import { currentUser, rideUser, markDeleted } from './users.js?v=1796771146';
-import { kcalFromKj } from './workouts.js?v=1796771146';
-import { unpackSamples } from './garmin.js?v=1796771146';
+import { currentUser, rideUser, markDeleted } from './users.js?v=1796814987';
+import { kcalFromKj } from './workouts.js?v=1796814987';
+import { unpackSamples } from './garmin.js?v=1796814987';
 
 // Laps: one per workout interval, from the interval index stored on each sample.
 export function lapsFromSamples(samples) {

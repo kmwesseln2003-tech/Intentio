@@ -1,12 +1,12 @@
 // Garmin history import, the browser part: reads Garmin Connect's account
 // export (a zip of zips of .fit files, possibly gigabytes) or loose .fit files,
 // one file at a time, and saves new cycling rides. Plus the import panel UI.
-import { decodeFit, isFit } from './fitdecode.js?v=1796771146';
-import { listZip, entryBlob, entryBytes, gunzip } from './unzip.js?v=1796771146';
-import { cyclingActivities, rideFromActivity, skipReason, fromIntentio, namesFromSummary, nameAt } from './garmin.js?v=1796771146';
-import { listRides, saveImported, importDone, deleteImported } from './rides.js?v=1796771146';
-import { loadProfile, distanceText } from './profile.js?v=1796771146';
-import { readTombs, TOMB_KEY } from './users.js?v=1796771146';
+import { decodeFit, isFit } from './fitdecode.js?v=1796814987';
+import { listZip, entryBlob, entryBytes, gunzip } from './unzip.js?v=1796814987';
+import { cyclingActivities, rideFromActivity, skipReason, fromIntentio, namesFromSummary, nameAt } from './garmin.js?v=1796814987';
+import { listRides, saveImported, importDone, deleteImported } from './rides.js?v=1796814987';
+import { loadProfile, distanceText } from './profile.js?v=1796814987';
+import { readTombs, TOMB_KEY } from './users.js?v=1796814987';
 
 const $ = (id) => document.getElementById(id);
 const tick = () => new Promise((r) => setTimeout(r, 0));

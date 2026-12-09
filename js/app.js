@@ -1,27 +1,27 @@
-import { setupSync } from './sync.js?v=1796771146'; // first: it watches settings changes from the start
-import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796771146';
-import { clampTarget } from './control.js?v=1796771146';
-import { setupPlayer, rideFromCheckpoint } from './player.js?v=1796771146';
-import { renderProgress } from './progressview.js?v=1796771146';
-import { setupBackup } from './backup.js?v=1796771146';
-import { renderHistory, exportFit } from './history.js?v=1796771146';
-import { hrZone, HR_ZONES } from './zones.js?v=1796771146';
-import { VirtualBike } from './speed.js?v=1796771146';
-import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG, systemMass } from './profile.js?v=1796771146';
-import { drawLive, zoneColor } from './chart.js?v=1796771146';
-import { setupCourses } from './courses.js?v=1796771146';
-import { showRideDetail, hideRideDetail } from './detail.js?v=1796771146';
-import { store, currentUser } from './users.js?v=1796771146';
-import { loadCheckpoint, clearCheckpoint, checkpointNow } from './recovery.js?v=1796771146';
-import { saveRide, saveCourse } from './rides.js?v=1796771146';
-import { setupGarminImport } from './garminimport.js?v=1796771146';
-import { trackPoints } from './garmin.js?v=1796771146';
-import { buildCourse } from './course.js?v=1796771146';
-import { formatTime } from './workouts.js?v=1796771146';
-import { animateNumber, showEnergy, confirmEnd } from './ui.js?v=1796771146';
-import { setupRiders } from './riders.js?v=1796771146';
-import { GFX, GFX_KEY, GFX_FPS_KEY } from './worldview.js?v=1796771146';
-import { lastCalibration, recordCalibration, remindEvery, setRemindEvery, calibrationDue, WarmTracker, agoText, EVERY_OPTIONS } from './calibration.js?v=1796771146';
+import { setupSync } from './sync.js?v=1796814987'; // first: it watches settings changes from the start
+import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796814987';
+import { clampTarget } from './control.js?v=1796814987';
+import { setupPlayer, rideFromCheckpoint } from './player.js?v=1796814987';
+import { renderProgress } from './progressview.js?v=1796814987';
+import { setupBackup } from './backup.js?v=1796814987';
+import { renderHistory, exportFit } from './history.js?v=1796814987';
+import { hrZone, HR_ZONES } from './zones.js?v=1796814987';
+import { VirtualBike } from './speed.js?v=1796814987';
+import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG, systemMass } from './profile.js?v=1796814987';
+import { drawLive, zoneColor } from './chart.js?v=1796814987';
+import { setupCourses } from './courses.js?v=1796814987';
+import { showRideDetail, hideRideDetail } from './detail.js?v=1796814987';
+import { store, currentUser } from './users.js?v=1796814987';
+import { loadCheckpoint, clearCheckpoint, checkpointNow } from './recovery.js?v=1796814987';
+import { saveRide, saveCourse } from './rides.js?v=1796814987';
+import { setupGarminImport } from './garminimport.js?v=1796814987';
+import { trackPoints } from './garmin.js?v=1796814987';
+import { buildCourse } from './course.js?v=1796814987';
+import { formatTime } from './workouts.js?v=1796814987';
+import { animateNumber, showEnergy, confirmEnd } from './ui.js?v=1796814987';
+import { setupRiders } from './riders.js?v=1796814987';
+import { GFX, GFX_KEY, GFX_FPS_KEY } from './worldview.js?v=1796814987';
+import { lastCalibration, recordCalibration, remindEvery, setRemindEvery, calibrationDue, WarmTracker, agoText, EVERY_OPTIONS } from './calibration.js?v=1796814987';
 
 let profile = loadProfile();
 let lowCadenceSince = null;
@@ -456,6 +456,11 @@ function showProgress(reload) {
 }
 window.addEventListener('resize', () => { if (document.body.dataset.tab === 'progress') showProgress(false); });
 setupBackup();
+$('settings-garmin').addEventListener('click', () => {
+  showTab('progress');
+  $('garmin-import').hidden = false;
+  $('garmin-import').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
 setupGarminImport({ onImported: () => { renderHistory(); if (document.body.dataset.tab === 'progress') showProgress(true); } });
 // iPad: no pinch-zoom of the whole page or double-tap zoom while riding (the map has its own zoom).
 document.addEventListener('gesturestart', (e) => { if (!e.target.closest?.('#cp-map')) e.preventDefault(); });
