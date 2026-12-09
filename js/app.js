@@ -1,27 +1,29 @@
-import { setupSync } from './sync.js?v=1796815852'; // first: it watches settings changes from the start
-import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796815852';
-import { clampTarget } from './control.js?v=1796815852';
-import { setupPlayer, rideFromCheckpoint } from './player.js?v=1796815852';
-import { renderProgress } from './progressview.js?v=1796815852';
-import { setupBackup } from './backup.js?v=1796815852';
-import { renderHistory, exportFit } from './history.js?v=1796815852';
-import { hrZone, HR_ZONES } from './zones.js?v=1796815852';
-import { VirtualBike } from './speed.js?v=1796815852';
-import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG, systemMass } from './profile.js?v=1796815852';
-import { drawLive, zoneColor } from './chart.js?v=1796815852';
-import { setupCourses } from './courses.js?v=1796815852';
-import { showRideDetail, hideRideDetail } from './detail.js?v=1796815852';
-import { store, currentUser } from './users.js?v=1796815852';
-import { loadCheckpoint, clearCheckpoint, checkpointNow } from './recovery.js?v=1796815852';
-import { saveRide, saveCourse } from './rides.js?v=1796815852';
-import { setupGarminImport } from './garminimport.js?v=1796815852';
-import { trackPoints } from './garmin.js?v=1796815852';
-import { buildCourse } from './course.js?v=1796815852';
-import { formatTime } from './workouts.js?v=1796815852';
-import { animateNumber, showEnergy, confirmEnd } from './ui.js?v=1796815852';
-import { setupRiders } from './riders.js?v=1796815852';
-import { GFX, GFX_KEY, GFX_FPS_KEY } from './worldview.js?v=1796815852';
-import { lastCalibration, recordCalibration, remindEvery, setRemindEvery, calibrationDue, WarmTracker, agoText, EVERY_OPTIONS } from './calibration.js?v=1796815852';
+import { setupSync } from './sync.js?v=1796819012'; // first: it watches settings changes from the start
+import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796819012';
+import { clampTarget } from './control.js?v=1796819012';
+import { setupPlayer, rideFromCheckpoint } from './player.js?v=1796819012';
+import { renderProgress } from './progressview.js?v=1796819012';
+import { setupBackup } from './backup.js?v=1796819012';
+import { renderHistory, exportFit } from './history.js?v=1796819012';
+import { hrZone, HR_ZONES } from './zones.js?v=1796819012';
+import { VirtualBike } from './speed.js?v=1796819012';
+import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG, systemMass } from './profile.js?v=1796819012';
+import { drawLive, zoneColor } from './chart.js?v=1796819012';
+import { setupCourses } from './courses.js?v=1796819012';
+import { showRideDetail, hideRideDetail } from './detail.js?v=1796819012';
+import { store, currentUser } from './users.js?v=1796819012';
+import { loadCheckpoint, clearCheckpoint, checkpointNow } from './recovery.js?v=1796819012';
+import { saveRide, saveCourse } from './rides.js?v=1796819012';
+import { setupGarminImport } from './garminimport.js?v=1796819012';
+import { trackPoints } from './garmin.js?v=1796819012';
+import { buildCourse } from './course.js?v=1796819012';
+import { formatTime } from './workouts.js?v=1796819012';
+import { animateNumber, showEnergy, confirmEnd } from './ui.js?v=1796819012';
+import { setupRiders } from './riders.js?v=1796819012';
+import { setupAeroSettings } from './aeroview.js?v=1796819012';
+import { virtualRoad } from './aero.js?v=1796819012';
+import { GFX, GFX_KEY, GFX_FPS_KEY } from './worldview.js?v=1796819012';
+import { lastCalibration, recordCalibration, remindEvery, setRemindEvery, calibrationDue, WarmTracker, agoText, EVERY_OPTIONS } from './calibration.js?v=1796819012';
 
 let profile = loadProfile();
 let lowCadenceSince = null;
@@ -59,13 +61,15 @@ function colourPower(p) {
 // speed.js), on the flat or on the course / free-ride grade. The trainer's own
 // flywheel speed is only used when there's no power.
 const bike = new VirtualBike();
+let road = virtualRoad(); // your CdA / tyres / air, if you picked a position for indoor speed
+window.addEventListener('intentio:aero', () => { road = virtualRoad(); });
 let roadGrade = 0, lastPowerAt = 0;
 function show(data) {
   if (data.power !== undefined) {
     const now = Date.now();
     const dt = lastPowerAt ? Math.min(5, (now - lastPowerAt) / 1000) : 0;
     lastPowerAt = now;
-    data = { ...data, speed: bike.update(data.power, dt, { grade: roadGrade, mass: systemMass(profile) }) };
+    data = { ...data, speed: bike.update(data.power, dt, { grade: roadGrade, mass: systemMass(profile), ...road }) };
   } else if (data.speed !== undefined && Date.now() - lastPowerAt < 5000) {
     data = { ...data }; delete data.speed; // power is flowing: keep the virtual speed
   }
@@ -517,6 +521,7 @@ function offerRecovery() {
   };
 }
 offerRecovery();
+setupAeroSettings();
 riders = setupRiders({ isRiding: () => document.body.classList.contains('running'), onShowRider: () => showTab('rider') });
 document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 $('settings-btn').addEventListener('click', () => showTab(document.body.dataset.tab === 'settings' ? 'setup' : 'settings'));

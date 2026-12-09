@@ -1,22 +1,23 @@
 // Workout picker and player screen.
-import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796815852';
-import { NORWEGIAN } from './library-norwegian.js?v=1796815852';
-import { TRI } from './library-tri.js?v=1796815852';
-import { LIBRARY } from './library.js?v=1796815852';
-import { flash, showEnergy, confirmEnd } from './ui.js?v=1796815852';
-import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796815852';
-import { powerBests } from './progress.js?v=1796815852';
-import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796815852';
-import { setupBuilder, defToRows, intervalsToRows, estimate } from './builder.js?v=1796815852';
-import { loadProfile, saveProfile } from './profile.js?v=1796815852';
-import { unlock, beep, say, spokenDuration } from './audio.js?v=1796815852';
-import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796815852';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796815852';
-import { loadKit } from './kit.js?v=1796815852';
-import { createRace } from './botrace.js?v=1796815852';
-import { gradeAt } from './course.js?v=1796815852';
-import { saveCheckpoint, clearCheckpoint } from './recovery.js?v=1796815852';
-import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796815852';
+import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796819012';
+import { NORWEGIAN } from './library-norwegian.js?v=1796819012';
+import { TRI } from './library-tri.js?v=1796819012';
+import { LIBRARY } from './library.js?v=1796819012';
+import { flash, showEnergy, confirmEnd } from './ui.js?v=1796819012';
+import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796819012';
+import { powerBests } from './progress.js?v=1796819012';
+import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796819012';
+import { setupBuilder, defToRows, intervalsToRows, estimate } from './builder.js?v=1796819012';
+import { loadProfile, saveProfile } from './profile.js?v=1796819012';
+import { unlock, beep, say, spokenDuration } from './audio.js?v=1796819012';
+import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796819012';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796819012';
+import { loadKit } from './kit.js?v=1796819012';
+import { createRace } from './botrace.js?v=1796819012';
+import { gradeAt } from './course.js?v=1796819012';
+import { saveCheckpoint, clearCheckpoint } from './recovery.js?v=1796819012';
+import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796819012';
+import { renderLiveSpeeds } from './aeroview.js?v=1796819012';
 
 const $ = (id) => document.getElementById(id);
 const CUSTOM_KEY = 'intentio.workouts';
@@ -509,6 +510,7 @@ export function setupPlayer(deps) {
     $('player-overview').hidden = freeOnly || !chartWindow();
     $('pc-span').textContent = chartWhole() ? 'Whole' : '10 min';
     renderBlocks(p, freeOnly);
+    renderLiveSpeeds($('iv-aero'), run.samples, run.target);
     const frac = freeOnly ? (run.elapsed % 3600) / 3600 : p.done ? 1 : p.into / p.interval.duration;
     $('iv-progress').style.width = `${frac * 100}%`;
     // Countdown ring: empties as the interval runs out, coloured by the interval's power zone.

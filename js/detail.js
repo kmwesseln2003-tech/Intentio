@@ -1,17 +1,18 @@
 // Post-ride summary screen: stats, power/HR graph, time in zones, lap table.
-import { drawLive } from './chart.js?v=1796815852';
-import { formatTime, kcalFromKj } from './workouts.js?v=1796815852';
-import { timeInPowerZones, lapStats, POWER_ZONES, getCourse, listRidesFull } from './rides.js?v=1796815852';
-import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796815852';
-import { distanceText, elevText } from './profile.js?v=1796815852';
-import { detectClimbs } from './race.js?v=1796815852';
-import { hrDrift } from './drift.js?v=1796815852';
-import { targetCompliance, climbEfforts } from './review.js?v=1796815852';
-import { createCourseView, hasCoordinates } from './courseview.js?v=1796815852';
-import { drawShareImage, shareFilename } from './shareimage.js?v=1796815852';
-import { courseSegments, segmentBoard, segmentResult, segmentTime } from './segments.js?v=1796815852';
-import { checkFtp, dismissFtp } from './progressview.js?v=1796815852';
-import { METHOD_LABEL } from './ftpdetect.js?v=1796815852';
+import { drawLive } from './chart.js?v=1796819012';
+import { formatTime, kcalFromKj } from './workouts.js?v=1796819012';
+import { timeInPowerZones, lapStats, POWER_ZONES, getCourse, listRidesFull } from './rides.js?v=1796819012';
+import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796819012';
+import { distanceText, elevText } from './profile.js?v=1796819012';
+import { detectClimbs } from './race.js?v=1796819012';
+import { hrDrift } from './drift.js?v=1796819012';
+import { targetCompliance, climbEfforts } from './review.js?v=1796819012';
+import { createCourseView, hasCoordinates } from './courseview.js?v=1796819012';
+import { drawShareImage, shareFilename } from './shareimage.js?v=1796819012';
+import { courseSegments, segmentBoard, segmentResult, segmentTime } from './segments.js?v=1796819012';
+import { checkFtp, dismissFtp } from './progressview.js?v=1796819012';
+import { METHOD_LABEL } from './ftpdetect.js?v=1796819012';
+import { renderRideSpeeds } from './aeroview.js?v=1796819012';
 
 const $ = (id) => document.getElementById(id);
 
@@ -155,6 +156,7 @@ export function showRideDetail(ride, { note = '', profile = {}, onExport, onSetF
   $('rd-export').onclick = () => onExport?.(ride);
   renderTarget(ride);
   renderDrift(ride);
+  renderRideSpeeds($('rd-speeds'), ride, profile);
   setupReview(ride, profile);
   drawChart();
   window.scrollTo({ top: 0 });

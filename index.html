@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f1115">
   <title>Intentio</title>
-  <link rel="stylesheet" href="style.css?v=1796815852">
+  <link rel="stylesheet" href="style.css?v=1796819012">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -25,7 +25,7 @@
     <span class="conn" id="conn-hr" title="Heart rate">● HR</span>
     <button id="sync-btn" class="icon-btn sync-btn" title="Sync now" aria-label="Sync now" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.5 1.5A3.75 3.75 0 0 1 17.5 18z"/><path class="sync-arrows" d="M9.5 13.5a2.5 2.5 0 0 1 4.3-1.8l.7.8M14.5 13.5a2.5 2.5 0 0 1-4.3 1.8l-.7-.8M14.5 10.5v2h-2M9.5 16.5v-2h2"/></svg></button>
     <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-    <span id="version" class="muted small-text">v15852</span>
+    <span id="version" class="muted small-text">v19012</span>
     <span id="offline" class="muted small-text" hidden>Works offline</span>
   </header>
 
@@ -80,6 +80,7 @@
     <div class="rd-cards">
       <div class="rd-card" id="rd-target" hidden></div>
       <div class="rd-card" id="rd-drift" hidden></div>
+      <div class="rd-card" id="rd-speeds" hidden></div>
     </div>
     <div id="rd-segments" class="rd-segments small-text" hidden></div>
     <div class="table-wrap" id="rd-climbs-wrap" hidden><div class="device-title small">Climbs</div><table id="rd-climbs" class="laps"></table></div>
@@ -111,6 +112,7 @@
       <div class="iv-target" id="iv-target"></div>
       <div class="muted iv-sub" id="iv-sub"></div>
       <div class="muted" id="iv-next"></div>
+      <div class="iv-aero" id="iv-aero" hidden></div>
     </div>
     <div class="free-ctl" id="free-ctl" hidden>
       <div class="seg" id="free-mode" role="group" aria-label="Free ride mode">
@@ -506,6 +508,19 @@
       <div><div class="pf-zk">Heart rate zones</div><div class="pf-zone-row" id="pf-hr-zones"></div><div id="zones-text" class="muted small-text"></div></div>
     </div>
   </section>
+  <section class="panel" id="aero-panel">
+    <div class="picker-head"><div class="device-title">Outdoor speed</div><span class="muted small-text">Your CdA numbers turn trainer watts into flat-road speed for each position, shown live in workouts and in the ride summary</span></div>
+    <div class="pf-grid">
+        <label class="pf-card"><span class="pf-ic pf-aero">🏊</span><span class="pf-body"><span class="pf-k">Tri position CdA</span><span class="pf-in"><input id="aero-tri" type="number" inputmode="decimal" step="0.001" min="0.12" max="0.6" placeholder="e.g. 0.240"> m²</span><span class="pf-hint">aero bars, race helmet</span></span></label>
+        <label class="pf-card"><span class="pf-ic pf-aero">🚴</span><span class="pf-body"><span class="pf-k">Road position CdA</span><span class="pf-in"><input id="aero-road" type="number" inputmode="decimal" step="0.001" min="0.15" max="0.7" placeholder="e.g. 0.320"> m²</span><span class="pf-hint">hands on the hoods</span></span></label>
+        <label class="pf-card"><span class="pf-ic pf-aero">🚲</span><span class="pf-body"><span class="pf-k">Bike weight</span><span class="pf-in"><input id="aero-bike" type="number" inputmode="decimal" step="0.1" min="3" max="66"> <span id="aero-bike-unit">lb</span></span><span class="pf-hint">with bottles and shoes; added to your weight</span></span></label>
+        <label class="pf-card"><span class="pf-ic pf-aero">🛞</span><span class="pf-body"><span class="pf-k">Rolling resistance (Crr)</span><span class="pf-in"><input id="aero-crr" type="number" inputmode="decimal" step="0.0005" min="0.0015" max="0.015"></span><span class="pf-hint">0.003 race tyres · 0.004 good road · 0.005 rough</span></span></label>
+        <label class="pf-card"><span class="pf-ic pf-aero">🌡️</span><span class="pf-body"><span class="pf-k">Air temperature</span><span class="pf-in"><input id="aero-temp" type="number" inputmode="decimal" step="1"> <span id="aero-temp-unit">°F</span></span><span class="pf-hint" id="aero-rho"></span></span></label>
+        <label class="pf-card"><span class="pf-ic pf-aero">⛰️</span><span class="pf-body"><span class="pf-k">Road elevation</span><span class="pf-in"><input id="aero-elev" type="number" inputmode="numeric" step="10"> <span id="aero-elev-unit">ft</span></span><span class="pf-hint">thinner air up high is faster</span></span></label>
+        <label class="pf-card"><span class="pf-ic pf-aero">⚙️</span><span class="pf-body"><span class="pf-k">Indoor speed uses</span><span class="pf-in"><select id="aero-ride"><option value="default">Standard (CdA 0.32)</option><option value="tri">Tri position</option><option value="road">Road position</option></select></span><span class="pf-hint">the speed and distance shown while you ride</span></span></label>
+    </div>
+    <div id="aero-table"></div>
+  </section>
   <section class="panel" id="kit-panel">
     <div class="picker-head"><div class="device-title">Bike and kit</div><span class="muted small-text">How you look in the World. Your jersey uses your rider colour.</span></div>
     <div class="kit-wrap">
@@ -615,7 +630,7 @@
   </section>
   </div>
 
-  <script type="module" src="js/app.js?v=1796815852"></script>
+  <script type="module" src="js/app.js?v=1796819012"></script>
   <div class="confirm-sheet share-sheet" id="share-sheet" hidden role="dialog" aria-modal="true" aria-label="Ride image">
     <div class="confirm-card share-card">
       <img id="share-img" class="share-img" alt="Ride summary image">
