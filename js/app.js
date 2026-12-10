@@ -1,31 +1,31 @@
-import { TEST } from './env.js?v=1796906890'; // must stay first: sets up test-app storage before anything reads it
-import { setupSync } from './sync.js?v=1796906890'; // first: it watches settings changes from the start
-import { setupTestMode } from './testmode.js?v=1796906890';
-import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796906890';
-import { clampTarget } from './control.js?v=1796906890';
-import { setupPlayer, rideFromCheckpoint } from './player.js?v=1796906890';
-import { renderProgress } from './progressview.js?v=1796906890';
-import { setupBackup } from './backup.js?v=1796906890';
-import { renderHistory, exportFit } from './history.js?v=1796906890';
-import { hrZone, HR_ZONES } from './zones.js?v=1796906890';
-import { VirtualBike } from './speed.js?v=1796906890';
-import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG, systemMass } from './profile.js?v=1796906890';
-import { drawLive, zoneColor } from './chart.js?v=1796906890';
-import { setupCourses } from './courses.js?v=1796906890';
-import { showRideDetail, hideRideDetail } from './detail.js?v=1796906890';
-import { store, currentUser } from './users.js?v=1796906890';
-import { loadCheckpoint, clearCheckpoint, checkpointNow } from './recovery.js?v=1796906890';
-import { saveRide, saveCourse } from './rides.js?v=1796906890';
-import { setupGarminImport } from './garminimport.js?v=1796906890';
-import { trackPoints } from './garmin.js?v=1796906890';
-import { buildCourse } from './course.js?v=1796906890';
-import { formatTime } from './workouts.js?v=1796906890';
-import { animateNumber, showEnergy, confirmEnd } from './ui.js?v=1796906890';
-import { setupRiders } from './riders.js?v=1796906890';
-import { setupAeroSettings } from './aeroview.js?v=1796906890';
-import { virtualRoad } from './aero.js?v=1796906890';
-import { GFX, GFX_KEY, GFX_FPS_KEY } from './worldview.js?v=1796906890';
-import { lastCalibration, recordCalibration, remindEvery, setRemindEvery, calibrationDue, WarmTracker, agoText, EVERY_OPTIONS } from './calibration.js?v=1796906890';
+import { TEST } from './env.js?v=1796907567'; // must stay first: sets up test-app storage before anything reads it
+import { setupSync } from './sync.js?v=1796907567'; // first: it watches settings changes from the start
+import { setupTestMode } from './testmode.js?v=1796907567';
+import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796907567';
+import { clampTarget } from './control.js?v=1796907567';
+import { setupPlayer, rideFromCheckpoint } from './player.js?v=1796907567';
+import { renderProgress } from './progressview.js?v=1796907567';
+import { setupBackup } from './backup.js?v=1796907567';
+import { renderHistory, exportFit } from './history.js?v=1796907567';
+import { hrZone, HR_ZONES } from './zones.js?v=1796907567';
+import { VirtualBike } from './speed.js?v=1796907567';
+import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG, systemMass } from './profile.js?v=1796907567';
+import { drawLive, zoneColor } from './chart.js?v=1796907567';
+import { setupCourses } from './courses.js?v=1796907567';
+import { showRideDetail, hideRideDetail } from './detail.js?v=1796907567';
+import { store, currentUser } from './users.js?v=1796907567';
+import { loadCheckpoint, clearCheckpoint, checkpointNow } from './recovery.js?v=1796907567';
+import { saveRide, saveCourse } from './rides.js?v=1796907567';
+import { setupGarminImport } from './garminimport.js?v=1796907567';
+import { trackPoints } from './garmin.js?v=1796907567';
+import { buildCourse } from './course.js?v=1796907567';
+import { formatTime } from './workouts.js?v=1796907567';
+import { animateNumber, showEnergy, confirmEnd } from './ui.js?v=1796907567';
+import { setupRiders } from './riders.js?v=1796907567';
+import { setupAeroSettings } from './aeroview.js?v=1796907567';
+import { virtualRoad } from './aero.js?v=1796907567';
+import { GFX, GFX_KEY, GFX_FPS_KEY } from './worldview.js?v=1796907567';
+import { lastCalibration, recordCalibration, remindEvery, setRemindEvery, calibrationDue, WarmTracker, agoText, EVERY_OPTIONS } from './calibration.js?v=1796907567';
 
 let profile = loadProfile();
 let lowCadenceSince = null;
@@ -175,7 +175,7 @@ function checkManualCadence(cadence) {
 
 function onControl({ available, protocol, range, error, spinDown }) {
   if (range) erg.range = range;
-  if (spinDown !== undefined) $('calibrate').hidden = !spinDown;
+  if (spinDown !== undefined) { $('calibrate').hidden = !spinDown; setCalNow(spinDown); }
   if (error) { $('erg-status').textContent = error; $('erg-status').className = 'device-status error'; return; }
   if (available === false) {
     setErgEnabled(false);
@@ -223,7 +223,7 @@ function onTrainerStatus(state, detail) {
   statusHandler('trainer')(state, detail);
   if (state === 'disconnected') {
     setErgEnabled(false);
-    $('calibrate').hidden = true;
+    $('calibrate').hidden = true; setCalNow(false);
     $('erg-status').textContent = 'Connect the trainer to use ERG';
     $('erg-status').className = 'device-status';
   }
@@ -236,9 +236,9 @@ function runCalibration(say) {
   const t = erg.trainer;
   if (erg.on) { erg.on = false; renderErg(); t.ergOff(); }
   say('Starting calibration…');
-  $('calibrate').disabled = true;
+  $('calibrate').disabled = true; $('cal-now').disabled = true;
   return new Promise((resolve) => {
-    const end = (ok) => { $('calibrate').disabled = false; renderCalibration(); resolve(ok); };
+    const end = (ok) => { $('calibrate').disabled = false; $('cal-now').disabled = false; renderCalibration(); resolve(ok); };
     t.spinDown(({ phase, lowKmh, highKmh, message }) => {
       if (phase === 'speed-up') say(`Calibrating: pedal up to ${speedText(highKmh, profile.units)} ${speedUnit(profile.units)}${lowKmh ? ` (at least ${speedText(lowKmh, profile.units)})` : ''}, then stop when told.`);
       if (phase === 'stop-pedaling') say('Stop pedaling now and let the flywheel coast to a stop…', 'reconnecting');
@@ -247,6 +247,20 @@ function runCalibration(say) {
     }).catch((err) => { say(`Calibration failed: ${err.message}`, 'error'); end(false); });
   });
 }
+// Settings › Trainer calibration: a real Calibrate now button (it used to live only in the ERG box).
+function setCalNow(can) {
+  $('cal-now').disabled = !can;
+  $('cal-now-msg').textContent = can
+    ? 'Best after about 10 minutes of riding, once the trainer is warm. Takes about a minute.'
+    : (erg.trainer && $('trainer-btn').textContent === 'Disconnect'
+      ? "This trainer doesn't offer spin-down to other apps over Bluetooth. Run one in the Wahoo app, then tap Did one in another app."
+      : 'Connect the trainer on the Ride tab, pedal for 10 minutes to warm it up, then press Calibrate now.');
+}
+$('cal-now').addEventListener('click', () => {
+  if (riding()) window.dispatchEvent(new Event('intentio:pause-ride'));
+  runCalibration((text, cls = 'connecting') => { $('cal-now-msg').textContent = text; $('cal-now-msg').className = `device-status ${cls}`; })
+    .then(() => { $('cal-now').disabled = false; });
+});
 $('calibrate').addEventListener('click', () => {
   runCalibration((text, cls = 'connecting') => { $('erg-status').textContent = text; $('erg-status').className = `device-status ${cls}`; });
 });
@@ -330,7 +344,9 @@ class DemoDevice {
 }
 
 if (demo) {
-  $('mode').textContent = 'Demo mode (fake data)';
+  $('mode').textContent = 'Demo';
+  $('mode').title = 'Demo mode: fake trainer and heart rate';
+  $('mode').className = 'mode-badge';
   const demoTrainer = new DemoDevice('trainer', show, onTrainerStatus, onControl);
   wire('trainer', demoTrainer);
   wireErg(demoTrainer);
@@ -380,7 +396,7 @@ const player = setupPlayer({
 // Apply a new FTP everywhere (settings field, zones, workout list).
 function setFtp(w) { $('ftp').value = w; $('ftp').dispatchEvent(new Event('change')); profile = loadProfile(); }
 let returnTo = null; // tab to go back to after closing a ride summary opened from history
-$('rd-close').addEventListener('click', () => { hideRideDetail(); if (returnTo) { showTab(returnTo); returnTo = null; } });
+$('rd-close').addEventListener('click', () => { hideRideDetail(); showTab(returnTo ?? 'setup'); returnTo = null; });
 
 const courses = setupCourses({
   reading: () => ({ ...latest }),
@@ -444,9 +460,17 @@ $('smooth').addEventListener('change', () => { smoothSec = Number($('smooth').va
 
 // ---- Tabs ----
 let riders = null;
+// The Ride tab is one place: the start screen (devices, then Workout / Course / Free ride)
+// until a ride is running, then the live ride. The bare live screen with nothing going on
+// isn't shown any more; it falls back to the start screen.
+const rideIdle = () => !riding() && $('ride-detail').hidden && $('recover').hidden;
 function showTab(name) {
+  if (name === 'ride' && rideIdle()) {
+    // A ride summary may be about to open (showTab runs first): check again after it has.
+    setTimeout(() => { if (document.body.dataset.tab === 'ride' && rideIdle()) showTab('setup'); }, 0);
+  }
   document.body.dataset.tab = name;
-  document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === name || (b.dataset.tab === 'ride' && name === 'setup')));
   $('rider-btn').classList.toggle('active', name === 'rider');
   $('settings-btn').classList.toggle('active', name === 'settings');
   sessionStorage.setItem('intentio.tab', name);
@@ -526,9 +550,44 @@ function offerRecovery() {
 offerRecovery();
 setupAeroSettings();
 riders = setupRiders({ isRiding: () => document.body.classList.contains('running'), onShowRider: () => showTab('rider') });
-document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab === 'ride' && rideIdle() ? 'setup' : b.dataset.tab)));
+
+// What to ride: Workout or Course shows that list; Free ride starts straight away.
+function setPick(kind) {
+  if (kind === 'free') { $('quick-free').click(); return; }
+  document.body.dataset.pick = kind;
+  sessionStorage.setItem('intentio.pick', kind);
+  document.querySelectorAll('#ride-kind button').forEach((b) => b.classList.toggle('on', b.dataset.kind === kind));
+  window.dispatchEvent(new CustomEvent('intentio:pick-kind', { detail: kind }));
+}
+document.querySelectorAll('#ride-kind button').forEach((b) => b.addEventListener('click', () => setPick(b.dataset.kind)));
+window.addEventListener('intentio:pick-kind', (e) => { if (document.body.dataset.pick !== e.detail && e.detail !== 'free') setPick(e.detail); });
+setPick(sessionStorage.getItem('intentio.pick') === 'courses' ? 'courses' : 'workouts');
+
+// World "View" menus (riders, time of day, weather): open on tap, close when tapping elsewhere.
+document.addEventListener('click', (e) => {
+  const toggle = e.target.closest?.('.tm-toggle');
+  const inside = e.target.closest?.('.tool-menu');
+  document.querySelectorAll('.tool-menu.open').forEach((m) => { if (m !== inside) m.classList.remove('open'); });
+  if (toggle) toggle.parentElement.classList.toggle('open');
+});
 $('settings-btn').addEventListener('click', () => showTab(document.body.dataset.tab === 'settings' ? 'setup' : 'settings'));
-$('bt-help-link').addEventListener('click', () => showTab('settings'));
+$('bt-help-link').addEventListener('click', () => { showTab('settings'); $('bt-help').scrollIntoView({ block: 'start' }); });
+
+// Progress: Fitness (load, bests, power profile, FTP) or Rides (the ride list and Garmin import).
+function setPgView(v) {
+  document.body.dataset.pg = v;
+  sessionStorage.setItem('intentio.pg', v);
+  document.querySelectorAll('#pg-views button').forEach((b) => b.classList.toggle('on', b.dataset.pg === v));
+  window.dispatchEvent(new Event('resize'));
+}
+document.querySelectorAll('#pg-views button').forEach((b) => b.addEventListener('click', () => setPgView(b.dataset.pg)));
+setPgView(sessionStorage.getItem('intentio.pg') === 'rides' ? 'rides' : 'fitness');
+$('set-garmin-import').addEventListener('click', () => {
+  showTab('progress'); setPgView('rides');
+  if ($('garmin-import').hidden) $('history-import').click();
+  requestAnimationFrame(() => $('history').scrollIntoView({ block: 'start' }));
+});
 $('app-version').textContent = `Version ${$('version').textContent}`;
 $('app-refresh').addEventListener('click', () => {
   const q = new URLSearchParams(location.search);
@@ -536,7 +595,14 @@ $('app-refresh').addEventListener('click', () => {
   location.replace(`${location.pathname}?${q}`);
 });
 if (new URLSearchParams(location.search).has('demo')) { $('app-demo').textContent = 'Leave demo'; $('app-demo').href = location.pathname; }
-document.querySelectorAll('.conn').forEach((c) => c.addEventListener('click', () => { if (!riding()) showTab('setup'); }));
+// Off the bike, a grey Trainer / HR dot connects straight away; a green one opens the Ride screen.
+for (const kind of ['trainer', 'hr']) {
+  $(`conn-${kind}`).addEventListener('click', () => {
+    if (riding()) return;
+    if ($(`${kind}-btn`).textContent === 'Connect' && !$(`${kind}-btn`).disabled) $(`${kind}-btn`).click();
+    else showTab('setup');
+  });
+}
 showTab(sessionStorage.getItem('intentio.tab') || 'setup');
 
 // ---- Live chart (outside workouts) ----
@@ -592,4 +658,19 @@ document.querySelectorAll('[data-diag]').forEach((b) => b.addEventListener('clic
   const fps = document.getElementById('gfx-fps');
   fps.checked = localStorage.getItem(GFX_FPS_KEY) === 'on';
   fps.addEventListener('change', () => localStorage.setItem(GFX_FPS_KEY, fps.checked ? 'on' : 'off'));
+}
+
+// Long rider-page panels (Outdoor speed, Bike and kit) fold away with a tap on their heading.
+for (const panel of document.querySelectorAll('.panel.collapsible')) {
+  const head = panel.querySelector('.picker-head');
+  const key = `intentio.fold.${panel.id}`;
+  const set = (folded) => {
+    panel.classList.toggle('folded', folded);
+    head.setAttribute('aria-expanded', String(!folded));
+    if (!folded) window.dispatchEvent(new Event('resize'));
+  };
+  set(localStorage.getItem(key) === '1');
+  const toggle = () => { const f = !panel.classList.contains('folded'); localStorage.setItem(key, f ? '1' : '0'); set(f); };
+  head.addEventListener('click', toggle);
+  head.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
 }
