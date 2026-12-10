@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseGpx, buildCourse, gradeAt, elevationAt, gainUpTo, ergWattsForGrade, CourseRun } from '../js/course.js';
+import { parseGpx, buildCourse, gradeAt, elevationAt, gainUpTo, ergWattsForGrade, CourseRun, trainerGrade, DESCENT_DEFAULT } from '../js/course.js';
 
 // A straight line north: 0.009 deg lat ~ 1000 m. Climbs 50 m over the first km, flat second km.
 function gpx({ withEle = true, rte = false } = {}) {
@@ -84,4 +84,17 @@ test('library GPX files load with sensible distance and climbing', () => {
     assert.ok(km > lim.km[0] && km < lim.km[1], `${f.name}: ${km.toFixed(1)} km`);
     assert.ok(c.gain >= lim.gain[0] && c.gain < lim.gain[1], `${f.name}: gain ${c.gain}`);
   }
+});
+
+test('downhills on the trainer: gentle by default, like the road, or flat', () => {
+  assert.equal(trainerGrade(6, 0.5), 3);           // climbs: difficulty only
+  assert.equal(trainerGrade(-8, 1), -2);           // gentle: half, never past -2%
+  assert.equal(trainerGrade(-2, 1), -1);
+  assert.equal(trainerGrade(-8, 0.5, 'real'), -4); // like the road at 50%
+  assert.equal(trainerGrade(-8, 1, 'flat'), 0);
+  assert.equal(trainerGrade(-8, 1, 'nonsense'), -2);
+  const c = buildCourse(parseGpx(gpx()));
+  const r = new CourseRun(c, { difficulty: 1, descent: 'flat' });
+  assert.equal(r.descent, 'flat');
+  assert.equal(new CourseRun(c, {}).descent, DESCENT_DEFAULT);
 });

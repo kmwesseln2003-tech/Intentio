@@ -1,11 +1,11 @@
 // Ride history list and .fit export.
-import { listRides, getRide, deleteRide, fitFilename, getCourse } from './rides.js?v=1796906890';
-import { positionAt } from './course.js?v=1796906890';
-import { encodeFit } from './fit.js?v=1796906890';
-import { formatTime } from './workouts.js?v=1796906890';
-import { renderZoneBar } from './player.js?v=1796906890';
-import { distanceText, loadProfile } from './profile.js?v=1796906890';
-import { efTrend } from './zones.js?v=1796906890';
+import { listRides, getRide, deleteRide, fitFilename, getCourse } from './rides.js?v=1796908651';
+import { positionAt } from './course.js?v=1796908651';
+import { encodeFit } from './fit.js?v=1796908651';
+import { formatTime } from './workouts.js?v=1796908651';
+import { renderZoneBar } from './player.js?v=1796908651';
+import { distanceText, loadProfile } from './profile.js?v=1796908651';
+import { efTrend } from './zones.js?v=1796908651';
 
 const $ = (id) => document.getElementById(id);
 
@@ -55,7 +55,8 @@ export async function renderHistory(opts) {
     const li = document.createElement('li');
     li.className = 'ride';
     li.innerHTML = `<div class="ride-info"><div class="ride-name"></div><div class="ride-meta"></div><div class="zone-bar"></div></div>
-      <div class="ride-actions"><button class="fit">Export .fit</button><button class="secondary del">Delete</button></div>`;
+      <button class="secondary ride-more" aria-label="More actions" aria-expanded="false">⋯</button>
+      <div class="ride-actions"><button class="secondary fit">Export .fit</button><button class="secondary del">Delete</button></div>`;
     li.querySelector('.ride-name').textContent = ride.name;
     if (ride.source === 'garmin') {
       const tag = document.createElement('span');
@@ -78,6 +79,11 @@ export async function renderHistory(opts) {
     li.querySelector('.fit')?.addEventListener('click', async (e) => {
       try { await exportFit(ride); } catch (err) { e.target.textContent = 'Export failed'; console.error(err); }
     });
+    // Export and Delete sit behind ⋯ so the list reads as rides, not 60 buttons.
+    li.querySelector('.ride-more').addEventListener('click', (e) => {
+      const open = li.classList.toggle('menu-open');
+      e.currentTarget.setAttribute('aria-expanded', String(open));
+    });
     const del = li.querySelector('.del');
     del.addEventListener('click', async () => {
       if (del.dataset.armed) { await deleteRide(ride.id); renderHistory(); return; }
@@ -96,6 +102,6 @@ export async function renderHistory(opts) {
     list.appendChild(li);
   }
 }
-const PAGE = 50;
+const PAGE = 10;
 let shownCount = PAGE;
 $('history-filter')?.addEventListener('change', () => { shownCount = PAGE; renderHistory(); });

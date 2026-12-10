@@ -12,9 +12,9 @@
 // remembered). Each setting keeps the value that was changed most recently, using change
 // times recorded below. A device's first sync takes the cloud's settings, so a fresh
 // phone can't overwrite the iPad's FTP with defaults.
-import { listRidesFull, listCourses, putRaw, deleteRaw } from './rides.js?v=1796906890';
-import { listUsers, MAIN, TOMB_KEY, readTombs } from './users.js?v=1796906890';
-import { TEST, storageKeys } from './env.js?v=1796906890';
+import { listRidesFull, listCourses, putRaw, deleteRaw } from './rides.js?v=1796908651';
+import { listUsers, MAIN, TOMB_KEY, readTombs } from './users.js?v=1796908651';
+import { TEST, storageKeys } from './env.js?v=1796908651';
 
 const API = 'https://api.github.com';
 // The test app keeps its own gists (see env.js), so testing never touches real ride data.

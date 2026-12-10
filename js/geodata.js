@@ -2,7 +2,7 @@
 //   elevation from AWS Terrain Tiles (terrarium PNGs, Mapzen) and ground colour from
 //   Esri World Imagery, shrunk to a few pixels per tile so it reads as "what grows here".
 // Tiles load on demand around the rider and are kept in a small cache.
-import { tileXY, terrarium } from './world.js?v=1796906890';
+import { tileXY, terrarium } from './world.js?v=1796908651';
 
 const DEM_URL = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
 const IMG_URL = (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
@@ -43,13 +43,16 @@ class TileSet {
     if (ty < 0 || ty >= n) return Promise.resolve(null);
     const k = `${tx}/${ty}`;
     let t = this.tiles.get(k);
+    // A tile that failed (a Wi-Fi blip) is tried again after a while, instead of leaving
+    // that patch of the world made-up for the rest of the ride.
+    if (t?.failed && performance.now() - t.failedAt > 15000) { this.tiles.delete(k); t = null; }
     if (!t) {
       t = { data: null, failed: false, used: performance.now() };
       t.promise = new Promise((resolve) => this.queue.push(() => {
         this.active++;
         pixels(this.url(this.z, tx, ty), this.size)
           .then((px) => { t.data = this.decode(px); })
-          .catch(() => { t.failed = true; })
+          .catch(() => { t.failed = true; t.failedAt = performance.now(); })
           .finally(() => { this.active--; resolve(t.data); this.pump(); });
       }));
       this.tiles.set(k, t);

@@ -1,8 +1,8 @@
 // Saved rides: summary maths (pure) and IndexedDB storage (browser only).
-import { currentUser, rideUser, markDeleted } from './users.js?v=1796906890';
-import { kcalFromKj } from './workouts.js?v=1796906890';
-import { unpackSamples } from './garmin.js?v=1796906890';
-import { dbName } from './env.js?v=1796906890';
+import { currentUser, rideUser, markDeleted } from './users.js?v=1796908651';
+import { kcalFromKj } from './workouts.js?v=1796908651';
+import { unpackSamples } from './garmin.js?v=1796908651';
+import { dbName } from './env.js?v=1796908651';
 
 // Laps: one per workout interval, from the interval index stored on each sample.
 export function lapsFromSamples(samples) {
@@ -62,16 +62,21 @@ export function fitFilename(ride) {
 // ---- IndexedDB ----
 const DB = dbName('intentio'); // the test app has its own database (env.js)
 const STORE = 'rides';
+/** Database version and stores; testmode.js copies these from the live app to the test app. */
+export const DB_VERSION = 4;
+export const DB_STORES = ['rides', 'courses', 'streams', 'photos'];
 
 function open() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 3);
+    const req = indexedDB.open(DB, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains('rides')) db.createObjectStore('rides', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('courses')) db.createObjectStore('courses', { keyPath: 'id' });
       // Second-by-second data of imported rides: kept on this device only (never synced).
       if (!db.objectStoreNames.contains('streams')) db.createObjectStore('streams', { keyPath: 'id' });
+      // Best-moment photos of rides (see moments.js): this device only (never synced).
+      if (!db.objectStoreNames.contains('photos')) db.createObjectStore('photos', { keyPath: 'id' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -98,8 +103,25 @@ export async function deleteRide(id) {
   markDeleted('rides', id); // so sync removes it from your other devices too
   await tx('readwrite', (s) => s.delete(id));
   await tx('readwrite', (s) => s.delete(id), 'streams').catch(() => {});
+  await deletePhotos(id).catch(() => {});
   tell('intentio:deleted');
 }
+
+// ---- Best-moment photos (device only) ----
+// Kept as bytes rather than Blobs: older iPad WebKit can't store Blobs in IndexedDB.
+/** photos: { kind: Blob } */
+export async function savePhotos(rideId, photos) {
+  const items = await Promise.all(Object.entries(photos).map(async ([kind, blob]) => ({
+    id: `${rideId}:${kind}`, ride: rideId, kind, type: blob.type || 'image/jpeg', data: await blob.arrayBuffer(),
+  })));
+  if (items.length) await tx('readwrite', (s) => { for (const it of items) s.put(it); }, 'photos');
+}
+/** { kind: Blob } for a ride ({} if this device took none). */
+export async function getPhotos(rideId) {
+  const all = await tx('readonly', (s) => s.getAll(IDBKeyRange.bound(`${rideId}:`, `${rideId}:\uffff`)), 'photos');
+  return Object.fromEntries(all.map((p) => [p.kind, new Blob([p.data], { type: p.type })]));
+}
+export const deletePhotos = (rideId) => tx('readwrite', (s) => s.delete(IDBKeyRange.bound(`${rideId}:`, `${rideId}:\uffff`)), 'photos');
 
 // ---- Imported rides (Garmin history) ----
 /** Save an imported ride and its stream in one go; no sync event (the import sends one at the end). */
@@ -135,7 +157,10 @@ export async function deleteImported(source = 'garmin') {
 }
 // Sync's own writes: stored exactly as given, with no events.
 export const putRaw = (item, store = STORE) => tx('readwrite', (s) => s.put(item), store);
-export const deleteRaw = (id, store = STORE) => tx('readwrite', (s) => s.delete(id), store);
+export async function deleteRaw(id, store = STORE) {
+  await tx('readwrite', (s) => s.delete(id), store);
+  if (store === STORE) await deletePhotos(id).catch(() => {});
+}
 /** A ride with its samples (imported rides get theirs from the stream, if this device has it). */
 export async function getRide(id) {
   const ride = await tx('readonly', (s) => s.get(id));

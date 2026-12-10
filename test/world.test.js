@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildCourse } from '../js/course.js';
-import { buildPath, pathPoint, roadIndex, terrain, scatter, noiseForest, tileXY, terrarium, curvatureAt, ROAD_HALF } from '../js/world.js';
+import { buildPath, pathPoint, roadIndex, terrain, scatter, noiseForest, tileXY, terrarium, curvatureAt, ROAD_HALF, TURN_R } from '../js/world.js';
 
 function geoCourse() {
   const points = [];
@@ -93,4 +93,59 @@ test('houses face the road, stay off it and keep trees out of their gardens', ()
     assert.ok(nr && nr.d >= 14 && nr.d <= 90);
     for (const t of items) if (!t.kind.startsWith('house')) assert.ok(Math.hypot(t.x - h.x, t.z - h.z) >= 11);
   }
+});
+
+// Out 2 km north, a GPS U-turn on the spot, back 2 km south a couple of metres over.
+function outAndBack() {
+  const points = [];
+  for (let i = 0; i <= 200; i++) points.push({ lat: 45 + i * 0.00009, lon: -75, ele: 100 + i * 0.1 });
+  for (let i = 200; i >= 0; i--) points.push({ lat: 45 + i * 0.00009, lon: -75 + 0.00003, ele: 100 + i * 0.1 + 0.8 });
+  return { ...buildCourse({ name: 'Out and back', points }), id: 'oab' };
+}
+
+test('a U-turn becomes a round turnaround loop, and the way back is the same road', () => {
+  const c = outAndBack();
+  const p = buildPath(c);
+  assert.equal(p.turns.length, 1);
+  const t = p.turns[0];
+  assert.ok(Math.abs(t.i * p.step - c.distance / 2) < 60, `turn at ${t.i * p.step} m`);
+  // The rider's heading turns smoothly through the loop: no flip in one step.
+  for (let s = t.s0 * p.step; s < t.s1 * p.step; s += 2) {
+    const a = pathPoint(p, s), b = pathPoint(p, s + 2);
+    assert.ok(a.tx * b.tx + a.tz * b.tz > 0.3, `heading jumps at ${s} m`);
+  }
+  // The loop stays within the turnaround's size, and the rider (on the right) never meets the centre island.
+  for (let s = t.s0 * p.step; s <= t.s1 * p.step; s += 2) {
+    const q = pathPoint(p, s, 1.7);
+    assert.ok(Math.hypot(q.x - t.x, q.z - t.z) < TURN_R * 4, `loop point ${s} m strays`);
+  }
+  // On the way back the road lies on the way out: not drawn twice, same height.
+  const back = Math.round((c.distance - 800) / p.step), out = Math.round(800 / p.step);
+  assert.equal(p.dup[back], 1);
+  assert.equal(p.dup[out], 0);
+  assert.ok(Math.abs(p.x[back] - p.x[out]) < 0.3 && Math.abs(p.z[back] - p.z[out]) < 6, 'on the same line'); // road runs north
+  assert.ok(Math.abs(p.y[back] - p.y[out]) < 0.3);
+  // The rider is on the other side of the same road on the way back.
+  const go = pathPoint(p, 800, 1.7), ret = pathPoint(p, c.distance - 800, 1.7);
+  assert.ok(Math.hypot(go.x - ret.x, go.z - ret.z) > 2.5 && Math.hypot(go.x - ret.x, go.z - ret.z) < 4.5);
+});
+
+test('a second lap is laid on the first; roads that only cross are left alone', () => {
+  const points = [];
+  // Two laps of a 1 km x 1 km square, the second a metre off, then a road straight across it.
+  const sq = [[0, 0], [0.009, 0], [0.009, 0.0127], [0, 0.0127]];
+  for (let lap = 0; lap < 2; lap++) for (let k = 0; k < 4; k++) {
+    const [a, b] = [sq[k], sq[(k + 1) % 4]];
+    for (let i = 0; i < 50; i++) points.push({ lat: 45 + a[0] + (b[0] - a[0]) * i / 50 + lap * 0.00001, lon: -75 + a[1] + (b[1] - a[1]) * i / 50, ele: 100 });
+  }
+  const p = buildPath({ ...buildCourse({ name: 'Laps', points }), id: 'laps' });
+  const lapN = Math.round(p.n / 2);
+  let dup2 = 0, dup1 = 0;
+  for (let i = 0; i < lapN - 5; i++) dup1 += p.dup[i] > 0.5;
+  for (let i = lapN + 20; i < p.n - 5; i++) dup2 += p.dup[i] > 0.5;
+  assert.equal(dup1, 0);
+  assert.ok(dup2 > (p.n - lapN - 25) * 0.9, `second lap merged: ${dup2}`);
+  assert.equal(p.turns.length, 0);
+  const cross = buildPath(geoCourse());
+  assert.equal(cross.dup.reduce((s, v) => s + v, 0), 0);
 });
