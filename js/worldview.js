@@ -100,6 +100,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
   const roads = new Map();      // chunk index → mesh
   const posts = new Map();      // marker n → group
   let buildQueue = [];
+  let shotWaiters = []; // snapshot() callbacks for the next drawn frame
   let lastPlan = 0, lastFrame = 0;
   let far = null, farAt = null, farBusy = false;
   const disposables = [];
@@ -1103,6 +1104,9 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     renderer.render(back, camera);
     renderer.clearDepth();
     renderer.render(scene, camera);
+    // Photos (best moments): copied right after drawing, before the browser shows
+    // and clears the frame, so the renderer doesn't need preserveDrawingBuffer.
+    if (shotWaiters.length) { const w = shotWaiters; shotWaiters = []; for (const fn of w) fn(renderer.domElement); }
   }
 
   function resize() {
@@ -1136,6 +1140,26 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     setMinimap(canvas) { mini = canvas; miniBase = null; },
     setBottomInset(px) { bottomInset = px; resize(); },
     resize,
+    /** A JPEG of the next frame (just the 3D world, no number tiles), or null. */
+    snapshot({ maxWidth = 1600, quality = 0.86 } = {}) {
+      if (!renderer || destroyed) return Promise.resolve(null);
+      return new Promise((resolve) => {
+        const grab = (src) => {
+          clearTimeout(timer);
+          try {
+            const s = Math.min(1, maxWidth / src.width);
+            const c = document.createElement('canvas');
+            c.width = Math.round(src.width * s); c.height = Math.round(src.height * s);
+            if (!c.width || !c.height) { resolve(null); return; }
+            c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+            c.toBlob((b) => resolve(b), 'image/jpeg', quality);
+          } catch { resolve(null); }
+        };
+        // No frame coming (app in the background, view closed): give up.
+        const timer = setTimeout(() => { shotWaiters = shotWaiters.filter((f) => f !== grab); resolve(null); }, 1500);
+        shotWaiters.push(grab);
+      });
+    },
     zoomBy(delta) {
       camDist = Math.min(30, Math.max(3.5, camDist * 2 ** -delta));
       onZoom?.('world', camDist);

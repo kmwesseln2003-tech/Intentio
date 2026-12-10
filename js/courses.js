@@ -15,6 +15,8 @@ import { store, listUsers, currentUser, userLook } from './users.js?v=1796907567
 import { setupHud } from './hud.js?v=1796907567';
 import { loadKit } from './kit.js?v=1796907567';
 import { courseSegments, segmentBoard, liveGap, segmentTime, segmentResult } from './segments.js?v=1796907567';
+import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, savePhotos, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796907735';
+import { createMomentTracker } from './moments.js?v=1796907735';
 
 const $ = (id) => document.getElementById(id);
 const OPTS_KEY = 'intentio.courseOptions';
@@ -41,6 +43,7 @@ export function setupCourses(deps) {
   let view = null, viewMode = 'profile', full = false;
   const hud = setupHud(document.getElementById('cp-map-wrap')); // movable ride numbers (full screen)
   let climbs = [], ghost = null, cued = new Set(), finishEta = null, etaAt = 0;
+  let moments = createMomentTracker(() => null); // best-moment photos (moments.js)
   let segs = [], board = null, segFlash = null; // segment PBs: board = { segId: efforts fastest first }
   const viewPrefs = (() => { try { return { view: 'world', base: 'satellite', ...JSON.parse(store.get(VIEW_KEY)) }; } catch { return { view: 'world', base: 'satellite' }; } })();
   // Two ride visuals now: the World, or no world (just the numbers and the profile).
@@ -571,6 +574,7 @@ export function setupCourses(deps) {
     saveCheckpointCourse(course);
     climbs = detectClimbs(course); cued = new Set(); finishEta = null; etaAt = 0;
     ghost = null;
+    moments = createMomentTracker(() => (viewMode === 'world' ? view : null));
     segs = courseSegments(course, climbs); board = null; segFlash = null;
     listRidesFull().then((rides) => {
       if (run?.course !== course) return;
@@ -595,6 +599,7 @@ export function setupCourses(deps) {
       if (!moving) idleSince ??= now; else idleSince = null;
       autoPaused = idleSince !== null && now - idleSince > 3000;
       if (!autoPaused) run.tick(dt, { at: Date.now(), power: r.power, cadence: r.cadence, heartRate: r.heartRate, speed: r.speed });
+      moments.sample({ t: run.samples.length, power: r.power, speed: r.speed, heartRate: r.heartRate, cadence: r.cadence, grade: run.grade, distance: run.distance, moving: !autoPaused && !run.paused });
       sendToTrainer();
       render();
       if (run.samples.length - lastCheckpoint >= 5) checkpoint();
@@ -617,8 +622,14 @@ export function setupCourses(deps) {
   window.addEventListener('intentio:checkpoint', checkpoint);
 
   async function finish() {
+    if (!run || run.finishing) return;
+    run.finishing = true;
     clearInterval(timer); timer = null;
     deps.trainer.off();
+    // A photo as you cross the line, then whatever best moments were caught.
+    const last = run.samples[run.samples.length - 1] ?? {};
+    if (run.done) moments.finish({ t: run.samples.length, title: 'Course complete', stats: { power: last.power, speed: last.speed, heartRate: last.heartRate, cadence: last.cadence, distance: run.distance } });
+    const caught = await moments.result();
     const p = loadProfile();
     const samples = run.samples;
     const sum = summarize(samples, run.ftp);
@@ -631,11 +642,13 @@ export function setupCourses(deps) {
       ascent: Math.round(run.climbed), course: course.id, difficulty: run.difficulty,
       lapLabels: laps.map((l) => { const n = samples[l.startIndex].iv; return `${p.units === 'mi' ? 'Mile' : 'Km'} ${n * lapLen}–${(n + 1) * lapLen}`; }),
     };
+    if (caught.moments.length) ride.moments = caught.moments;
     const done = run.done;
     close({ keepCheckpoint: true }); // until the ride is safely saved
     if (samples.length < 60) { clearCheckpoint(); deps.onFinished(ride, 'Under a minute, so not saved.', false); return; }
     try {
       await saveRide(ride);
+      await savePhotos(ride.id, caught.photos).catch((err) => console.warn('Moment photos not saved', err));
       clearCheckpoint();
       deps.onFinished(ride, done ? 'Course complete! Saved to Ride history.' : 'Saved to Ride history.', true);
     } catch (err) {

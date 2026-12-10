@@ -61,6 +61,10 @@
     <div id="rd-ftp" class="rd-ftp" hidden></div>
     <div id="rd-ftp-auto" class="rd-ftp" hidden></div>
     <div class="stats" id="rd-stats"></div>
+    <div class="rd-moments" id="rd-moments" hidden>
+      <div class="picker-head"><div class="device-title small">Best moments</div><span class="muted small-text">Snapped in the World as they happened · tap one to save or share</span></div>
+      <div class="rd-moment-row" id="rd-moment-row"></div>
+    </div>
     <div class="muted small-text"><span class="legend-power">━ power</span> <span class="legend-hr">━ heart rate</span> <span class="legend-target">▇ target</span></div>
     <div class="rd-chart-wrap" id="rd-chart-wrap">
       <canvas id="rd-chart" class="live-chart"></canvas>
@@ -673,10 +677,12 @@
   <div class="confirm-sheet share-sheet" id="share-sheet" hidden role="dialog" aria-modal="true" aria-label="Ride image">
     <div class="confirm-card share-card">
       <img id="share-img" class="share-img" alt="Ride summary image">
+      <div class="share-thumbs" id="share-thumbs" hidden></div>
       <div class="muted small-text">On iPad: press and hold the picture to save it to Photos, then post it with your ride on Strava.</div>
       <div class="confirm-actions">
         <button id="share-close" class="secondary">Close</button>
         <a id="share-save" class="button-like" download>Save</a>
+        <button id="share-all" class="secondary" hidden>Share all</button>
         <button id="share-go">Share…</button>
       </div>
     </div>
