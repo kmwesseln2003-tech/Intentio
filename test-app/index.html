@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#0f1115">
+  <title>Intentio</title>
+  <link rel="stylesheet" href="style.css?v=1796906890">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+</head>
+<body>
+  <header>
+    <h1>Intentio</h1>
+    <span id="mode" class="muted"></span>
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn" data-tab="ride" role="tab">Ride</button>
+      <button class="tab-btn" data-tab="progress" role="tab">Progress</button>
+      <button class="tab-btn" data-tab="setup" role="tab">Setup</button>
+    </nav>
+    <button id="rider-btn" class="rider-chip" title="Rider profile"><span class="avatar sm" id="rider-chip-av"></span><span id="rider-chip-name"></span></button>
+    <span class="conn" id="conn-trainer" title="Trainer">● Trainer</span>
+    <span class="conn" id="conn-hr" title="Heart rate">● HR</span>
+    <button id="sync-btn" class="icon-btn sync-btn" title="Sync now" aria-label="Sync now" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.5 1.5A3.75 3.75 0 0 1 17.5 18z"/><path class="sync-arrows" d="M9.5 13.5a2.5 2.5 0 0 1 4.3-1.8l.7.8M14.5 13.5a2.5 2.5 0 0 1-4.3 1.8l-.7-.8M14.5 10.5v2h-2M9.5 16.5v-2h2"/></svg></button>
+    <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    <span id="version" class="muted small-text">v06890</span>
+    <span id="offline" class="muted small-text" hidden>Works offline</span>
+  </header>
+
+  <div id="sync-toast" class="sync-toast" hidden><span></span><button class="secondary">Reload</button></div>
+
+  <div id="no-bluetooth" class="banner" hidden>
+    This browser can't use Bluetooth. Use Chrome on a computer or Android,
+    or the <strong>Bluefy</strong> browser on iPad/iPhone.
+    <a href="?demo">Try demo mode</a> to see the screen with fake data.
+    (A Home Screen icon added from Safari opens without Bluetooth, so on iPad open Intentio in Bluefy.)
+  </div>
+
+  <div class="tab" id="tab-ride">
+  <section class="panel recover" id="recover" hidden>
+    <div><div class="device-title">Unfinished ride</div><div class="muted" id="recover-text"></div></div>
+    <div class="recover-actions">
+      <button id="recover-resume">Resume</button>
+      <button id="recover-save" class="secondary">Save as is</button>
+      <button id="recover-discard" class="secondary">Discard</button>
+    </div>
+    <div class="error-text" id="recover-msg"></div>
+  </section>
+  <section class="panel ride-detail" id="ride-detail" hidden>
+    <div class="picker-head">
+      <div><span class="device-title" id="rd-name"></span> <span class="muted" id="rd-date"></span></div>
+      <span class="row-gap">
+        <button id="rd-share" class="secondary">Share image</button>
+        <button id="rd-course" class="secondary" hidden>Ride this route</button>
+        <button id="rd-export" class="secondary">Export .fit</button>
+        <button id="rd-close">Done</button>
+      </span>
+    </div>
+    <div id="rd-note" class="muted small-text"></div>
+    <div id="rd-ftp" class="rd-ftp" hidden></div>
+    <div id="rd-ftp-auto" class="rd-ftp" hidden></div>
+    <div class="stats" id="rd-stats"></div>
+    <div class="muted small-text"><span class="legend-power">━ power</span> <span class="legend-hr">━ heart rate</span> <span class="legend-target">▇ target</span></div>
+    <div class="rd-chart-wrap" id="rd-chart-wrap">
+      <canvas id="rd-chart" class="live-chart"></canvas>
+      <div id="rd-climb-bands"></div>
+      <div id="rd-cursor" class="rd-cursor" hidden></div>
+    </div>
+    <div class="rd-review" id="rd-review" hidden>
+      <div class="picker-head"><div class="device-title small">Ride replay</div><span class="muted small-text" id="rd-at"></span></div>
+      <div class="rd-map" id="rd-map" hidden></div>
+      <div class="rd-scrub-row">
+        <button id="rd-play" class="secondary" aria-label="Play replay">▶</button>
+        <input type="range" id="rd-scrub" min="0" max="1" value="0" step="1">
+        <button id="rd-speed" class="secondary small-btn">30×</button>
+      </div>
+    </div>
+    <div class="rd-cards">
+      <div class="rd-card" id="rd-target" hidden></div>
+      <div class="rd-card" id="rd-drift" hidden></div>
+      <div class="rd-card" id="rd-speeds" hidden></div>
+    </div>
+    <div id="rd-segments" class="rd-segments small-text" hidden></div>
+    <div class="table-wrap" id="rd-climbs-wrap" hidden><div class="device-title small">Climbs</div><table id="rd-climbs" class="laps"></table></div>
+    <div class="zones-grid">
+      <div><div class="device-title small">Time in power zones</div><div id="rd-power-zones" class="zone-bar big"></div><div id="rd-power-zones-list" class="zone-list"></div></div>
+      <div id="rd-hr-block"><div class="device-title small">Time in heart rate zones</div><div id="rd-hr-zones" class="zone-bar big"></div><div id="rd-hr-zones-list" class="zone-list"></div></div>
+    </div>
+    <div class="table-wrap"><table id="rd-laps" class="laps"></table></div>
+  </section>
+  <section class="panel player" id="player" hidden>
+    <div class="player-head">
+      <div><span class="device-title" id="player-name"></span> <span class="muted" id="elapsed"></span></div>
+      <span class="muted small-text"><span>━ power</span> <span class="legend-hr">━ heart rate</span></span>
+      <span id="player-state" class="warn-text"></span>
+      <div class="seg pw-views" id="pw-views" role="group" aria-label="Workout view">
+        <button data-pw="world">World</button>
+        <button data-pw="off">Numbers only</button>
+      </div>
+    </div>
+    <div class="pw-wrap" id="pw-wrap" hidden><div id="pw-map" class="cp-map"></div><div class="cp-map-msg muted small-text" id="pw-msg"></div>
+      <ol id="race-board" class="race-board" hidden></ol><div id="race-podium" class="race-podium" hidden></div><div class="cp-tools"><button id="pw-bots" class="cp-tool cp-tod" aria-label="Other riders">👥 On</button><button id="pw-tod" class="cp-tool cp-tod" aria-label="Time of day">🕒 Now</button><button id="pw-wx" class="cp-tool cp-tod" aria-label="Weather">🌤️ Clear</button><button id="pw-zoom-out" class="cp-tool" aria-label="Zoom out">−</button><button id="pw-zoom-in" class="cp-tool" aria-label="Zoom in">+</button><button id="pw-full" class="cp-tool" aria-label="Full screen">⤢</button></div><div class="pw-mets" id="pw-mets"><div class="pw-met pw-power"><b id="pw-m-power">--</b><span>watts</span></div><div class="pw-met"><b id="pw-m-cadence">--</b><span>rpm</span></div><div class="pw-met pw-hr"><b id="pw-m-hr">--</b><span>bpm</span></div><div class="pw-met"><b id="pw-m-speed">--</b><span id="pw-m-speed-unit">mph</span></div><div class="pw-met pw-kcal"><b id="pw-m-kcal">0</b><span>kcal</span></div><button id="pw-m-pause" class="secondary pw-m-btn">Pause</button><button id="pw-m-end" class="danger pw-m-btn">End</button></div></div>
+    <div class="interval" id="interval">
+      <div class="iv-label" id="iv-label"></div>
+      <div class="iv-ring">
+        <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ring-bg" cx="60" cy="60" r="54"/><circle class="ring-fg" id="iv-ring" cx="60" cy="60" r="54"/></svg>
+        <div class="iv-remaining" id="iv-remaining"></div>
+      </div>
+      <div class="iv-progress"><span id="iv-progress"></span></div>
+      <div class="iv-target" id="iv-target"></div>
+      <div class="muted iv-sub" id="iv-sub"></div>
+      <div class="muted" id="iv-next"></div>
+      <div class="iv-aero" id="iv-aero" hidden></div>
+    </div>
+    <div class="free-ctl" id="free-ctl" hidden>
+      <div class="seg" id="free-mode" role="group" aria-label="Free ride mode">
+        <button data-mode="off">Free</button>
+        <button data-mode="grade">Grade</button>
+        <button data-mode="watts">Watts</button>
+      </div>
+      <span class="free-adj" id="free-adj">
+        <button id="free-down" class="secondary small">−</button>
+        <span class="free-v" id="free-v"></span>
+        <button id="free-up" class="secondary small">+</button>
+      </span>
+      <span class="muted small-text" id="free-hint"></span>
+    </div>
+    <div class="pc-wrap">
+      <canvas id="player-chart" class="player-chart"></canvas>
+      <button id="pc-span" class="pc-span" type="button">10 min</button>
+    </div>
+    <canvas id="player-overview" class="player-overview" aria-label="Whole workout"></canvas>
+    <div class="player-controls" id="player-controls">
+      <button id="back" class="secondary">⏮ Back</button>
+      <button id="pause" class="secondary">Pause</button>
+      <button id="skip" class="secondary">Skip ⏭</button>
+      <span class="intensity">
+        <button id="int-down" class="secondary small">−</button>
+        <span id="intensity">100%</span>
+        <button id="int-up" class="secondary small">+</button>
+      </span>
+      <button id="end" class="danger">End</button>
+    </div>
+
+  </section>
+
+  <section class="panel player" id="course-player" hidden>
+    <div class="player-head">
+      <div><span class="device-title" id="cp-name"></span> <span class="muted" id="cp-time"></span></div>
+      <span id="cp-state" class="warn-text"></span>
+    </div>
+    <div class="cp-viewbar">
+      <div class="seg" id="cp-views" role="group" aria-label="Course view">
+        <button data-view="world">World</button>
+        <button data-view="profile">Numbers only</button>
+      </div>
+    </div>
+    <div class="cp-map-wrap" id="cp-map-wrap" hidden>
+      <div id="cp-map" class="cp-map"></div>
+      <div class="cp-overlay">
+        <div class="cp-o-grade" id="cp-o-grade">0.0%</div>
+        <div class="cp-o-figs">
+          <div><span class="stat-k">Done</span><span id="cp-o-done"></span></div>
+          <div><span class="stat-k">To go</span><span id="cp-o-left"></span></div>
+          <div><span class="stat-k">Climbed</span><span id="cp-o-climbed"></span></div>
+          <div><span class="stat-k">Elevation</span><span id="cp-o-elev"></span></div>
+          <div id="cp-o-target-row" hidden><span class="stat-k">Target</span><span id="cp-o-target"></span></div>
+          <div id="cp-o-finish-row" hidden><span class="stat-k">Finish</span><span id="cp-o-finish"></span></div>
+          <div id="cp-o-ghost-row" hidden><span class="stat-k">Ghost</span><span id="cp-o-ghost"></span></div>
+        </div>
+      </div>
+      <div class="cp-climb cp-o-climb" id="cp-o-climb" hidden><div class="cp-climb-text"></div><div class="cp-climb-bar"><span></span></div></div>
+      <div class="cp-map-msg muted small-text" id="cp-map-msg"></div>
+      <div class="cp-tools">
+        <div class="seg cp-full-only" id="cp-views-full" role="group" aria-label="Course view">
+          <button data-view="world">World</button>
+          <button data-view="profile">Numbers only</button>
+        </div>
+        <button id="cp-bots" class="cp-tool cp-tod" aria-label="Other riders">👥 On</button>
+        <button id="cp-tod" class="cp-tool cp-tod" aria-label="Time of day">🕒 Now</button>
+        <button id="cp-wx" class="cp-tool cp-tod" aria-label="Weather">🌤️ Clear</button>
+        <button id="cp-zoom-out" class="cp-tool" aria-label="Zoom out">−</button>
+        <button id="cp-zoom-in" class="cp-tool" aria-label="Zoom in">+</button>
+        <button id="cp-layout" class="cp-tool cp-tod cp-full-only" aria-label="Arrange numbers">✎ Layout</button>
+        <button id="cp-full" class="cp-tool" aria-label="Full screen">⤢</button>
+        <button id="cp-exit-full" class="cp-tool cp-full-only" aria-label="Exit full screen">✕</button>
+      </div>
+      <div class="cp-metrics cp-full-only">
+        <div class="cp-m cp-m-power"><span class="cp-mv" id="cp-m-power">--</span><span class="cp-mk">watts</span></div>
+        <div class="cp-m"><span class="cp-mv" id="cp-m-cadence">--</span><span class="cp-mk">rpm</span></div>
+        <div class="cp-m"><span class="cp-mv" id="cp-m-hr">--</span><span class="cp-mk">bpm</span></div>
+        <div class="cp-m"><span class="cp-mv" id="cp-m-speed">--</span><span class="cp-mk" id="cp-m-speed-unit">km/h</span></div>
+        <div class="cp-m"><span class="cp-mv" id="cp-m-time">0:00</span><span class="cp-mk">time</span></div>
+        <div class="cp-m"><span class="cp-mv" id="cp-m-kcal">0</span><span class="cp-mk">kcal</span></div>
+        <button id="cp-m-pause" class="cp-tool cp-m-pause">Pause</button>
+      </div>
+      <canvas id="cp-minimap" class="cp-minimap cp-full-only" aria-label="Route map"></canvas>
+      <div class="cp-m-chart cp-full-only">
+        <span class="cp-m-chart-label">Power · last 10 min <i class="cp-hr-key">heart rate</i></span>
+        <canvas id="cp-m-chart" class="cp-m-chart-canvas"></canvas>
+      </div>
+      <div class="cp-m-ahead cp-full-only">
+        <span class="cp-m-ahead-label" id="cp-m-ahead-label">Next 2 km</span>
+        <canvas id="cp-m-profile" class="cp-m-profile"></canvas>
+      </div>
+    </div>
+    <div class="cp-climb" id="cp-climb" hidden><div class="cp-climb-text"></div><div class="cp-climb-bar"><span></span></div></div>
+    <div class="cp-race muted" id="cp-race" hidden></div>
+    <div class="course-top" id="cp-top">
+      <div>
+        <div class="cp-grade" id="cp-grade">0.0%</div>
+        <div class="muted" id="cp-grade-label"></div>
+      </div>
+      <div class="cp-figures">
+        <div><span class="stat-k">Done</span><span class="stat-v" id="cp-done"></span></div>
+        <div><span class="stat-k">To go</span><span class="stat-v" id="cp-left"></span></div>
+        <div><span class="stat-k">Climbed</span><span class="stat-v" id="cp-climbed"></span></div>
+      </div>
+    </div>
+    <div class="cp-ahead-box" id="cp-ahead-box">
+      <div class="muted small-text" id="cp-ahead-label">Next 2 km</div>
+      <canvas id="cp-ahead" class="cp-ahead"></canvas>
+    </div>
+    <div class="muted small-text">Whole course</div>
+    <canvas id="cp-profile" class="cp-profile"></canvas>
+    <div class="player-controls">
+      <button id="cp-pause" class="secondary">Pause</button>
+      <span class="intensity">
+        <button id="cp-easier" class="secondary small">−</button>
+        <span>Difficulty <span id="cp-difficulty"></span></span>
+        <button id="cp-harder" class="secondary small">+</button>
+      </span>
+      <button id="cp-end" class="danger">End</button>
+    </div>
+  </section>
+
+  <section class="panel" id="live">
+    <div class="picker-head">
+      <div class="device-title">Live</div>
+      <span class="muted small-text"><span class="legend-power">━ power</span> <span class="legend-hr">━ heart rate</span> · last 10 min</span>
+    </div>
+    <canvas id="live-chart" class="live-chart"></canvas>
+    <div class="live-foot">
+      <div class="muted small-text" id="live-hint">Pick a workout or course in Setup, or start a free ride: set a grade or watts and just ride.</div>
+      <button id="quick-free">Start free ride</button>
+    </div>
+  </section>
+
+  <div class="ride-side">
+  <div class="metrics">
+    <div class="metric power"><div class="value" id="power">--</div><div class="label">watts <span id="power-target"></span></div></div>
+    <div class="metric"><div class="value" id="cadence">--</div><div class="label">rpm</div></div>
+    <div class="metric hr" id="hr-tile"><div class="value" id="heartRate">--</div><div class="label">bpm <span id="hr-zone"></span></div></div>
+    <div class="metric"><div class="value" id="speed">--</div><div class="label" id="speed-unit">km/h</div></div>
+    <div class="metric kcal" id="kcal-tile" hidden><div class="value" id="kcal">0</div><div class="label">kcal <span id="kj"></span></div></div>
+  </div>
+  <section class="up-blocks" id="up-blocks" hidden>
+    <div class="up-head"><span class="device-title small">Blocks</span><span class="muted small-text" id="up-count"></span></div>
+    <ol id="up-list" class="up-list"></ol>
+  </section>
+
+  <section class="erg" id="erg">
+    <div class="erg-head">
+      <div>
+        <div class="device-title">ERG mode</div>
+        <div class="device-status" id="erg-status">Connect the trainer to use ERG</div>
+      </div>
+      <span class="row-gap">
+        <button id="calibrate" class="secondary" hidden>Calibrate</button>
+        <button id="erg-toggle" class="secondary" disabled>Turn on</button>
+      </span>
+    </div>
+    <div class="erg-controls">
+      <button class="step" data-step="-25" disabled>−25</button>
+      <button class="step" data-step="-5" disabled>−5</button>
+      <label class="target">
+        <input id="erg-target" type="number" inputmode="numeric" min="0" max="2000" step="5" value="150" disabled>
+        <span>W target</span>
+      </label>
+      <button class="step" data-step="5" disabled>+5</button>
+      <button class="step" data-step="25" disabled>+25</button>
+    </div>
+  </section>
+  </div>
+  </div>
+
+  <div class="tab" id="tab-setup">
+  <section class="devices">
+    <div class="device" id="trainer-card">
+      <div>
+        <div class="device-title">Trainer</div>
+        <div class="device-status" id="trainer-status">Not connected</div>
+      </div>
+      <button id="trainer-btn">Connect</button>
+    </div>
+    <div class="device" id="hr-card">
+      <div>
+        <div class="device-title">Heart rate</div>
+        <div class="device-status" id="hr-status">Not connected</div>
+      </div>
+      <button id="hr-btn">Connect</button>
+    </div>
+  </section>
+  <button id="bt-help-link" class="link small-text bt-help-link">Trouble connecting? Bluetooth help in Settings ›</button>
+
+  <section class="panel" id="workout-picker">
+    <div class="picker-head">
+      <div class="device-title">Workouts</div>
+      <button id="wp-profile" class="profile-mini secondary"></button>
+    </div>
+    <ul id="workout-list" class="workout-list"></ul>
+    <div class="picker-actions">
+      <span class="row-gap">
+        <button id="new-workout" class="secondary">New workout</button>
+        <button id="import-btn" class="secondary">Import .zwo or .json</button>
+      </span>
+      <input id="import-file" type="file" accept=".zwo,.json,.xml,application/json,text/xml" hidden>
+      <button id="start-workout" disabled>Pick a workout</button>
+    </div>
+    <div id="import-msg" class="muted"></div>
+  </section>
+
+  <section class="panel" id="courses">
+    <div class="picker-head">
+      <div class="device-title">Courses</div>
+      <span class="muted small-text">GPX from Strava, Ride with GPS, Garmin…</span>
+    </div>
+    <ul id="course-list" class="workout-list"></ul>
+    <div class="settings">
+      <label class="ftp" id="course-difficulty-wrap">Difficulty
+        <input id="course-difficulty" type="range" min="0" max="100" step="5"> <span id="course-difficulty-v"></span>
+      </label>
+      <label class="ftp">Mode
+        <select id="course-mode">
+          <option value="sim">Simulation: trainer feels the hills</option>
+          <option value="erg">ERG by grade: steady effort</option>
+        </select>
+      </label>
+      <label class="ftp">Race pace <input id="course-pace" type="number" inputmode="numeric" min="50" max="600" placeholder="off"> W <span class="muted small-text" id="course-pace-if"></span></label>
+      <label class="ftp" id="course-effort-wrap">Effort <input id="course-effort" type="number" inputmode="numeric" min="40" max="120"> % FTP</label>
+    </div>
+    <div class="picker-actions">
+      <span class="row-gap">
+        <button id="import-gpx-btn" class="secondary">Import .gpx</button>
+        <button id="refresh-library" class="secondary">Check library</button>
+      </span>
+      <input id="import-gpx" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
+      <button id="start-course" disabled>Pick a course</button>
+    </div>
+    <div id="course-msg" class="muted small-text"></div>
+  </section>
+
+  <section class="panel" id="builder" hidden>
+    <div class="picker-head">
+      <div class="device-title" id="builder-title">New workout</div>
+      <span class="muted" id="builder-total"></span>
+    </div>
+    <div class="builder-meta">
+      <label><span>Name</span><input id="builder-name" type="text" placeholder="My workout"></label>
+      <label><span>Notes</span><input id="builder-desc" type="text" placeholder="Optional"></label>
+    </div>
+    <canvas id="builder-chart" class="builder-chart"></canvas>
+    <ol id="builder-steps" class="builder-steps"></ol>
+    <div class="row-gap">
+      <button class="secondary" data-add-step="steady">+ Steady</button>
+      <button class="secondary" data-add-step="ramp">+ Ramp</button>
+      <button class="secondary" data-add-step="intervals">+ Intervals</button>
+      <button class="secondary" data-add-step="hr">+ Heart rate</button>
+      <button class="secondary" data-add-step="free">+ Free ride</button>
+    </div>
+    <div id="builder-error" class="error-text"></div>
+    <div class="row-gap end">
+      <button id="builder-cancel" class="secondary">Cancel</button>
+      <button id="builder-save">Save workout</button>
+    </div>
+  </section>
+
+  </div>
+
+  <div class="tab" id="tab-settings">
+  <section class="panel" id="gfx-panel">
+    <div class="picker-head">
+      <div class="device-title"><span class="set-ic">🎮</span> World graphics</div>
+      <span class="muted small-text">For this device. Lower it if the World stutters.</span>
+    </div>
+    <div class="row-gap">
+      <select id="gfx"></select>
+      <label class="row-gap small-text"><input type="checkbox" id="gfx-fps"> Show frame rate</label>
+    </div>
+    <div class="muted small-text">Applies the next time the World opens.</div>
+  </section>
+  <section class="panel" id="cal-panel">
+    <div class="picker-head">
+      <div class="device-title"><span class="set-ic">🎯</span> Trainer calibration</div>
+      <span class="muted small-text">Spin-down keeps power readings accurate</span>
+    </div>
+    <div class="set-rows">
+      <div class="set-row"><div><b>Remind me to calibrate</b><div class="muted small-text">After about 10 minutes of riding, once the trainer is warm, Intentio offers a spin-down when one is due. Never during a ramp test.</div></div><select id="cal-every"></select></div>
+      <div class="set-row"><div><b>Last calibration</b><div class="muted small-text" id="cal-last"></div></div><button id="cal-mark" class="secondary">Did one in another app</button></div>
+    </div>
+    <div class="muted small-text">To calibrate any time, connect the trainer and press Calibrate in the ERG panel on the Ride tab.</div>
+  </section>
+  <section class="panel" id="bt-help">
+    <div class="picker-head">
+      <div class="device-title"><span class="set-ic">📶</span> Bluetooth troubleshooting</div>
+      <span class="muted small-text">Trainer or heart rate strap won't show up or connect?</span>
+    </div>
+    <ul class="set-tips">
+      <li>On iPad, open Intentio in <b>Bluefy</b>. Safari and Home Screen icons can't use Bluetooth.</li>
+      <li>Wake the KICKR by pedalling, and wet the Polar strap and put it on. The H10 sleeps when it's off your chest.</li>
+      <li>Close Zwift, the Wahoo app or Garmin on other devices nearby. A sensor connects to one app at a time.</li>
+      <li>Still stuck? Run a scan below to see what this device can find.</li>
+    </ul>
+    <div class="diag" id="diag">
+    <div class="muted small-text" id="diag-info"></div>
+    <div class="row-gap">
+      <button class="secondary" data-diag="all">Show all devices</button>
+      <button class="secondary" data-diag="hr">Heart rate only</button>
+      <button class="secondary" data-diag="trainer">Trainer only</button>
+    </div>
+    <pre id="diag-out" class="diag-out"></pre>
+    </div>
+  </section>
+  <section class="panel" id="sync">
+    <div class="picker-head">
+      <div class="device-title"><span class="set-ic">☁️</span> Sync between devices</div>
+      <span class="muted small-text">Riders, rides, workouts, courses and settings on your iPad and phone</span>
+    </div>
+    <div id="sync-setup">
+      <ol class="muted small-text sync-steps">
+        <li>On GitHub, <a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Intentio%20sync" target="_blank" rel="noopener">make a token</a> with only the <strong>gist</strong> box ticked. Set Expiration to "No expiration" so sync keeps working.</li>
+        <li>Copy the token, paste it here and tap Connect. Do the same on each device (you can reuse the token).</li>
+      </ol>
+      <div class="row-gap">
+        <input id="sync-token" type="password" placeholder="ghp_…" autocomplete="off" autocapitalize="off" spellcheck="false" class="sync-token">
+        <button id="sync-connect">Connect</button>
+      </div>
+      <div id="sync-msg" class="muted small-text"></div>
+    </div>
+    <div id="sync-connected" hidden>
+      <div id="sync-status" class="muted small-text"></div>
+      <div id="sync-account" class="muted small-text"></div>
+      <div class="muted small-text">Syncs when the app opens, after each ride, and when you come back to the app. Graphics settings stay per device.</div>
+      <div class="picker-actions">
+        <span class="row-gap">
+          <button id="sync-now">Sync now</button>
+          <button id="sync-disconnect" class="secondary">Disconnect this device</button>
+        </span>
+      </div>
+    </div>
+  </section>
+  <section class="panel" id="backup">
+    <div class="picker-head">
+      <div class="device-title"><span class="set-ic">💾</span> Backup</div>
+      <span class="muted small-text">Rides, courses, workouts and settings in one file</span>
+    </div>
+    <div class="picker-actions">
+      <span class="row-gap">
+        <button id="backup-save" class="secondary">Save backup</button>
+        <button id="backup-restore-btn" class="secondary">Restore from file</button>
+      </span>
+      <input id="backup-file" type="file" accept=".json,application/json" hidden>
+    </div>
+    <div id="backup-msg" class="muted small-text"></div>
+  </section>
+  <section class="panel" id="test-panel" hidden>
+    <div class="picker-head">
+      <div class="device-title"><span class="set-ic">🧪</span> Test app</div>
+      <span class="muted small-text">This is the test copy of Intentio. Its riders, rides and settings are kept apart from the live app, and it syncs to its own gists.</span>
+    </div>
+    <div class="set-rows">
+      <div class="set-row"><div><b>Copy from the live app</b><div class="muted small-text">Replaces this test app's data with your real riders, rides, courses and settings. The live app isn't changed.</div></div><button id="test-copy" class="secondary">Copy live data</button></div>
+      <div class="set-row"><div><b>Live app</b><div class="muted small-text">The version you ride with.</div></div><a class="button-like secondary" href="../">Open live app</a></div>
+    </div>
+    <div id="test-msg" class="muted small-text"></div>
+  </section>
+  <section class="panel" id="app-info">
+    <div class="picker-head">
+      <div class="device-title"><span class="set-ic">ℹ️</span> App</div>
+      <span class="muted small-text" id="app-version"></span>
+    </div>
+    <div class="set-rows">
+      <div class="set-row"><div><b>Get the latest version</b><div class="muted small-text">Bluefy can hold on to an old copy. This reloads everything fresh.</div></div><button id="app-refresh" class="secondary">Reload latest</button></div>
+      <div class="set-row"><div><b>Demo mode</b><div class="muted small-text">Fake trainer and heart rate, for trying things without the bike.</div></div><a class="button-like secondary" id="app-demo" href="?demo">Open demo</a></div>
+      <div class="set-row"><div><b>Garmin Connect</b><div class="muted small-text">Import the .fit files you export from a ride.</div></div><a class="button-like secondary" href="https://connect.garmin.com/modern/import-data" target="_blank" rel="noopener">Import page ↗</a></div>
+    </div>
+  </section>
+  </div>
+
+  <div class="tab" id="tab-rider">
+  <section class="panel rider-hero" id="rider-hero">
+    <button id="rh-avatar" class="avatar xl" aria-label="Change picture"></button>
+    <div class="rh-main">
+      <div class="rh-name-row"><span id="rh-name" class="rh-name"></span><button id="rh-rename" class="link">Rename</button></div>
+      <div class="muted small-text" id="rh-sub"></div>
+      <div class="rh-badges" id="rh-badges"></div>
+    </div>
+    <div class="avatar-picker" id="avatar-picker" hidden>
+      <div class="ap-row" id="ap-emoji"></div>
+      <div class="ap-row" id="ap-colors"></div>
+    </div>
+    <div class="rh-stats" id="rh-stats"></div>
+  </section>
+  <section class="panel" id="profile-panel">
+    <div class="picker-head"><div class="device-title">Profile</div><span class="muted small-text">Sets your targets, zones, speed and pacing</span></div>
+    <div class="pf-grid">
+        <label class="pf-card"><span class="pf-ic pf-bolt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg></span><span class="pf-body"><span class="pf-k">FTP</span><span class="pf-in"><input id="ftp" type="number" inputmode="numeric" min="50" max="600"> W</span><span class="pf-hint" id="pf-ftp-hint"></span></span></label>
+        <label class="pf-card"><span class="pf-ic pf-heart"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.3 3 4.5 6.6 4.5c2 0 3.5 1.1 4.4 2.6.9-1.5 2.4-2.6 4.4-2.6 3.6 0 5.7 3.8 4.2 7.2C19.5 16.4 12 21 12 21z"/></svg></span><span class="pf-body"><span class="pf-k">Threshold HR</span><span class="pf-in"><input id="lthr" type="number" inputmode="numeric" min="100" max="220" placeholder="–"> bpm</span></span></label>
+        <label class="pf-card"><span class="pf-ic pf-pulse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h4l2-5 4 10 3-7 2 2h5"/></svg></span><span class="pf-body"><span class="pf-k">Max HR</span><span class="pf-in"><input id="maxhr" type="number" inputmode="numeric" min="120" max="230" placeholder="–"> bpm</span></span></label>
+        <label class="pf-card"><span class="pf-ic pf-scale"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14l2 16H3L5 4zm7 3a4 4 0 0 0-4 4h2a2 2 0 0 1 4 0h2a4 4 0 0 0-4-4z"/></svg></span><span class="pf-body"><span class="pf-k">Weight</span><span class="pf-in"><input id="weight" type="number" inputmode="decimal" min="30" max="440" placeholder="–"> <span id="weight-unit">lb</span></span><span class="pf-hint" id="pf-wkg"></span></span></label>
+        <label class="pf-card"><span class="pf-ic pf-ruler"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17 17 3l4 4L7 21l-4-4zm4-2 2 2m1-5 2 2m1-5 2 2"/></svg></span><span class="pf-body"><span class="pf-k">Units</span><span class="pf-in"><select id="units"><option value="mi">miles, mph, feet</option><option value="km">km, km/h, meters</option></select></span></span></label>
+        <label class="pf-card"><span class="pf-ic pf-gauge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14l4-5M3 15a9 9 0 1 1 18 0"/></svg></span><span class="pf-body"><span class="pf-k">Power display</span><span class="pf-in"><select id="smooth"><option value="0">Instant</option><option value="3">3 s average</option><option value="5">5 s average</option></select></span></span></label>
+        <label class="pf-card"><span class="pf-ic pf-sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4V9zm12 0a4 4 0 0 1 0 6m2-9a8 8 0 0 1 0 12"/></svg></span><span class="pf-body"><span class="pf-k">Audio cues</span><span class="pf-in"><input id="audio-cues" type="checkbox" class="pf-switch"> <span class="muted small-text">beeps and spoken steps</span></span></span></label>
+    </div>
+    <div class="pf-zones">
+      <div><div class="pf-zk">Power zones</div><div class="pf-zone-row" id="pf-power-zones"></div></div>
+      <div><div class="pf-zk">Heart rate zones</div><div class="pf-zone-row" id="pf-hr-zones"></div><div id="zones-text" class="muted small-text"></div></div>
+    </div>
+  </section>
+  <section class="panel" id="aero-panel">
+    <div class="picker-head"><div class="device-title">Outdoor speed</div><span class="muted small-text">Your CdA numbers turn trainer watts into flat-road speed for each position, shown live in workouts and in the ride summary</span></div>
+    <div class="pf-grid">
+        <label class="pf-card"><span class="pf-ic pf-aero">🏊</span><span class="pf-body"><span class="pf-k">Tri position CdA</span><span class="pf-in"><input id="aero-tri" type="number" inputmode="decimal" step="0.001" min="0.12" max="0.6" placeholder="e.g. 0.240"> m²</span><span class="pf-hint">aero bars, race helmet</span></span></label>
+        <label class="pf-card"><span class="pf-ic pf-aero">🚴</span><span class="pf-body"><span class="pf-k">Road position CdA</span><span class="pf-in"><input id="aero-road" type="number" inputmode="decimal" step="0.001" min="0.15" max="0.7" placeholder="e.g. 0.320"> m²</span><span class="pf-hint">hands on the hoods</span></span></label>
+        <label class="pf-card"><span class="pf-ic pf-aero">🚲</span><span class="pf-body"><span class="pf-k">Bike weight</span><span class="pf-in"><input id="aero-bike" type="number" inputmode="decimal" step="0.1" min="3" max="66"> <span id="aero-bike-unit">lb</span></span><span class="pf-hint">with bottles and shoes; added to your weight</span></span></label>
+        <label class="pf-card"><span class="pf-ic pf-aero">🛞</span><span class="pf-body"><span class="pf-k">Rolling resistance (Crr)</span><span class="pf-in"><input id="aero-crr" type="number" inputmode="decimal" step="0.0005" min="0.0015" max="0.015"></span><span class="pf-hint">0.003 race tyres · 0.004 good road · 0.005 rough</span></span></label>
+        <label class="pf-card"><span class="pf-ic pf-aero">🌡️</span><span class="pf-body"><span class="pf-k">Air temperature</span><span class="pf-in"><input id="aero-temp" type="number" inputmode="decimal" step="1"> <span id="aero-temp-unit">°F</span></span><span class="pf-hint" id="aero-rho"></span></span></label>
+        <label class="pf-card"><span class="pf-ic pf-aero">⛰️</span><span class="pf-body"><span class="pf-k">Road elevation</span><span class="pf-in"><input id="aero-elev" type="number" inputmode="numeric" step="10"> <span id="aero-elev-unit">ft</span></span><span class="pf-hint">thinner air up high is faster</span></span></label>
+        <label class="pf-card"><span class="pf-ic pf-aero">⚙️</span><span class="pf-body"><span class="pf-k">Indoor speed uses</span><span class="pf-in"><select id="aero-ride"><option value="default">Standard (CdA 0.32)</option><option value="tri">Tri position</option><option value="road">Road position</option></select></span><span class="pf-hint">the speed and distance shown while you ride</span></span></label>
+    </div>
+    <div id="aero-table"></div>
+  </section>
+  <section class="panel" id="kit-panel">
+    <div class="picker-head"><div class="device-title">Bike and kit</div><span class="muted small-text">How you look in the World. Your jersey uses your rider colour.</span></div>
+    <div class="kit-wrap">
+      <canvas id="kit-preview" class="kit-preview" aria-label="Your rider"></canvas>
+      <div class="kit-rows" id="kit-rows"></div>
+    </div>
+  </section>
+  <section class="panel" id="riders">
+    <div class="picker-head">
+      <div class="device-title">Riders</div>
+      <span class="muted small-text">Each rider has their own settings, workouts, rides and progress. Courses are shared.</span>
+    </div>
+    <ul id="rider-list" class="rider-list"></ul>
+    <div class="row-gap rider-add">
+      <input id="rider-name" type="text" maxlength="30" placeholder="New rider's name" autocomplete="off">
+      <button id="rider-add" class="secondary">Add rider</button>
+    </div>
+    <div id="rider-msg" class="muted small-text"></div>
+  </section>
+  </div>
+
+  <div class="tab" id="tab-progress">
+  <section class="panel" id="progress">
+    <div class="picker-head">
+      <div class="device-title">Training load</div>
+      <span class="muted small-text">from the TSS of your rides (recorded or imported)</span>
+    </div>
+    <div class="pg-tiles">
+      <div class="pg-tile"><span class="pg-v" id="pg-ctl">–</span><span class="pg-k">Fitness (CTL)</span></div>
+      <div class="pg-tile"><span class="pg-v" id="pg-atl">–</span><span class="pg-k">Fatigue (ATL)</span></div>
+      <div class="pg-tile"><span class="pg-v" id="pg-tsb">–</span><span class="pg-k">Form (TSB) <span id="pg-form"></span></span></div>
+      <div class="pg-tile"><span class="pg-v" id="pg-week">–</span><span class="pg-k">TSS this week</span></div>
+      <div class="pg-tile"><span class="pg-v" id="pg-hours">–</span><span class="pg-k">Hours this week</span></div>
+    </div>
+    <div class="muted small-text pg-legend"><span class="legend-ctl">━ fitness</span> <span class="legend-atl">━ fatigue</span> <span class="legend-tsb">▮ form</span> · last 90 days</div>
+    <canvas id="pg-load" class="pg-chart"></canvas>
+    <div class="muted small-text">Weekly TSS · last 12 weeks</div>
+    <canvas id="pg-weekly" class="pg-chart"></canvas>
+  </section>
+  <section class="panel" id="bests">
+    <div class="picker-head"><div class="device-title">Power bests</div><span class="muted small-text">all time · last 6 weeks</span></div>
+    <table class="pg-bests"><thead><tr><th></th><th>All time</th><th>Last 6 weeks</th></tr></thead><tbody id="pg-bests"></tbody></table>
+    <div class="muted small-text pg-legend"><span class="legend-ctl">━ last 6 weeks</span> <span class="legend-all">━ all time</span> <span class="legend-cp">┅ critical power model</span></div>
+    <canvas id="pg-curve" class="pg-chart"></canvas>
+  </section>
+  <section class="panel" id="pp-panel">
+    <div class="picker-head">
+      <div class="device-title">Power profile</div>
+      <div class="row-gap">
+      <label class="muted small-text row-gap">Look back <select id="pp-lookback"></select></label>
+      <label class="muted small-text row-gap">Compare with <select id="pp-ref"><option value="m">men</option><option value="f">women</option></select></label>
+      </div>
+    </div>
+    <div class="muted small-text">Your best 5 s, 1 min, 5 min and threshold from <span id="pp-window">the last 90 days</span>, scored 0 to 100 in W/kg against Coggan's power profile table.</div>
+    <div id="pp-bars" class="pp-bars"></div>
+    <div id="pp-summary" class="pp-summary"></div>
+  </section>
+  <section class="panel" id="ftp-panel">
+    <div class="picker-head"><div class="device-title">FTP</div><span class="muted small-text" id="pg-ftp-now"></span></div>
+    <div id="pg-ftp-est" class="small-text"></div>
+    <canvas id="pg-ftp" class="pg-chart small"></canvas>
+  </section>
+  <section class="panel" id="pg-drift-panel">
+    <div class="picker-head"><div class="device-title">Aerobic endurance (HR drift)</div><span class="muted small-text">long steady rides with heart rate</span></div>
+    <div id="pg-drift-note" class="muted small-text"></div>
+    <div class="table-wrap"><table class="laps" id="pg-drift"></table></div>
+  </section>
+  <section class="panel" id="history">
+    <div class="picker-head">
+      <div class="device-title">Ride history</div>
+      <span class="row-gap history-tools">
+        <select id="history-filter" aria-label="Which rides">
+          <option value="all">All rides</option>
+          <option value="intentio">Intentio rides</option>
+          <option value="garmin">Imported from Garmin</option>
+        </select>
+        <button id="history-import" class="secondary">Import Garmin history</button>
+        <a class="muted small-link" href="https://connect.garmin.com/modern/import-data" target="_blank" rel="noopener">Garmin Connect import page ↗</a>
+      </span>
+    </div>
+    <div id="garmin-import" class="garmin-import" hidden>
+      <div class="picker-head">
+        <div class="device-title">Import your Garmin history</div>
+        <button id="gi-close" class="secondary">Close</button>
+      </div>
+      <ol class="gi-steps small-text">
+        <li>On the Garmin website, open <a href="https://www.garmin.com/account/datamanagement/exportdata/" target="_blank" rel="noopener">Account › Data Management › Export Your Data ↗</a> and tap <b>Request Data Export</b>.</li>
+        <li>Garmin emails you a download link, usually within a few hours. Save the zip to Files.</li>
+        <li>Pick that zip here. Intentio reads it a piece at a time, so even a huge export is fine. You can also pick single .fit files.</li>
+      </ol>
+      <p class="muted small-text">Only bike rides are imported, including the bike leg of triathlons. Rides you recorded in Intentio and duplicate recordings (say Zwift and your watch on the same ride) are skipped. Your power curve, bests, power profile, FTP detection and training load all use the imported rides.</p>
+      <label class="check"><input type="checkbox" id="gi-nopower" checked> Include rides without a power meter (they count toward training load, from heart rate)</label>
+      <label class="check"><input type="checkbox" id="gi-streams" checked> Keep second-by-second data on this device for ride graphs and re-riding routes (summaries sync to your other devices either way)</label>
+      <div class="row-gap">
+        <button id="gi-pick">Choose Garmin export or .fit files</button>
+        <button id="gi-stop" class="secondary" hidden>Stop</button>
+        <button id="gi-remove" class="secondary" hidden>Remove imported rides</button>
+      </div>
+      <input id="gi-file" type="file" accept=".zip,.fit,.gz,.json,application/zip" multiple hidden>
+      <div id="gi-progress" class="gi-progress" hidden><span id="gi-bar"></span></div>
+      <div id="gi-msg" class="muted small-text" aria-live="polite"></div>
+      <div id="gi-count" class="muted small-text"></div>
+    </div>
+    <div id="hr-progress" class="muted small-text"></div>
+    <ul id="ride-list" class="ride-list"></ul>
+    <div id="ride-empty" class="muted">No rides yet. Finish a workout and it will show up here.</div>
+  </section>
+  </div>
+
+  <script type="module" src="js/app.js?v=1796906890"></script>
+  <div class="confirm-sheet share-sheet" id="share-sheet" hidden role="dialog" aria-modal="true" aria-label="Ride image">
+    <div class="confirm-card share-card">
+      <img id="share-img" class="share-img" alt="Ride summary image">
+      <div class="muted small-text">On iPad: press and hold the picture to save it to Photos, then post it with your ride on Strava.</div>
+      <div class="confirm-actions">
+        <button id="share-close" class="secondary">Close</button>
+        <a id="share-save" class="button-like" download>Save</a>
+        <button id="share-go">Share…</button>
+      </div>
+    </div>
+  </div>
+  <div class="confirm-sheet" id="confirm-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="confirm-card">
+      <div class="device-title" id="confirm-title">End this ride?</div>
+      <div class="muted" id="confirm-text"></div>
+      <div class="confirm-actions">
+        <button id="confirm-no" class="secondary">Keep riding</button>
+        <button id="confirm-yes" class="danger">End ride</button>
+      </div>
+    </div>
+  </div>
+<div id="cal-toast" class="cal-toast" hidden>
+  <div id="cal-text"></div>
+  <span class="row-gap">
+    <button id="cal-go">Calibrate now</button>
+    <button id="cal-done" hidden>Done it</button>
+    <button id="cal-later" class="secondary">In 10 min</button>
+    <button id="cal-skip" class="secondary">Not today</button>
+    <button id="cal-ok" class="secondary" hidden>Close</button>
+  </span>
+</div>
+</body>
+</html>
