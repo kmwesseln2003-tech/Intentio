@@ -2,12 +2,12 @@
 // Intentio rides, decides which ones are new, and packs the second-by-second
 // data compactly. The browser side (reading the export zip, saving) is in
 // garminimport.js. Unit tested.
-import { fromFitTime } from './fitdecode.js?v=1796908651';
-import { summarize } from './rides.js?v=1796908651';
-import { powerBests } from './progress.js?v=1796908651';
-import { CURVE } from './ftpdetect.js?v=1796908651';
-import { hrZoneRanges, timeInZones, hrEfficiency, effectiveLthr } from './zones.js?v=1796908651';
-import { hrDrift } from './drift.js?v=1796908651';
+import { fromFitTime } from './fitdecode.js?v=1796909026';
+import { summarize } from './rides.js?v=1796909026';
+import { powerBests } from './progress.js?v=1796909026';
+import { CURVE } from './ftpdetect.js?v=1796909026';
+import { hrZoneRanges, timeInZones, hrEfficiency, effectiveLthr } from './zones.js?v=1796909026';
+import { hrDrift } from './drift.js?v=1796909026';
 
 const SPORT_CYCLING = 2;
 // sub_sport values (FIT profile)

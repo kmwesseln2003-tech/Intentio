@@ -1,6 +1,8 @@
 // Course racing helpers: climb detection, pacing targets, finish-time
 // prediction, and ghost riders from earlier rides. Pure functions, no DOM.
 
+import { G, ROAD } from './speed.js?v=1796909026';
+
 // ---- Climbs ----
 
 // Grade (%) at step i, measured over ±halfSteps.
@@ -98,15 +100,15 @@ export function pacingWatts(base, grade) {
   return Math.round(base * f);
 }
 
-const G = 9.81;
 /**
- * Steady speed (m/s) for a power on a grade. Physics: rolling resistance,
- * gravity and air drag, 3% drivetrain loss. mass = rider + bike in kg.
+ * Steady speed (m/s) for a power on a grade. Same physics as the live virtual
+ * speed (speed.js): rolling resistance, gravity and air drag, with trainer
+ * (hub) watts, so no drivetrain loss. mass = rider + bike in kg.
  */
-export function speedForPower(watts, grade, { mass = 85, cda = 0.3, crr = 0.004, rho = 1.2, maxKmh = 80 } = {}) {
+export function speedForPower(watts, grade, { mass = 85, cda = ROAD.cda, crr = ROAD.crr, rho = ROAD.rho, maxKmh = 80 } = {}) {
   const theta = Math.atan(grade / 100);
   const resist = mass * G * (Math.sin(theta) + crr * Math.cos(theta));
-  const p = Math.max(0, watts) * 0.97;
+  const p = Math.max(0, watts || 0);
   const power = (v) => v * resist + 0.5 * rho * cda * v ** 3;
   let lo = 0, hi = maxKmh / 3.6;
   if (power(hi) <= p) return hi;
@@ -120,10 +122,13 @@ export function speedForPower(watts, grade, { mass = 85, cda = 0.3, crr = 0.004,
 
 /**
  * Predicted time (s) to ride the course from distance `from`, pacing at `base`
- * watts with pacingWatts(). Grades are scaled by `difficulty` (trainer
- * difficulty setting). Works in 100 m pieces.
+ * watts with pacingWatts(). The pacing plan sees grades scaled by `difficulty`
+ * (as the ride does), but speed always comes from the real road grade, like the
+ * live virtual speed. `road` = { cda, crr, rho } (aero.js virtualRoad());
+ * rhoAt(elevationM), if given, sets the air density for each piece's altitude.
+ * Works in 100 m pieces.
  */
-export function predictTime(course, base, { from = 0, difficulty = 1, mass = 85 } = {}) {
+export function predictTime(course, base, { from = 0, difficulty = 1, mass = 85, road = {}, rhoAt = null } = {}) {
   const piece = 100;
   let t = 0;
   for (let d = from; d < course.distance; d += piece) {
@@ -131,8 +136,9 @@ export function predictTime(course, base, { from = 0, difficulty = 1, mass = 85 
     const i0 = Math.min(course.ele.length - 1, Math.floor(d / course.step));
     const i1 = Math.min(course.ele.length - 1, Math.floor((d + len) / course.step));
     const grade = i1 > i0 ? ((course.ele[i1] - course.ele[i0]) / ((i1 - i0) * course.step)) * 100 : 0;
-    const g = grade * difficulty;
-    t += len / speedForPower(pacingWatts(base, g), g, { mass });
+    const watts = pacingWatts(base, grade * difficulty);
+    const rho = rhoAt ? rhoAt(course.ele[i0]) : road.rho;
+    t += len / speedForPower(watts, grade, { ...road, rho, mass });
   }
   return t;
 }

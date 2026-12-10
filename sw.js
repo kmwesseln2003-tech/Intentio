@@ -1,7 +1,7 @@
 // Offline support: keep the app's own files cached. Serve from cache right
 // away and refresh the cache in the background, so a new version shows up
 // on the next launch even without bumping VERSION.
-const VERSION = 'intentio-1796908651';
+const VERSION = 'intentio-1796909026';
 // The live app and the test app (/test-app/) share one site, so each keeps its own
 // caches and only clears its own old ones.
 const TEST = self.registration.scope.includes('/test-app/');

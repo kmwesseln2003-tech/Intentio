@@ -1,21 +1,22 @@
 // Courses: GPX import, course list in Setup, and the course ride screen.
-import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt, DESCENTS, DESCENT_DEFAULT } from './course.js?v=1796908651';
-import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796908651';
-import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize, savePhotos } from './rides.js?v=1796908651';
-import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796908651';
-import { formatTime } from './workouts.js?v=1796908651';
-import { showEnergy, confirmEnd } from './ui.js?v=1796908651';
-import { saveCheckpoint, clearCheckpoint, saveCheckpointCourse, loadCheckpointCourse } from './recovery.js?v=1796908651';
-import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796908651';
-import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796908651';
-import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796908651';
-import { unlock, say, beep } from './audio.js?v=1796908651';
-import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796908651';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796908651';
-import { setupHud } from './hud.js?v=1796908651';
-import { loadKit } from './kit.js?v=1796908651';
-import { courseSegments, segmentBoard, liveGap, segmentTime, segmentResult } from './segments.js?v=1796908651';
-import { createMomentTracker } from './moments.js?v=1796908651';
+import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt, DESCENTS, DESCENT_DEFAULT } from './course.js?v=1796909026';
+import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796909026';
+import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize, savePhotos } from './rides.js?v=1796909026';
+import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796909026';
+import { formatTime } from './workouts.js?v=1796909026';
+import { showEnergy, confirmEnd } from './ui.js?v=1796909026';
+import { saveCheckpoint, clearCheckpoint, saveCheckpointCourse, loadCheckpointCourse } from './recovery.js?v=1796909026';
+import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796909026';
+import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796909026';
+import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796909026';
+import { unlock, say, beep } from './audio.js?v=1796909026';
+import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796909026';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796909026';
+import { setupHud } from './hud.js?v=1796909026';
+import { loadKit } from './kit.js?v=1796909026';
+import { courseSegments, segmentBoard, liveGap, segmentTime, segmentResult } from './segments.js?v=1796909026';
+import { createMomentTracker } from './moments.js?v=1796909026';
+import { loadAero, virtualRoad, airDensity } from './aero.js?v=1796909026';
 
 const $ = (id) => document.getElementById(id);
 const OPTS_KEY = 'intentio.courseOptions';
@@ -82,6 +83,8 @@ export function setupCourses(deps) {
     saveOpts(); renderOptions();
   });
 
+  // Your CdA / tyres for predictions, with the air density at each point's altitude.
+  const courseAir = () => { const a = loadAero(); return { road: virtualRoad(a), rhoAt: (e) => airDensity(a.tempC, e) }; };
   // "· 7 climbs · about 3:05 at 180 W" for the course list.
   const hm = (sec) => { const m = Math.round(sec / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
   const extrasCache = new Map();
@@ -92,7 +95,7 @@ export function setupCourses(deps) {
     const key = `${c.id}|${watts}|${p.weight}|${opts.difficulty}`;
     if (!extrasCache.has(key)) {
       const n = detectClimbs(c).length;
-      const t = predictTime(c, watts, { mass: systemMass(p), difficulty: 1 });
+      const t = predictTime(c, watts, { mass: systemMass(p), difficulty: opts.difficulty, ...courseAir() });
       extrasCache.set(key, ` · ${n} climb${n === 1 ? '' : 's'} · about ${hm(t)} at ${watts} W`);
     }
     return extrasCache.get(key);
@@ -479,7 +482,7 @@ export function setupCourses(deps) {
       const p = loadProfile();
       const avg = run.samples.slice(-120).reduce((a, x) => a + (x.power ?? 0), 0) / Math.max(1, Math.min(120, run.samples.length));
       const watts = run.pace ?? (avg > 50 ? avg : p.ftp * 0.7);
-      finishEta = run.elapsed + predictTime(course, watts, { from: run.distance, difficulty: run.difficulty, mass: systemMass(p) });
+      finishEta = run.elapsed + predictTime(course, watts, { from: run.distance, difficulty: run.difficulty, mass: systemMass(p), ...courseAir() });
     }
     parts.push(`Finish ≈ ${clock(finishEta)}`);
     let ghostText = '';
@@ -502,7 +505,7 @@ export function setupCourses(deps) {
   function render() {
     const units = loadProfile().units;
     showEnergy(run.samples);
-    deps.setGrade?.(run.grade); // virtual speed follows the real road grade
+    deps.setGrade?.(run.grade, run.altitude); // virtual speed follows the real road grade (and its altitude, for air density)
     const g = run.mode === 'sim' ? run.trainerGrade : run.effectiveGrade;
     $('cp-grade').textContent = `${g.toFixed(1)}%`;
     $('cp-grade').style.color = gradeColor(g);

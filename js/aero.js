@@ -3,9 +3,11 @@
 // position (say tri bars and hoods). Per rider, synced like other settings.
 //
 // Same physics as the rest of the app (race.js speedForPower): rolling
-// resistance + air drag, 3% drivetrain loss, steady state.
-import { store } from './users.js?v=1796908651';
-import { speedForPower } from './race.js?v=1796908651';
+// resistance + air drag, steady state. Trainer watts are measured at the hub,
+// after the chain, so no drivetrain loss is taken off.
+import { store } from './users.js?v=1796909026';
+import { speedForPower } from './race.js?v=1796909026';
+import { ROAD } from './speed.js?v=1796909026';
 
 const KEY = 'intentio.aero';
 
@@ -68,7 +70,18 @@ export function splitTime(km, watts, cda, aero, riderKg) {
 }
 
 // Settings for the indoor virtual speed (speed.js): the CdA you picked to ride in, plus your road conditions.
-export function virtualRoad(aero = loadAero()) {
+// elevM: the altitude you're riding at right now (a course), else your road's altitude
+// setting. Thin air up high matters: at 2000 m drag is ~20% lower than at sea level.
+export function virtualRoad(aero = loadAero(), elevM = null) {
   const cda = aero.rideCda !== 'default' ? aero[aero.rideCda] : null;
-  return { cda: cda ?? undefined, crr: aero.crr, rho: airDensity(aero.tempC, aero.elevM) };
+  return { cda: cda ?? undefined, crr: aero.crr, rho: airDensity(aero.tempC, Number.isFinite(elevM) ? elevM : aero.elevM) };
+}
+
+// What a trainer in simulation mode is told about the road besides the grade, so
+// the resistance you feel matches the virtual speed: FTMS (like ANT+ FE-C) takes
+// the rolling resistance coefficient and a wind resistance coefficient
+// Cw = CdA × air density in kg/m (the trainer applies ½·Cw·v²).
+export function trainerRoad(road = virtualRoad()) {
+  const cda = road.cda ?? ROAD.cda;
+  return { crr: road.crr ?? ROAD.crr, cw: cda * (road.rho ?? ROAD.rho) };
 }

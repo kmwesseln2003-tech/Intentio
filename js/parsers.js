@@ -83,3 +83,48 @@ export const WHEEL_CIRCUMFERENCE_M = 2.105; // 700x25c
 export function wheelRpmToKmh(rpm, circumference = WHEEL_CIRCUMFERENCE_M) {
   return (rpm * circumference * 60) / 1000;
 }
+
+// Power arrives as instantaneous readings, one to four a second depending on the
+// trainer. A ride records one sample a second; taking whatever single reading
+// came last would skip the others (and a reading late in the second counts for
+// the whole of it). PowerLog keeps a few seconds of readings and gives the
+// time-weighted mean over the last `windowMs`: each reading holds until the
+// next one, the way power meters and head units average.
+export class PowerLog {
+  constructor({ keepMs = 5000, staleMs = 3000 } = {}) {
+    Object.assign(this, { keepMs, staleMs });
+    this.log = []; // [{ at, power }], oldest first
+  }
+  add(power, at = Date.now()) {
+    this.log.push({ at, power });
+    while (this.log.length > 2 && at - this.log[1].at > this.keepMs) this.log.shift();
+  }
+  clear() { this.log = []; }
+  mean(now = Date.now(), windowMs = 1000) {
+    const n = this.log.length;
+    if (!n) return undefined;
+    const last = this.log[n - 1];
+    // Nothing new for a while (dropout): keep showing the last reading, as before.
+    if (now - last.at > this.staleMs) return last.power;
+    const from = now - windowMs;
+    let sum = 0, span = 0;
+    for (let i = 0; i < n; i++) {
+      const a = Math.max(from, this.log[i].at);
+      const b = i + 1 < n ? Math.min(now, this.log[i + 1].at) : now;
+      if (b > a) { sum += this.log[i].power * (b - a); span += b - a; }
+    }
+    return span > 0 ? sum / span : last.power;
+  }
+}
+
+// Drop readings no real rider makes: negative watts (some trainers report a
+// little when you back-pedal or coast) count as 0, and Bluetooth glitches far
+// beyond any human output are ignored. Returns the clean value or undefined.
+export function cleanPower(p, max = 3000) {
+  if (!Number.isFinite(p) || p > max) return undefined;
+  return Math.max(0, p);
+}
+export function cleanCadence(c, max = 250) {
+  if (!Number.isFinite(c) || c > max) return undefined;
+  return Math.max(0, c);
+}

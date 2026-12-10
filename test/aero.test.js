@@ -24,7 +24,7 @@ test('flat speed: lower CdA is faster, more watts is faster', () => {
 test('flat speed: power balances drag + rolling at that speed', () => {
   const kmh = flatSpeed(220, 0.26, A, 70), v = kmh / 3.6;
   const rho = airDensity(A.tempC, A.elevM);
-  const need = (v * (70 + A.bikeKg) * 9.81 * A.crr + 0.5 * rho * 0.26 * v ** 3) / 0.97;
+  const need = v * (70 + A.bikeKg) * 9.80665 * A.crr + 0.5 * rho * 0.26 * v ** 3; // trainer (hub) watts: no drivetrain loss
   assert.ok(Math.abs(need - 220) < 0.5, `need ${need}`);
 });
 

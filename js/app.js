@@ -1,31 +1,32 @@
-import { TEST } from './env.js?v=1796908651'; // must stay first: sets up test-app storage before anything reads it
-import { setupSync } from './sync.js?v=1796908651'; // first: it watches settings changes from the start
-import { setupTestMode } from './testmode.js?v=1796908651';
-import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796908651';
-import { clampTarget } from './control.js?v=1796908651';
-import { setupPlayer, rideFromCheckpoint } from './player.js?v=1796908651';
-import { renderProgress } from './progressview.js?v=1796908651';
-import { setupBackup } from './backup.js?v=1796908651';
-import { renderHistory, exportFit } from './history.js?v=1796908651';
-import { hrZone, HR_ZONES } from './zones.js?v=1796908651';
-import { VirtualBike } from './speed.js?v=1796908651';
-import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG, systemMass } from './profile.js?v=1796908651';
-import { drawLive, zoneColor } from './chart.js?v=1796908651';
-import { setupCourses } from './courses.js?v=1796908651';
-import { showRideDetail, hideRideDetail } from './detail.js?v=1796908651';
-import { store, currentUser } from './users.js?v=1796908651';
-import { loadCheckpoint, clearCheckpoint, checkpointNow } from './recovery.js?v=1796908651';
-import { saveRide, saveCourse } from './rides.js?v=1796908651';
-import { setupGarminImport } from './garminimport.js?v=1796908651';
-import { trackPoints } from './garmin.js?v=1796908651';
-import { buildCourse } from './course.js?v=1796908651';
-import { formatTime } from './workouts.js?v=1796908651';
-import { animateNumber, showEnergy, confirmEnd } from './ui.js?v=1796908651';
-import { setupRiders } from './riders.js?v=1796908651';
-import { setupAeroSettings } from './aeroview.js?v=1796908651';
-import { virtualRoad } from './aero.js?v=1796908651';
-import { GFX, GFX_KEY, GFX_FPS_KEY } from './worldview.js?v=1796908651';
-import { lastCalibration, recordCalibration, remindEvery, setRemindEvery, calibrationDue, WarmTracker, agoText, EVERY_OPTIONS } from './calibration.js?v=1796908651';
+import { TEST } from './env.js?v=1796909026'; // must stay first: sets up test-app storage before anything reads it
+import { setupSync } from './sync.js?v=1796909026'; // first: it watches settings changes from the start
+import { setupTestMode } from './testmode.js?v=1796909026';
+import { Trainer, HeartRateMonitor, bluetoothAvailable, describeError, SERVICES } from './devices.js?v=1796909026';
+import { clampTarget } from './control.js?v=1796909026';
+import { setupPlayer, rideFromCheckpoint } from './player.js?v=1796909026';
+import { renderProgress } from './progressview.js?v=1796909026';
+import { setupBackup } from './backup.js?v=1796909026';
+import { renderHistory, exportFit } from './history.js?v=1796909026';
+import { hrZone, HR_ZONES } from './zones.js?v=1796909026';
+import { VirtualBike } from './speed.js?v=1796909026';
+import { PowerLog, cleanPower, cleanCadence } from './parsers.js?v=1796909026';
+import { loadProfile, saveProfile, speedText, speedUnit, LB_PER_KG, systemMass } from './profile.js?v=1796909026';
+import { drawLive, zoneColor } from './chart.js?v=1796909026';
+import { setupCourses } from './courses.js?v=1796909026';
+import { showRideDetail, hideRideDetail } from './detail.js?v=1796909026';
+import { store, currentUser } from './users.js?v=1796909026';
+import { loadCheckpoint, clearCheckpoint, checkpointNow } from './recovery.js?v=1796909026';
+import { saveRide, saveCourse } from './rides.js?v=1796909026';
+import { setupGarminImport } from './garminimport.js?v=1796909026';
+import { trackPoints } from './garmin.js?v=1796909026';
+import { buildCourse } from './course.js?v=1796909026';
+import { formatTime } from './workouts.js?v=1796909026';
+import { animateNumber, showEnergy, confirmEnd } from './ui.js?v=1796909026';
+import { setupRiders } from './riders.js?v=1796909026';
+import { setupAeroSettings } from './aeroview.js?v=1796909026';
+import { virtualRoad, trainerRoad, loadAero } from './aero.js?v=1796909026';
+import { GFX, GFX_KEY, GFX_FPS_KEY } from './worldview.js?v=1796909026';
+import { lastCalibration, recordCalibration, remindEvery, setRemindEvery, calibrationDue, WarmTracker, agoText, EVERY_OPTIONS } from './calibration.js?v=1796909026';
 
 let profile = loadProfile();
 let lowCadenceSince = null;
@@ -63,14 +64,33 @@ function colourPower(p) {
 // speed.js), on the flat or on the course / free-ride grade. The trainer's own
 // flywheel speed is only used when there's no power.
 const bike = new VirtualBike();
-let road = virtualRoad(); // your CdA / tyres / air, if you picked a position for indoor speed
-window.addEventListener('intentio:aero', () => { road = virtualRoad(); });
-let roadGrade = 0, lastPowerAt = 0;
+// Your CdA / tyres / air, if you picked a position for indoor speed. On a course the
+// air density follows the course's altitude (thinner air up a mountain pass).
+let roadGrade = 0, roadElev = null, lastPowerAt = 0;
+let road = virtualRoad();
+function updateRoad() {
+  road = virtualRoad(loadAero(), roadElev);
+  // The trainer's simulation gets the same tyres and aero, so the resistance you
+  // feel matches the speed you see (takes effect with the next grade sent).
+  erg.trainer?.setRoad?.(trainerRoad(road));
+}
+window.addEventListener('intentio:aero', updateRoad);
+// Time-weighted power over the last second: what each 1 s ride sample records.
+const powerLog = new PowerLog();
 function show(data) {
+  if (data.power !== undefined) {
+    const p = cleanPower(data.power);
+    if (p === undefined) { data = { ...data }; delete data.power; } else data = { ...data, power: p };
+  }
+  if (data.cadence !== undefined) {
+    const c = cleanCadence(data.cadence);
+    if (c === undefined) { data = { ...data }; delete data.cadence; } else data = { ...data, cadence: c };
+  }
   if (data.power !== undefined) {
     const now = Date.now();
     const dt = lastPowerAt ? Math.min(5, (now - lastPowerAt) / 1000) : 0;
     lastPowerAt = now;
+    powerLog.add(data.power, now);
     data = { ...data, speed: bike.update(data.power, dt, { grade: roadGrade, mass: systemMass(profile), ...road }) };
   } else if (data.speed !== undefined && Date.now() - lastPowerAt < 5000) {
     data = { ...data }; delete data.speed; // power is flowing: keep the virtual speed
@@ -110,7 +130,7 @@ function statusHandler(kind) {
     btn.classList.toggle('secondary', btn.textContent === 'Disconnect');
     btn.disabled = state === 'connecting';
     if (state === 'disconnected' && kind === 'hr') { animateNumber($('heartRate'), '--'); delete latest.heartRate; }
-    if (state === 'disconnected' && kind === 'trainer') { ['power', 'cadence', 'speed'].forEach((k) => { animateNumber($(k), '--'); delete latest[k]; }); bike.reset(); lastPowerAt = 0; }
+    if (state === 'disconnected' && kind === 'trainer') { ['power', 'cadence', 'speed'].forEach((k) => { animateNumber($(k), '--'); delete latest[k]; }); bike.reset(); powerLog.clear(); lastPowerAt = 0; }
   };
 }
 
@@ -205,6 +225,7 @@ function sendTarget() {
 
 function wireErg(trainer) {
   erg.trainer = trainer;
+  trainer.setRoad?.(trainerRoad(road));
   $('erg-toggle').addEventListener('click', () => {
     erg.on = !erg.on;
     renderErg();
@@ -364,17 +385,27 @@ if (demo) {
 
 // ---- Workouts ----
 const activeTrainer = () => erg.trainer;
+// What a ride records each second: the latest readings, with power averaged over
+// that second instead of whichever single reading arrived last.
+function reading() {
+  const r = { ...latest };
+  if (r.power !== undefined) {
+    const p = powerLog.mean(Date.now(), 1000);
+    if (p !== undefined) r.power = Math.round(p);
+  }
+  return r;
+}
 // A ride (workout, free ride, course or race) started or ended.
 function onRunChange(running) {
   document.body.classList.toggle('running', running);
-  if (!running) roadGrade = 0;
+  if (!running) { roadGrade = 0; if (roadElev !== null) { roadElev = null; updateRoad(); } }
   if (running) { erg.on = false; showTab('ride'); showEnergy([]); }
   $('kcal-tile').hidden = !running;
   currentTarget = null;
   renderErg();
 }
 const player = setupPlayer({
-  reading: () => ({ ...latest }),
+  reading,
   erg: {
     set: (w) => activeTrainer()?.setTargetPower(w),
     off: () => activeTrainer()?.ergOff(),
@@ -399,7 +430,7 @@ let returnTo = null; // tab to go back to after closing a ride summary opened fr
 $('rd-close').addEventListener('click', () => { hideRideDetail(); showTab(returnTo ?? 'setup'); returnTo = null; });
 
 const courses = setupCourses({
-  reading: () => ({ ...latest }),
+  reading,
   trainer: {
     set: (w) => activeTrainer()?.setTargetPower(w),
     setGrade: (g) => activeTrainer()?.setGrade(g),
@@ -407,7 +438,11 @@ const courses = setupCourses({
     canSimulate: () => !!activeTrainer()?.canSimulate,
   },
   onRunChange,
-  setGrade: (g) => { roadGrade = g; },
+  // Course rides also pass the altitude: the air gets thinner as you climb.
+  setGrade: (g, elev) => {
+    roadGrade = g;
+    if (Number.isFinite(elev) && (roadElev === null || Math.abs(elev - roadElev) >= 20)) { roadElev = elev; updateRoad(); }
+  },
   onTarget: (w) => { currentTarget = w; },
   keepScreenOn,
   onFinished: (ride, note, saved) => {

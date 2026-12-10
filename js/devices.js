@@ -2,12 +2,12 @@
 import {
   parseHeartRate, parseIndoorBikeData, parseCyclingPower,
   RevolutionTracker, wheelRpmToKmh,
-} from './parsers.js?v=1796908651';
+} from './parsers.js?v=1796909026';
 import {
   ftmsRequestControl, ftmsStart, ftmsFlatRoad, ftmsSetTargetPower, parseFtmsResponse,
   parsePowerRange, FTMS_OP, WAHOO_CONTROL_UUID, wahooUnlock, wahooSetErg,
   ftmsSpinDown, parseSpinDownResponse, parseMachineStatus, parseFeatures,
-} from './control.js?v=1796908651';
+} from './control.js?v=1796909026';
 
 // Full 128-bit UUID strings: the most widely accepted form (some browsers
 // reject the short numeric form).
@@ -113,6 +113,7 @@ export class Trainer extends BleDevice {
     this.control = null;        // 'FTMS' | 'Wahoo' | null
     this.target = null;         // watts currently requested, or null for off
     this.powerRange = { min: 0, max: 2000, step: 1 };
+    this.road = { crr: 0.004, cw: 0.51 }; // rolling / wind resistance sent with every grade (aero.js trainerRoad)
     this.queue = Promise.resolve();
   }
 
@@ -241,13 +242,18 @@ export class Trainer extends BleDevice {
 
   get canSimulate() { return this.control === 'FTMS'; }
 
+  // Your tyres and aero for simulation: takes effect with the next grade sent.
+  setRoad({ crr, cw }) {
+    if (Number.isFinite(crr) && Number.isFinite(cw)) this.road = { crr, cw };
+  }
+
   // Simulation (slope) mode: the trainer sets resistance from the grade and your speed.
   async setGrade(grade) {
     this.target = null;
     this.grade = grade;
     if (!this.canSimulate || !this.device?.gatt.connected) return;
     try {
-      await this.write(ftmsFlatRoad({ grade }));
+      await this.write(ftmsFlatRoad({ grade, ...this.road }));
     } catch (err) {
       this.onControl({ available: true, error: `Couldn't set grade: ${err.message}` });
     }
@@ -272,7 +278,7 @@ export class Trainer extends BleDevice {
     this.grade = null;
     if (!this.control || !this.device?.gatt.connected) return;
     try {
-      if (this.control === 'FTMS') await this.write(ftmsFlatRoad());
+      if (this.control === 'FTMS') await this.write(ftmsFlatRoad(this.road));
       else await this.write(wahooSetErg(this.powerRange.min || 50));
     } catch (err) {
       this.onControl({ available: true, error: `Couldn't turn ERG off: ${err.message}` });
