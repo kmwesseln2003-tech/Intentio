@@ -1,18 +1,18 @@
 // Post-ride summary screen: stats, power/HR graph, time in zones, lap table.
-import { drawLive } from './chart.js?v=1796819012';
-import { formatTime, kcalFromKj } from './workouts.js?v=1796819012';
-import { timeInPowerZones, lapStats, POWER_ZONES, getCourse, listRidesFull } from './rides.js?v=1796819012';
-import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796819012';
-import { distanceText, elevText } from './profile.js?v=1796819012';
-import { detectClimbs } from './race.js?v=1796819012';
-import { hrDrift } from './drift.js?v=1796819012';
-import { targetCompliance, climbEfforts } from './review.js?v=1796819012';
-import { createCourseView, hasCoordinates } from './courseview.js?v=1796819012';
-import { drawShareImage, shareFilename } from './shareimage.js?v=1796819012';
-import { courseSegments, segmentBoard, segmentResult, segmentTime } from './segments.js?v=1796819012';
-import { checkFtp, dismissFtp } from './progressview.js?v=1796819012';
-import { METHOD_LABEL } from './ftpdetect.js?v=1796819012';
-import { renderRideSpeeds } from './aeroview.js?v=1796819012';
+import { drawLive } from './chart.js?v=1796906890';
+import { formatTime, kcalFromKj } from './workouts.js?v=1796906890';
+import { timeInPowerZones, lapStats, POWER_ZONES, getCourse, listRidesFull } from './rides.js?v=1796906890';
+import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796906890';
+import { distanceText, elevText } from './profile.js?v=1796906890';
+import { detectClimbs } from './race.js?v=1796906890';
+import { hrDrift } from './drift.js?v=1796906890';
+import { targetCompliance, climbEfforts } from './review.js?v=1796906890';
+import { createCourseView, hasCoordinates } from './courseview.js?v=1796906890';
+import { drawShareImage, shareFilename } from './shareimage.js?v=1796906890';
+import { courseSegments, segmentBoard, segmentResult, segmentTime } from './segments.js?v=1796906890';
+import { checkFtp, dismissFtp } from './progressview.js?v=1796906890';
+import { METHOD_LABEL } from './ftpdetect.js?v=1796906890';
+import { renderRideSpeeds } from './aeroview.js?v=1796906890';
 
 const $ = (id) => document.getElementById(id);
 

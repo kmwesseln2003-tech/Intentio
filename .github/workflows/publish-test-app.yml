@@ -1,0 +1,59 @@
+# Publishes the `test` branch as the test app, next to the live app:
+#   live: https://kmwesseln2003-tech.github.io/Intentio/           (branch claude/project-thread-y0i9rb)
+#   test: https://kmwesseln2003-tech.github.io/Intentio/test-app/  (branch test)
+# GitHub Pages serves the live branch, so this copies the test branch's files into the
+# live branch's test-app/ folder. Nothing else on the live branch changes.
+name: Publish test app
+
+on:
+  push:
+    branches: [test]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-test-app
+  cancel-in-progress: false
+
+env:
+  LIVE_BRANCH: claude/project-thread-y0i9rb
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the test branch
+        uses: actions/checkout@v4
+        with:
+          path: test-src
+
+      - name: Check out the live branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.LIVE_BRANCH }}
+          path: live
+
+      - name: Copy the test app into test-app/
+        run: |
+          rsync -a --delete \
+            --exclude '/.git' --exclude '/.github' --exclude '/test-app/' --exclude '/test/' \
+            --exclude '/node_modules/' --exclude '/scripts/' --exclude '/package*.json' \
+            test-src/ live/test-app/
+          # Its own name on the home screen, so it isn't mixed up with the live app.
+          sed -i 's/"name": "Intentio"/"name": "Intentio Test"/; s/"short_name": "Intentio"/"short_name": "Intentio Test"/' live/test-app/manifest.webmanifest
+
+      - name: Commit and push to the live branch
+        working-directory: live
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A test-app
+          if git diff --cached --quiet; then echo "Test app already up to date"; exit 0; fi
+          git commit -m "Publish test app from test@${GITHUB_SHA::7}"
+          for i in 1 2 3; do
+            git push origin "HEAD:${LIVE_BRANCH}" && exit 0
+            git pull --rebase origin "${LIVE_BRANCH}"
+          done
+          exit 1

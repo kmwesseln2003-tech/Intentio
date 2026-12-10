@@ -12,12 +12,15 @@
 // remembered). Each setting keeps the value that was changed most recently, using change
 // times recorded below. A device's first sync takes the cloud's settings, so a fresh
 // phone can't overwrite the iPad's FTP with defaults.
-import { listRidesFull, listCourses, putRaw, deleteRaw } from './rides.js?v=1796819012';
-import { listUsers, MAIN, TOMB_KEY, readTombs } from './users.js?v=1796819012';
+import { listRidesFull, listCourses, putRaw, deleteRaw } from './rides.js?v=1796906890';
+import { listUsers, MAIN, TOMB_KEY, readTombs } from './users.js?v=1796906890';
+import { TEST, storageKeys } from './env.js?v=1796906890';
 
 const API = 'https://api.github.com';
-const INDEX_FILE = 'intentio-sync.json';
-const INDEX_DESC = 'Intentio sync (settings and ride index)';
+// The test app keeps its own gists (see env.js), so testing never touches real ride data.
+const INDEX_FILE = TEST ? 'intentio-test-sync.json' : 'intentio-sync.json';
+const DESC_PREFIX = TEST ? 'Intentio TEST' : 'Intentio';
+const INDEX_DESC = `${DESC_PREFIX} sync (settings and ride index)`;
 const FORMAT = 'intentio-sync';
 const TOKEN_KEY = 'intentio.sync.token';
 const GIST_KEY = 'intentio.sync.gist';
@@ -163,7 +166,7 @@ if (hasStorage) {
 function localSettings() {
   meta ??= readJSON(META_KEY, {});
   const out = {};
-  const keys = new Set([...Object.keys(meta), ...Object.keys(localStorage)]);
+  const keys = new Set([...Object.keys(meta), ...storageKeys()]);
   for (const k of keys) if (syncable(k)) out[k] = { v: localStorage.getItem(k), t: meta[k] ?? 0 };
   return out;
 }
@@ -342,7 +345,7 @@ async function doSync() {
     if (!upload.length && !drop.length) continue;
     const files = {};
     for (const id of upload) files[fileName(id)] = { content: await encode(items.get(id)) };
-    const desc = isCourses ? 'Intentio courses (sync data)' : `Intentio rides ${key} (sync data)`;
+    const desc = isCourses ? `${DESC_PREFIX} courses (sync data)` : `${DESC_PREFIX} rides ${key} (sync data)`;
     let id = entry.gist;
     if (id) {
       // Deleting a file that isn't there is an error, so only drop files the gist has.

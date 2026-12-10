@@ -1,7 +1,7 @@
 // In-app workout builder. Produces Intentio JSON workouts (see workouts.js).
-import { fromJson, totalDuration, formatTime, kcalFromKj } from './workouts.js?v=1796819012';
-import { drawWorkout } from './chart.js?v=1796819012';
-import { hrZoneRanges } from './zones.js?v=1796819012';
+import { fromJson, totalDuration, formatTime, kcalFromKj } from './workouts.js?v=1796906890';
+import { drawWorkout } from './chart.js?v=1796906890';
+import { hrZoneRanges } from './zones.js?v=1796906890';
 
 // "5" -> 300 s, "5:30" -> 330 s, "0:45" -> 45 s, "1:02:00" -> 3720 s
 export function parseDuration(text) {

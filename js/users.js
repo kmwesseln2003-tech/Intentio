@@ -3,6 +3,8 @@
 // The first rider ("main") keeps the original storage keys, so data from
 // before riders existed stays theirs with no migration.
 
+import { storageKeys } from './env.js?v=1796906890';
+
 const USERS_KEY = 'intentio.users';
 const ACTIVE_KEY = 'intentio.activeUser';
 export const MAIN = 'main';
@@ -44,7 +46,7 @@ export function removeUser(id) {
   markDeleted('users', id);
   saveUsers(listUsers().filter((u) => u.id !== id));
   const prefix = `intentio.u.${id}.`;
-  for (const k of Object.keys(localStorage)) if (k.startsWith(prefix)) localStorage.removeItem(k);
+  for (const k of storageKeys()) if (k.startsWith(prefix)) localStorage.removeItem(k);
   if (currentUser() === id) switchUser(MAIN);
 }
 
