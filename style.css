@@ -750,3 +750,7 @@ body.running .metrics:has(#kcal-tile:not([hidden])) { grid-template-columns: rep
 .aero-sub { color: var(--muted); font-size: 0.78rem; }
 .pw-wrap .iv-aero { gap: 2px 12px; margin-top: 4px; padding-top: 4px; }
 .pw-wrap .aero-now { font-size: 1.05rem; }
+
+/* Test app (published from the test branch): make it obvious which app is open. */
+.test-badge { background: #f59e0b; color: #111; font-weight: 800; font-size: 0.7rem; letter-spacing: 0.08em; padding: 2px 7px; border-radius: 6px; margin-left: 8px; align-self: center; }
+body.test-app header { box-shadow: inset 0 -3px 0 #f59e0b; }

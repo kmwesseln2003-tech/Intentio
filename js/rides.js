@@ -1,7 +1,8 @@
 // Saved rides: summary maths (pure) and IndexedDB storage (browser only).
-import { currentUser, rideUser, markDeleted } from './users.js?v=1796819012';
-import { kcalFromKj } from './workouts.js?v=1796819012';
-import { unpackSamples } from './garmin.js?v=1796819012';
+import { currentUser, rideUser, markDeleted } from './users.js?v=1796906890';
+import { kcalFromKj } from './workouts.js?v=1796906890';
+import { unpackSamples } from './garmin.js?v=1796906890';
+import { dbName } from './env.js?v=1796906890';
 
 // Laps: one per workout interval, from the interval index stored on each sample.
 export function lapsFromSamples(samples) {
@@ -59,7 +60,7 @@ export function fitFilename(ride) {
 }
 
 // ---- IndexedDB ----
-const DB = 'intentio';
+const DB = dbName('intentio'); // the test app has its own database (env.js)
 const STORE = 'rides';
 
 function open() {

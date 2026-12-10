@@ -1,14 +1,14 @@
 // Backup and restore: every rider's rides, workouts and settings, plus imported courses, in one JSON file.
-import { listRidesFull, saveRide, listCourses, saveCourse } from './rides.js?v=1796819012';
-import { readTombs, TOMB_KEY } from './users.js?v=1796819012';
+import { listRidesFull, saveRide, listCourses, saveCourse } from './rides.js?v=1796906890';
+import { readTombs, TOMB_KEY } from './users.js?v=1796906890';
+import { storageKeys } from './env.js?v=1796906890';
 
 const $ = (id) => document.getElementById(id);
 const FORMAT = 'intentio-backup';
 
 export async function makeBackup() {
   const settings = {};
-  for (let i = 0; i < localStorage.length; i++) {
-    const k = localStorage.key(i);
+  for (const k of storageKeys()) {
     if (k.startsWith('intentio.') && k !== 'intentio.repoCourses' && !k.startsWith('intentio.sync.')) settings[k] = localStorage.getItem(k);
   }
   // Library courses re-download from the repo, so only keep your own imports.
