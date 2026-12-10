@@ -174,6 +174,7 @@
           <div id="cp-o-ghost-row" hidden><span class="stat-k">Ghost</span><span id="cp-o-ghost"></span></div>
         </div>
       </div>
+      <div class="cp-climb cp-o-climb cp-o-tip" id="cp-o-tip" hidden></div>
       <div class="cp-climb cp-o-climb" id="cp-o-climb" hidden><div class="cp-climb-text"></div><div class="cp-climb-bar"><span></span></div></div>
       <div class="cp-map-msg muted small-text" id="cp-map-msg"></div>
       <div class="cp-tools">
@@ -187,6 +188,7 @@
             <button id="cp-bots" class="cp-tool cp-tod" aria-label="Other riders">👥 On</button>
             <button id="cp-tod" class="cp-tool cp-tod" aria-label="Time of day">🕒 Now</button>
             <button id="cp-wx" class="cp-tool cp-tod" aria-label="Weather">🌤️ Clear</button>
+            <button id="cp-descent-w" class="cp-tool cp-tod" aria-label="Downhills on the trainer">⛰️ Gentle</button>
             <button id="cp-layout" class="cp-tool cp-tod cp-full-only" aria-label="Arrange numbers">✎ Arrange numbers</button>
           </div>
         </div>
@@ -232,6 +234,7 @@
       <div class="muted small-text" id="cp-ahead-label">Next 2 km</div>
       <canvas id="cp-ahead" class="cp-ahead"></canvas>
     </div>
+    <div class="muted small-text" id="cp-descent-tip" hidden></div>
     <div class="muted small-text">Whole course</div>
     <canvas id="cp-profile" class="cp-profile"></canvas>
     <div class="player-controls">
@@ -241,6 +244,7 @@
         <span>Difficulty <span id="cp-difficulty"></span></span>
         <button id="cp-harder" class="secondary small">+</button>
       </span>
+      <button id="cp-descent" class="secondary small" title="How steep downhills feel on the trainer">Downhills: gentle</button>
       <button id="cp-end" class="danger">End</button>
     </div>
   </section>
@@ -352,6 +356,13 @@
         <select id="course-mode">
           <option value="sim">Simulation: trainer feels the hills</option>
           <option value="erg">ERG by grade: steady effort</option>
+        </select>
+      </label>
+      <label class="ftp" id="course-descent-wrap">Downhills
+        <select id="course-descent">
+          <option value="gentle">Gentle: half as steep, never past −2%</option>
+          <option value="real">Like the road (difficulty %)</option>
+          <option value="flat">Flat: feel like a flat road</option>
         </select>
       </label>
       <label class="ftp">Race pace <input id="course-pace" type="number" inputmode="numeric" min="50" max="600" placeholder="off"> W <span class="muted small-text" id="course-pace-if"></span></label>

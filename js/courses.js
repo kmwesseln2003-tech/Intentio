@@ -17,6 +17,7 @@ import { loadKit } from './kit.js?v=1796907567';
 import { courseSegments, segmentBoard, liveGap, segmentTime, segmentResult } from './segments.js?v=1796907567';
 import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, savePhotos, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796907735';
 import { createMomentTracker } from './moments.js?v=1796907735';
+import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt, DESCENTS, DESCENT_DEFAULT } from './course.js?v=1796905544';
 
 const $ = (id) => document.getElementById(id);
 const OPTS_KEY = 'intentio.courseOptions';
@@ -51,7 +52,7 @@ export function setupCourses(deps) {
   if (viewPrefs.view !== 'profile') viewPrefs.view = 'world';
   const saveViewPrefs = () => store.set(VIEW_KEY, JSON.stringify(viewPrefs));
 
-  const opts = { difficulty: 0.5, mode: 'sim', effort: 0.7, pace: null, ...(JSON.parse(store.get(OPTS_KEY) || '{}')) };
+  const opts = { difficulty: 0.5, mode: 'sim', effort: 0.7, pace: null, descent: DESCENT_DEFAULT, ...(JSON.parse(store.get(OPTS_KEY) || '{}')) };
   const saveOpts = () => store.set(OPTS_KEY, JSON.stringify(opts));
 
   // ---- Setup panel ----
@@ -59,6 +60,8 @@ export function setupCourses(deps) {
     $('course-difficulty').value = Math.round(opts.difficulty * 100);
     $('course-difficulty-v').textContent = `${Math.round(opts.difficulty * 100)}%`;
     $('course-mode').value = opts.mode;
+    $('course-descent').value = DESCENTS[opts.descent] ? opts.descent : DESCENT_DEFAULT;
+    $('course-descent-wrap').hidden = opts.mode !== 'sim';
     $('course-effort').value = Math.round(opts.effort * 100);
     $('course-effort-wrap').hidden = opts.mode !== 'erg' || !!opts.pace;
     $('course-pace').value = opts.pace ?? '';
@@ -67,6 +70,7 @@ export function setupCourses(deps) {
     $('course-difficulty-wrap').hidden = false;
   }
   $('course-difficulty').addEventListener('input', () => { opts.difficulty = Number($('course-difficulty').value) / 100; saveOpts(); renderOptions(); });
+  $('course-descent').addEventListener('change', () => { opts.descent = $('course-descent').value; saveOpts(); renderOptions(); });
   $('course-mode').addEventListener('change', () => { opts.mode = $('course-mode').value; saveOpts(); renderOptions(); });
   $('course-pace').addEventListener('change', () => {
     const v = Number($('course-pace').value);
@@ -275,7 +279,7 @@ export function setupCourses(deps) {
       if (lastSent !== `w${w}`) { deps.trainer.set(w); lastSent = `w${w}`; }
       deps.onTarget(w);
     } else {
-      const g = run.effectiveGrade;
+      const g = run.trainerGrade;
       if (lastSent !== `g${g}`) { deps.trainer.setGrade(g); lastSent = `g${g}`; }
       deps.onTarget(run.paceTarget); // colours the watts tile against the pacing plan
     }
@@ -501,11 +505,15 @@ export function setupCourses(deps) {
     const units = loadProfile().units;
     showEnergy(run.samples);
     deps.setGrade?.(run.grade); // virtual speed follows the real road grade
-    const g = run.effectiveGrade;
-    $('cp-grade').textContent = `${g > 0 ? '' : ''}${g.toFixed(1)}%`;
+    const g = run.mode === 'sim' ? run.trainerGrade : run.effectiveGrade;
+    $('cp-grade').textContent = `${g.toFixed(1)}%`;
     $('cp-grade').style.color = gradeColor(g);
+    const softened = run.mode === 'sim' && run.grade < 0 && g !== run.effectiveGrade;
     $('cp-grade-label').textContent = run.mode === 'erg'
-      ? `grade · ERG ${run.target} W` : `grade (${Math.round(run.difficulty * 100)}% of real ${run.grade.toFixed(1)}%)`;
+      ? `grade · ERG ${run.target} W`
+      : softened ? `grade (real ${run.grade.toFixed(1)}%, ${run.descent} downhill)`
+        : `grade (${Math.round(run.difficulty * 100)}% of real ${run.grade.toFixed(1)}%)`;
+    renderDescent();
     $('cp-done').textContent = distanceText(run.distance / 1000, units);
     $('cp-left').textContent = distanceText(run.remaining / 1000, units);
     $('cp-climbed').textContent = `${elevText(run.climbed, units)} / ${elevText(course.gain, units)}`;
@@ -556,7 +564,7 @@ export function setupCourses(deps) {
     if (!course) return false;
     const p = loadProfile();
     const o = resumeFrom?.opts ?? opts;
-    run = new CourseRun(course, { difficulty: o.difficulty, mode: o.mode, ftp: resumeFrom?.ftp ?? p.ftp, effort: o.effort, units: p.units, pace: o.pace });
+    run = new CourseRun(course, { difficulty: o.difficulty, mode: o.mode, ftp: resumeFrom?.ftp ?? p.ftp, effort: o.effort, units: p.units, pace: o.pace, descent: o.descent ?? opts.descent });
     if (resumeFrom) {
       run.samples = resumeFrom.samples;
       run.distance = resumeFrom.distance ?? 0;
@@ -616,7 +624,7 @@ export function setupCourses(deps) {
     saveCheckpoint({
       kind: 'course', user: currentUser(), name: course.name, startedAt, ftp: run.ftp, courseId: course.id,
       distance: run.distance, elapsed: run.elapsed, climbed: run.climbed, samples: run.samples,
-      opts: { difficulty: run.difficulty, mode: run.mode, effort: run.effort, pace: run.pace },
+      opts: { difficulty: run.difficulty, mode: run.mode, effort: run.effort, pace: run.pace, descent: run.descent },
     });
   }
   window.addEventListener('intentio:checkpoint', checkpoint);
@@ -672,6 +680,33 @@ export function setupCourses(deps) {
   $('start-course').addEventListener('click', () => start());
   window.addEventListener('intentio:pause-ride', () => { if (run && !run.paused) $('cp-pause').click(); });
   $('cp-pause').addEventListener('click', () => { run.paused = !run.paused; run.resumed = false; sendToTrainer(); render(); });
+  // Downhills button on the ride screen: cycles gentle → real → flat, and a tip while descending.
+  const DESC_ORDER = ['gentle', 'real', 'flat'];
+  const DESC_SHORT = { gentle: 'gentle', real: 'real', flat: 'flat' };
+  function renderDescent() {
+    if (!run) return;
+    $('cp-descent').hidden = run.mode !== 'sim';
+    $('cp-descent').textContent = `Downhills: ${DESC_SHORT[run.descent]}`;
+    $('cp-descent-w').hidden = run.mode !== 'sim';
+    $('cp-descent-w').textContent = `⛰️ ${DESC_SHORT[run.descent][0].toUpperCase()}${DESC_SHORT[run.descent].slice(1)}`;
+    // Coaching tip on real descents (sim only): what to do with the gears.
+    const tip = run.mode === 'sim' && run.grade <= -3
+      ? (run.descent === 'flat' ? 'Downhill: the trainer stays like a flat road, so keep your flat-road gear.'
+        : 'Downhill: shift up only as far as feels natural, then soft-pedal or coast. Your speed comes from the hill, not the gear.')
+      : '';
+    $('cp-descent-tip').textContent = tip;
+    $('cp-descent-tip').hidden = !tip;
+    $('cp-o-tip').textContent = tip;
+    $('cp-o-tip').hidden = !tip;
+  }
+  const cycleDescent = () => {
+    if (!run) return;
+    run.descent = DESC_ORDER[(DESC_ORDER.indexOf(run.descent) + 1) % DESC_ORDER.length];
+    opts.descent = run.descent; saveOpts(); renderOptions();
+    sendToTrainer(); render();
+  };
+  $('cp-descent').addEventListener('click', cycleDescent);
+  $('cp-descent-w').addEventListener('click', cycleDescent);
   $('cp-easier').addEventListener('click', () => { run.adjustDifficulty(-0.1); sendToTrainer(); render(); });
   $('cp-harder').addEventListener('click', () => { run.adjustDifficulty(0.1); sendToTrainer(); render(); });
   $('cp-end').addEventListener('click', async () => {

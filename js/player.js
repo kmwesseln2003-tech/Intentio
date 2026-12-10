@@ -20,6 +20,7 @@ import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from '.
 import { renderLiveSpeeds } from './aeroview.js?v=1796907567';
 import { saveRide, savePhotos, lapsFromSamples, summarize } from './rides.js?v=1796907735';
 import { createMomentTracker } from './moments.js?v=1796907735';
+import { gradeAt, trainerGrade } from './course.js?v=1796905544';
 
 const $ = (id) => document.getElementById(id);
 const CUSTOM_KEY = 'intentio.workouts';
@@ -484,7 +485,9 @@ export function setupPlayer(deps) {
   function applyTarget() {
     if (race && !race.done && !run.paused && !autoPaused) {
       // The trainer follows the race road's grade (to the nearest 0.5%) if it can simulate.
-      const g = Math.round(gradeAt(race.course, Math.min(distance, race.distance)) * 2) / 2;
+      // Downhills follow the course "Downhills" setting, so a steep descent doesn't spin you out.
+      let descent; try { descent = JSON.parse(store.get('intentio.courseOptions') || '{}').descent; } catch { /* default */ }
+      const g = Math.round(trainerGrade(gradeAt(race.course, Math.min(distance, race.distance)), 1, descent) * 2) / 2;
       const key = deps.erg.canSimulate?.() ? `rg${g}` : 'off';
       if (key !== lastTarget) { lastTarget = key; if (key === 'off') deps.erg.off(); else deps.erg.grade(g); }
       return;
