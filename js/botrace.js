@@ -3,8 +3,8 @@
 // attack now and then (and pay for it after), sprint at the end, draft each
 // other and you, and ease off or chase a little so the race stays close.
 // Pure logic (no DOM); the player ticks it once a second and the World draws it.
-import { speedForPower } from './race.js?v=1796907567';
-import { gradeAt } from './course.js?v=1796907567';
+import { speedForPower } from './race.js?v=1796908651';
+import { gradeAt } from './course.js?v=1796908651';
 
 // Original rival characters. f = race power as a fraction of your FTP.
 export const RIVALS = [

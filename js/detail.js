@@ -1,20 +1,20 @@
 // Post-ride summary screen: stats, power/HR graph, time in zones, lap table.
-import { drawLive } from './chart.js?v=1796907567';
-import { formatTime, kcalFromKj } from './workouts.js?v=1796907567';
-import { timeInPowerZones, lapStats, POWER_ZONES, getCourse, listRidesFull } from './rides.js?v=1796907567';
-import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796907567';
-import { distanceText, elevText } from './profile.js?v=1796907567';
-import { detectClimbs } from './race.js?v=1796907567';
-import { hrDrift } from './drift.js?v=1796907567';
-import { targetCompliance, climbEfforts } from './review.js?v=1796907567';
-import { createCourseView, hasCoordinates } from './courseview.js?v=1796907567';
-import { drawShareImage, shareFilename } from './shareimage.js?v=1796907567';
-import { courseSegments, segmentBoard, segmentResult, segmentTime } from './segments.js?v=1796907567';
-import { checkFtp, dismissFtp } from './progressview.js?v=1796907567';
-import { METHOD_LABEL } from './ftpdetect.js?v=1796907567';
-import { renderRideSpeeds } from './aeroview.js?v=1796907567';
-import { drawMomentImage, momentText, momentFilename } from './moments.js?v=1796907735';
-import { getPhotos } from './rides.js?v=1796907735';
+import { drawLive } from './chart.js?v=1796908651';
+import { formatTime, kcalFromKj } from './workouts.js?v=1796908651';
+import { timeInPowerZones, lapStats, POWER_ZONES, getCourse, listRidesFull } from './rides.js?v=1796908651';
+import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796908651';
+import { distanceText, elevText } from './profile.js?v=1796908651';
+import { detectClimbs } from './race.js?v=1796908651';
+import { hrDrift } from './drift.js?v=1796908651';
+import { targetCompliance, climbEfforts } from './review.js?v=1796908651';
+import { createCourseView, hasCoordinates } from './courseview.js?v=1796908651';
+import { drawShareImage, shareFilename } from './shareimage.js?v=1796908651';
+import { courseSegments, segmentBoard, segmentResult, segmentTime } from './segments.js?v=1796908651';
+import { checkFtp, dismissFtp } from './progressview.js?v=1796908651';
+import { METHOD_LABEL } from './ftpdetect.js?v=1796908651';
+import { renderRideSpeeds } from './aeroview.js?v=1796908651';
+import { drawMomentImage, momentText, momentFilename } from './moments.js?v=1796908651';
+import { getPhotos } from './rides.js?v=1796908651';
 
 const $ = (id) => document.getElementById(id);
 

@@ -1,8 +1,8 @@
 // Test app extras: a TEST badge so it's never mistaken for the live app, and a button
 // that copies rides and settings over from the live app (see env.js for why the two
 // keep separate storage on the same site).
-import { TEST, TEST_PREFIX, dbName, raw } from './env.js?v=1796907567';
-import { DB_VERSION, DB_STORES as STORES } from './rides.js?v=1796907567';
+import { TEST, TEST_PREFIX, dbName, raw } from './env.js?v=1796908651';
+import { DB_VERSION, DB_STORES as STORES } from './rides.js?v=1796908651';
 
 // Sync bookkeeping belongs to the live app's gists; the test app makes its own.
 const SKIP = new Set(['intentio.sync.gist', 'intentio.sync.meta', 'intentio.sync.last', 'intentio.sync.base', 'intentio.sync.progress']);

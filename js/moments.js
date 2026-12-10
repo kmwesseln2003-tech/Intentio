@@ -4,8 +4,8 @@
 // are drawn on top when it is shown, so they follow your units.
 // The photos stay on the device that took them (IndexedDB 'photos', never synced);
 // ride.moments (small) syncs, and a moment without its photo is simply not shown.
-import { formatTime } from './workouts.js?v=1796907735';
-import { speedText, speedUnit, distanceText } from './profile.js?v=1796907735';
+import { formatTime } from './workouts.js?v=1796908651';
+import { speedText, speedUnit, distanceText } from './profile.js?v=1796908651';
 const speedLabel = (kmh, units) => `${speedText(kmh, units)} ${speedUnit(units)}`;
 
 export const MOMENT_KINDS = {
