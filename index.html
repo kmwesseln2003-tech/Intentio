@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f1115">
   <title>Intentio</title>
-  <link rel="stylesheet" href="style.css?v=1796819012">
+  <link rel="stylesheet" href="style.css?v=1796907735">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -25,7 +25,7 @@
     <span class="conn" id="conn-hr" title="Heart rate">● HR</span>
     <button id="sync-btn" class="icon-btn sync-btn" title="Sync now" aria-label="Sync now" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.5 1.5A3.75 3.75 0 0 1 17.5 18z"/><path class="sync-arrows" d="M9.5 13.5a2.5 2.5 0 0 1 4.3-1.8l.7.8M14.5 13.5a2.5 2.5 0 0 1-4.3 1.8l-.7-.8M14.5 10.5v2h-2M9.5 16.5v-2h2"/></svg></button>
     <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-    <span id="version" class="muted small-text">v19012</span>
+    <span id="version" class="muted small-text">v07735</span>
     <span id="offline" class="muted small-text" hidden>Works offline</span>
   </header>
 
@@ -62,6 +62,10 @@
     <div id="rd-ftp" class="rd-ftp" hidden></div>
     <div id="rd-ftp-auto" class="rd-ftp" hidden></div>
     <div class="stats" id="rd-stats"></div>
+    <div class="rd-moments" id="rd-moments" hidden>
+      <div class="picker-head"><div class="device-title small">Best moments</div><span class="muted small-text">Snapped in the World as they happened · tap one to save or share</span></div>
+      <div class="rd-moment-row" id="rd-moment-row"></div>
+    </div>
     <div class="muted small-text"><span class="legend-power">━ power</span> <span class="legend-hr">━ heart rate</span> <span class="legend-target">▇ target</span></div>
     <div class="rd-chart-wrap" id="rd-chart-wrap">
       <canvas id="rd-chart" class="live-chart"></canvas>
@@ -630,14 +634,16 @@
   </section>
   </div>
 
-  <script type="module" src="js/app.js?v=1796819012"></script>
+  <script type="module" src="js/app.js?v=1796907735"></script>
   <div class="confirm-sheet share-sheet" id="share-sheet" hidden role="dialog" aria-modal="true" aria-label="Ride image">
     <div class="confirm-card share-card">
       <img id="share-img" class="share-img" alt="Ride summary image">
+      <div class="share-thumbs" id="share-thumbs" hidden></div>
       <div class="muted small-text">On iPad: press and hold the picture to save it to Photos, then post it with your ride on Strava.</div>
       <div class="confirm-actions">
         <button id="share-close" class="secondary">Close</button>
         <a id="share-save" class="button-like" download>Save</a>
+        <button id="share-all" class="secondary" hidden>Share all</button>
         <button id="share-go">Share…</button>
       </div>
     </div>

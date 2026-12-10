@@ -1,23 +1,24 @@
 // Workout picker and player screen.
-import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796819012';
-import { NORWEGIAN } from './library-norwegian.js?v=1796819012';
-import { TRI } from './library-tri.js?v=1796819012';
-import { LIBRARY } from './library.js?v=1796819012';
-import { flash, showEnergy, confirmEnd } from './ui.js?v=1796819012';
-import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796819012';
-import { powerBests } from './progress.js?v=1796819012';
-import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796819012';
-import { setupBuilder, defToRows, intervalsToRows, estimate } from './builder.js?v=1796819012';
-import { loadProfile, saveProfile } from './profile.js?v=1796819012';
-import { unlock, beep, say, spokenDuration } from './audio.js?v=1796819012';
-import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796819012';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796819012';
-import { loadKit } from './kit.js?v=1796819012';
-import { createRace } from './botrace.js?v=1796819012';
-import { gradeAt } from './course.js?v=1796819012';
-import { saveCheckpoint, clearCheckpoint } from './recovery.js?v=1796819012';
-import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796819012';
-import { renderLiveSpeeds } from './aeroview.js?v=1796819012';
+import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796907735';
+import { NORWEGIAN } from './library-norwegian.js?v=1796907735';
+import { TRI } from './library-tri.js?v=1796907735';
+import { LIBRARY } from './library.js?v=1796907735';
+import { flash, showEnergy, confirmEnd } from './ui.js?v=1796907735';
+import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796907735';
+import { powerBests } from './progress.js?v=1796907735';
+import { saveRide, savePhotos, lapsFromSamples, summarize } from './rides.js?v=1796907735';
+import { createMomentTracker } from './moments.js?v=1796907735';
+import { setupBuilder, defToRows, intervalsToRows, estimate } from './builder.js?v=1796907735';
+import { loadProfile, saveProfile } from './profile.js?v=1796907735';
+import { unlock, beep, say, spokenDuration } from './audio.js?v=1796907735';
+import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796907735';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796907735';
+import { loadKit } from './kit.js?v=1796907735';
+import { createRace } from './botrace.js?v=1796907735';
+import { gradeAt } from './course.js?v=1796907735';
+import { saveCheckpoint, clearCheckpoint } from './recovery.js?v=1796907735';
+import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796907735';
+import { renderLiveSpeeds } from './aeroview.js?v=1796907735';
 
 const $ = (id) => document.getElementById(id);
 const CUSTOM_KEY = 'intentio.workouts';
@@ -58,6 +59,7 @@ export function setupPlayer(deps) {
   let distance = 0;
   let startedAt = 0;
   let world = null;
+  let moments = createMomentTracker(() => null); // best-moment photos (moments.js)
   let race = null;       // bot race in progress (see botrace.js)
   const worldCourse = () => race?.course ?? loopCourse();
   const worldOn = () => store.get(WORLD_KEY) !== 'off';
@@ -315,6 +317,8 @@ export function setupPlayer(deps) {
     const prof = loadProfile();
     race = selected.workout.race ? createRace({ ftp: ftp(), weight: prof.weight ?? 75, distance: selected.workout.race.distance }) : null;
     $('race-podium').hidden = true;
+    // Best-moment photos from the World (steepest climb only counts on a race road).
+    moments = createMomentTracker(() => world, { kinds: race ? ['power', 'speed', 'climb'] : ['power', 'speed'] });
     if (race && new URLSearchParams(location.search).has('demo')) window.intentioRace = { race, skip(m) { const was = distance; distance = Math.min(race.distance - 1, distance + m); for (const r of race.riders) r.d = Math.min(race.distance - 5, distance + Math.max(-40, Math.min(40, r.d - was))); } }; // testing
     $('race-board').hidden = !race;
     $('pw-bots').hidden = !!race;
@@ -357,6 +361,7 @@ export function setupPlayer(deps) {
       if (race) distance = Math.min(distance, race.distance);
       run.tick(dt, { at: Date.now(), power: r.power, cadence: r.cadence, heartRate: r.heartRate, speed, distance });
     }
+    moments.sample({ t: run.samples.length, power: r.power, speed, heartRate: r.heartRate, cadence: r.cadence, grade: race ? gradeAt(race.course, Math.min(distance, race.distance)) : null, distance, moving: !autoPaused && !run.paused && !race?.done });
     world?.update(race ? distance : distance % loopCourse().distance, autoPaused || run.paused ? 0 : speed, autoPaused || run.paused ? 0 : r.cadence, effortZone(run.profile, r));
     if (race && !race.done && distance >= race.distance) finishRace();
     const p = run.position;
@@ -617,6 +622,8 @@ export function setupPlayer(deps) {
     lastTarget = 'off';
     const list = race.standings();
     const place = list.findIndex((x) => x.me) + 1;
+    const r = deps.reading();
+    moments.finish({ t: run.samples.length, title: place === 1 ? 'Race won' : `P${place} of ${list.length}`, stats: { power: r.power, speed: r.speed, heartRate: r.heartRate, cadence: r.cadence, distance } });
     say(place === 1 ? 'You won the race!' : `You finished ${['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth'][place] ?? `in place ${place}`}.`);
     beep(place === 1 ? 1320 : 880, 600);
     const podium = list.slice(0, 3);
@@ -633,9 +640,12 @@ export function setupPlayer(deps) {
   }
 
   async function finish() {
+    if (!run || run.finishing) return;
+    run.finishing = true;
     clearInterval(timer); timer = null;
     deps.erg.off();
     beep(660, 400);
+    const caught = await moments.result();
     const samples = run.samples;
     const sum = summarize(samples, run.ftp);
     sum.timeInZones = hrZoneRanges(run.profile) ? timeInZones(samples, run.profile) : null;
@@ -649,6 +659,7 @@ export function setupPlayer(deps) {
       laps: lapsFromSamples(samples),
       summary: sum,
     };
+    if (caught.moments.length) ride.moments = caught.moments;
     ride.lapLabels = ride.laps.map((l) => run.workout.intervals[samples[l.startIndex].iv]?.label);
     if (run.workout.test === 'ramp') {
       // Standard ramp test estimate: FTP ≈ 75% of the best 1-minute power.
@@ -659,6 +670,7 @@ export function setupPlayer(deps) {
     if (samples.length < 60) { clearCheckpoint(); deps.onFinished?.(ride, 'Under a minute, so not saved.', false); return; }
     try {
       await saveRide(ride);
+      await savePhotos(ride.id, caught.photos).catch((err) => console.warn('Moment photos not saved', err));
       clearCheckpoint();
       deps.onFinished?.(ride, 'Saved to Ride history.', true);
     } catch (err) {
