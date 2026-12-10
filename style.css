@@ -750,3 +750,14 @@ body.running .metrics:has(#kcal-tile:not([hidden])) { grid-template-columns: rep
 .aero-sub { color: var(--muted); font-size: 0.78rem; }
 .pw-wrap .iv-aero { gap: 2px 12px; margin-top: 4px; padding-top: 4px; }
 .pw-wrap .aero-now { font-size: 1.05rem; }
+
+/* Downhill gearing tip: sits where the climb banner does (never both at once) */
+.cp-o-tip { font-size: 0.85rem; line-height: 1.3; color: #fde68a; background: rgba(11, 14, 20, 0.78); }
+#cp-map-wrap:has(#cp-o-climb:not([hidden])) #cp-o-tip { display: none; }
+/* Narrow / portrait full screen: the tool buttons get their own row under the numbers box,
+   so they no longer run into it. */
+@media (max-width: 1000px) {
+  body.cp-full .cp-tools { top: calc(max(10px, env(safe-area-inset-top)) + 138px); flex-wrap: wrap; justify-content: flex-end; max-width: calc(100% - 20px); }
+  body.cp-full .cp-m-ahead { top: calc(max(10px, env(safe-area-inset-top)) + 192px); }
+  body.cp-full .cp-o-climb { top: calc(max(10px, env(safe-area-inset-top)) + 266px); }
+}

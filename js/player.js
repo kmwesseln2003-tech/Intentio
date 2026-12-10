@@ -1,23 +1,23 @@
 // Workout picker and player screen.
-import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796819012';
-import { NORWEGIAN } from './library-norwegian.js?v=1796819012';
-import { TRI } from './library-tri.js?v=1796819012';
-import { LIBRARY } from './library.js?v=1796819012';
-import { flash, showEnergy, confirmEnd } from './ui.js?v=1796819012';
-import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796819012';
-import { powerBests } from './progress.js?v=1796819012';
-import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796819012';
-import { setupBuilder, defToRows, intervalsToRows, estimate } from './builder.js?v=1796819012';
-import { loadProfile, saveProfile } from './profile.js?v=1796819012';
-import { unlock, beep, say, spokenDuration } from './audio.js?v=1796819012';
-import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796819012';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796819012';
-import { loadKit } from './kit.js?v=1796819012';
-import { createRace } from './botrace.js?v=1796819012';
-import { gradeAt } from './course.js?v=1796819012';
-import { saveCheckpoint, clearCheckpoint } from './recovery.js?v=1796819012';
-import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796819012';
-import { renderLiveSpeeds } from './aeroview.js?v=1796819012';
+import { fromJson, parseWorkoutFile, totalDuration, WorkoutRun, formatTime, targetWatts } from './workouts.js?v=1796905544';
+import { NORWEGIAN } from './library-norwegian.js?v=1796905544';
+import { TRI } from './library-tri.js?v=1796905544';
+import { LIBRARY } from './library.js?v=1796905544';
+import { flash, showEnergy, confirmEnd } from './ui.js?v=1796905544';
+import { drawWorkout, drawLive, zoneColor } from './chart.js?v=1796905544';
+import { powerBests } from './progress.js?v=1796905544';
+import { saveRide, lapsFromSamples, summarize } from './rides.js?v=1796905544';
+import { setupBuilder, defToRows, intervalsToRows, estimate } from './builder.js?v=1796905544';
+import { loadProfile, saveProfile } from './profile.js?v=1796905544';
+import { unlock, beep, say, spokenDuration } from './audio.js?v=1796905544';
+import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796905544';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796905544';
+import { loadKit } from './kit.js?v=1796905544';
+import { createRace } from './botrace.js?v=1796905544';
+import { gradeAt, trainerGrade } from './course.js?v=1796905544';
+import { saveCheckpoint, clearCheckpoint } from './recovery.js?v=1796905544';
+import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796905544';
+import { renderLiveSpeeds } from './aeroview.js?v=1796905544';
 
 const $ = (id) => document.getElementById(id);
 const CUSTOM_KEY = 'intentio.workouts';
@@ -452,7 +452,9 @@ export function setupPlayer(deps) {
   function applyTarget() {
     if (race && !race.done && !run.paused && !autoPaused) {
       // The trainer follows the race road's grade (to the nearest 0.5%) if it can simulate.
-      const g = Math.round(gradeAt(race.course, Math.min(distance, race.distance)) * 2) / 2;
+      // Downhills follow the course "Downhills" setting, so a steep descent doesn't spin you out.
+      let descent; try { descent = JSON.parse(store.get('intentio.courseOptions') || '{}').descent; } catch { /* default */ }
+      const g = Math.round(trainerGrade(gradeAt(race.course, Math.min(distance, race.distance)), 1, descent) * 2) / 2;
       const key = deps.erg.canSimulate?.() ? `rg${g}` : 'off';
       if (key !== lastTarget) { lastTarget = key; if (key === 'off') deps.erg.off(); else deps.erg.grade(g); }
       return;

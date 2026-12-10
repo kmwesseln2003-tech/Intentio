@@ -4,8 +4,8 @@
 //
 // Same physics as the rest of the app (race.js speedForPower): rolling
 // resistance + air drag, 3% drivetrain loss, steady state.
-import { store } from './users.js?v=1796819012';
-import { speedForPower } from './race.js?v=1796819012';
+import { store } from './users.js?v=1796905544';
+import { speedForPower } from './race.js?v=1796905544';
 
 const KEY = 'intentio.aero';
 

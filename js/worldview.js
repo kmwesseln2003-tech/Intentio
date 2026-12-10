@@ -5,13 +5,13 @@
 // points, or with no connection, get a made-up world. No API keys.
 // Same controller shape as courseview.js, so the course screen can swap them.
 import {
-  buildPath, pathPoint, roadIndex, terrain, spreadField, scatter, noiseForest, forestFromColor, isWaterColor, urbanFromColor, noiseUrban,
+  buildPath, pathPoint, TURN_R, roadIndex, terrain, spreadField, scatter, noiseForest, forestFromColor, isWaterColor, urbanFromColor, noiseUrban,
   curvatureAt, smoothstep, lerp, fbm, hash, ROAD_HALF,
-} from './world.js?v=1796819012';
-import { demTiles, colorTiles } from './geodata.js?v=1796819012';
-import { makeRider } from './avatar.js?v=1796819012';
-import { detectClimbs, speedForPower } from './race.js?v=1796819012';
-import { gradeAt } from './course.js?v=1796819012';
+} from './world.js?v=1796905544';
+import { demTiles, colorTiles } from './geodata.js?v=1796905544';
+import { makeRider } from './avatar.js?v=1796905544';
+import { detectClimbs, speedForPower } from './race.js?v=1796905544';
+import { gradeAt } from './course.js?v=1796905544';
 
 let threePromise = null;
 export const loadThree = () => (threePromise ??= import('../vendor/three/three.module.min.js').catch((err) => { threePromise = null; throw err; }));
@@ -433,6 +433,18 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     g.removeFromParent();
   }
 
+  // Load a terrain tile's map data, then queue it to be built.
+  function fetchTile(k, t) {
+    t.state = 'fetching';
+    if (!real) { t.state = 'queued'; buildQueue.push(t); return; }
+    const [la0, lo0] = latlon(t.i * TILE - 30, (t.j + 1) * TILE + 30);
+    const [la1, lo1] = latlon((t.i + 1) * TILE + 30, t.j * TILE - 30);
+    Promise.all([dem13.ensure(la0, lo0, la1, lo1), img14.ensure(la0, lo0, la1, lo1)]).then((got) => {
+      t.partial = got.some((list) => list.some((d) => !d)); // a map tile failed: build anyway, try again later
+      if (tiles.get(k) === t) { t.state = 'queued'; buildQueue.push(t); }
+    });
+  }
+
   /** Decide which tiles, road pieces and posts should exist around the rider. */
   function plan(px, pz, fx, fz) {
     const want = [];
@@ -457,18 +469,19 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
         tiles.delete(k);
       }
     }
+    // Tiles built while some map data failed to load: rebuild them (up to 3 tries) once
+    // the data has had time to be fetched again.
+    // The old mesh stays up until the new one replaces it (see buildOne).
+    const nowMs = performance.now();
+    for (const [k, t] of tiles) {
+      if (t.state === 'ready' && t.partial && t.tries < 3 && nowMs - t.builtAt > 20000) { t.tries++; fetchTile(k, t); }
+    }
     for (const w of want) {
       const k = `${w.i},${w.j}`;
       if (tiles.has(k)) continue;
-      const t = { state: 'fetching', mesh: null, pri: w.pri, i: w.i, j: w.j };
+      const t = { state: 'fetching', mesh: null, pri: w.pri, i: w.i, j: w.j, tries: 0 };
       tiles.set(k, t);
-      if (real) {
-        const [la0, lo0] = latlon(w.i * TILE - 30, (w.j + 1) * TILE + 30);
-        const [la1, lo1] = latlon((w.i + 1) * TILE + 30, w.j * TILE - 30);
-        Promise.all([dem13.ensure(la0, lo0, la1, lo1), img14.ensure(la0, lo0, la1, lo1)]).then(() => {
-          if (tiles.get(k) === t) { t.state = 'queued'; buildQueue.push(t); }
-        });
-      } else { t.state = 'queued'; buildQueue.push(t); }
+      fetchTile(k, t);
     }
     for (const t of buildQueue) t.pri = tiles.get(`${t.i},${t.j}`) === t ? want.find((w) => w.i === t.i && w.j === t.j)?.pri ?? 1e9 : 1e9;
     buildQueue = buildQueue.filter((t) => tiles.get(`${t.i},${t.j}`) === t).sort((a, b) => a.pri - b.pri);
@@ -477,14 +490,15 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     const sNow = shown;
     const c0 = Math.max(0, Math.floor((sNow - 500) / (ROAD_CHUNK * path.step)));
     const c1 = Math.min(Math.floor((path.n - 2) / ROAD_CHUNK), Math.floor((sNow + VIEW + 400) / (ROAD_CHUNK * path.step)));
-    for (const [c, m] of roads) if (c < c0 - 1 || c > c1 + 1) { m.geometry.dispose(); m.removeFromParent(); roads.delete(c); }
+    const chunkNear = (c, R) => { const mi = Math.min(path.n - 1, c * ROAD_CHUNK + ROAD_CHUNK / 2); return Math.hypot(path.x[mi] - px, path.z[mi] - pz) < R; };
+    // Keep pieces near you by position too (the way out, seen again on the way back), or they
+    // were dropped and rebuilt every plan.
+    for (const [c, m] of roads) if ((c < c0 - 1 || c > c1 + 1) && !chunkNear(c, 1100)) { m.geometry.dispose(); m.removeFromParent(); roads.delete(c); }
     for (let c = c0; c <= c1; c++) if (!roads.has(c)) { const m = roadMesh(c); roads.set(c, m); scene.add(m); }
     // Course loops pass the same spot again: also draw road pieces near you by position.
     // (Cheap check on the chunk's middle point.)
     for (let c = 0; c * ROAD_CHUNK < path.n - 1; c += 1) {
-      if (roads.has(c)) continue;
-      const mi = Math.min(path.n - 1, c * ROAD_CHUNK + ROAD_CHUNK / 2);
-      if (Math.hypot(path.x[mi] - px, path.z[mi] - pz) < 900) { const m = roadMesh(c); roads.set(c, m); scene.add(m); }
+      if (!roads.has(c) && chunkNear(c, 900)) { const m = roadMesh(c); roads.set(c, m); scene.add(m); }
     }
 
     // Distance posts.
@@ -536,14 +550,19 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
       // Cross-sections square to the (smoothed) centre line, exactly like pathPoint(),
       // so the rider's wheels sit on the surface even on steep, twisty climbs.
       const rx = -path.tz[i], rz = path.tx[i];
-      const x = path.x[i] - ox, y = path.y[i] - oy + 0.06, z = path.z[i] - oz;
+      // Road ridden again (dup) or the second half of a turnaround loop sits a few cm lower,
+      // so where it meets the first pass that one wins instead of flickering.
+      const x = path.x[i] - ox, y = path.y[i] - oy + (path.dup[i] > 0 || path.low[i] ? 0.02 : 0.06), z = path.z[i] - oz;
       pos.set([x - rx * ROAD_HALF, y, z - rz * ROAD_HALF, x + rx * ROAD_HALF, y, z + rz * ROAD_HALF], k * 6);
       nor.set([0, 1, 0, 0, 1, 0], k * 6);
       const v = v0 + (k * path.step) / 12;
       uv.set([0, v, 1, v], k * 4);
     }
     const idx = [];
-    for (let k = 0; k < n - 1; k++) { const p = k * 2; idx.push(p, p + 1, p + 2, p + 1, p + 3, p + 2); }
+    for (let k = 0; k < n - 1; k++) {
+      if (path.dup[a + k] >= 0.5 && path.dup[a + k + 1] >= 0.5) continue; // already drawn by the first pass
+      const p = k * 2; idx.push(p, p + 1, p + 2, p + 1, p + 3, p + 2);
+    }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
@@ -607,6 +626,32 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     g.add(banner);
     g.position.set(p.x, p.y, p.z);
     g.rotation.y = Math.atan2(p.tx, p.tz);
+    scene.add(g);
+  }
+
+  // A cone island and a U-TURN sign in the middle of each turnaround loop.
+  function turnaround(t) {
+    const g = new THREE.Group();
+    const coneMat = new THREE.MeshLambertMaterial({ color: '#f97316', flatShading: true });
+    const white = new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true });
+    disposables.push(coneMat, white);
+    const cone = new THREE.ConeGeometry(0.45, 1.1, 12), band = new THREE.CylinderGeometry(0.27, 0.33, 0.18, 12);
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2, r = TURN_R - ROAD_HALF - 0.6;
+      const c = new THREE.Mesh(cone, coneMat); c.position.set(Math.cos(a) * r, 0.55, Math.sin(a) * r);
+      const b = new THREE.Mesh(band, white); b.position.set(Math.cos(a) * r, 0.62, Math.sin(a) * r);
+      g.add(c, b);
+    }
+    const pole = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.4, 0.12), mats.pole);
+    pole.position.y = 1.2;
+    const tex = labelTexture('U-TURN', '#b91c1c', '#ffffff');
+    const signMat = new THREE.MeshLambertMaterial({ map: tex });
+    disposables.push(tex, signMat);
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.6, 0.06), [mats.pole, mats.pole, mats.pole, mats.pole, signMat, signMat]);
+    sign.position.y = 2.3;
+    g.add(pole, sign);
+    g.position.set(t.x, ground.height(t.x, t.z), t.z);
+    g.rotation.y = Math.atan2(-t.dx, -t.dz); // faces riders coming in
     scene.add(g);
   }
 
@@ -975,6 +1020,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
       arch(c.start, `CLIMB ${i + 1}/${all.length} · ${len} · ${c.avgGrade.toFixed(1)}%`, '#b91c1c');
       if (c.end < path.distance - 30) arch(c.end, `SUMMIT ${i + 1}`, '#7c3aed');
     });
+    for (const t of path.turns) turnaround(t);
     rider = makeRider(THREE, { color, kit });
     scene.add(rider.group);
 
@@ -989,7 +1035,7 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     if (showFps) { fpsEl = document.createElement('div'); fpsEl.className = 'wv-fps'; container.append(fpsEl); }
     buildFar(p0.x, p0.z);
     if (destroyed) return;
-    if (new URLSearchParams(location.search).has('demo')) window.intentioWorld = { get bots() { return bots.map((b) => [b.cfg.name, Math.round(b.d), b.v.toFixed(1), b.rider.group.visible]); }, scene, back, camera, renderer, path, real, get shown() { return shown; }, perfLog, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; }, jump(d) { jumpBy = d - dist; dist = shown = d; camPos.set = false; },
+    if (new URLSearchParams(location.search).has('demo')) window.intentioWorld = { get bots() { return bots.map((b) => [b.cfg.name, Math.round(b.d), b.v.toFixed(1), b.rider.group.visible]); }, scene, back, camera, renderer, path, real, get shown() { return shown; }, perfLog, get calls() { return renderer.info.render.calls; }, get tris() { return renderer.info.render.triangles; }, jump(d) { jumpBy += d - dist; dist = shown = d; camPos.set = false; },
       // Testing: how far the ground mesh sits above the road surface at distance d (positive = ground pokes through).
       probe(d, lane = LANE) {
         const ray = new THREE.Raycaster(), p = pathPoint(path, d, lane);
@@ -1006,9 +1052,12 @@ export function createWorldView(container, course, { zoom = {}, units = 'mi', co
     if (tiles.get(`${t.i},${t.j}`) !== t || t.state === 'ready') return;
     try {
       const t0 = performance.now();
+      const old = t.mesh;
       t.mesh = buildTile(t.i, t.j);
       perfLog.tiles.push(performance.now() - t0);
       scene.add(t.mesh);
+      if (old) disposeGroup(old);
+      t.builtAt = performance.now();
       if (t.mesh.userData.scenery) sceneryJobs.push(t.mesh.userData.scenery);
     } catch (err) { console.warn('World tile failed', err); }
     t.state = 'ready';

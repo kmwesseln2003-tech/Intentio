@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f1115">
   <title>Intentio</title>
-  <link rel="stylesheet" href="style.css?v=1796819012">
+  <link rel="stylesheet" href="style.css?v=1796905544">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -25,7 +25,7 @@
     <span class="conn" id="conn-hr" title="Heart rate">● HR</span>
     <button id="sync-btn" class="icon-btn sync-btn" title="Sync now" aria-label="Sync now" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.5 1.5A3.75 3.75 0 0 1 17.5 18z"/><path class="sync-arrows" d="M9.5 13.5a2.5 2.5 0 0 1 4.3-1.8l.7.8M14.5 13.5a2.5 2.5 0 0 1-4.3 1.8l-.7-.8M14.5 10.5v2h-2M9.5 16.5v-2h2"/></svg></button>
     <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-    <span id="version" class="muted small-text">v19012</span>
+    <span id="version" class="muted small-text">v05544</span>
     <span id="offline" class="muted small-text" hidden>Works offline</span>
   </header>
 
@@ -171,6 +171,7 @@
           <div id="cp-o-ghost-row" hidden><span class="stat-k">Ghost</span><span id="cp-o-ghost"></span></div>
         </div>
       </div>
+      <div class="cp-climb cp-o-climb cp-o-tip" id="cp-o-tip" hidden></div>
       <div class="cp-climb cp-o-climb" id="cp-o-climb" hidden><div class="cp-climb-text"></div><div class="cp-climb-bar"><span></span></div></div>
       <div class="cp-map-msg muted small-text" id="cp-map-msg"></div>
       <div class="cp-tools">
@@ -181,6 +182,7 @@
         <button id="cp-bots" class="cp-tool cp-tod" aria-label="Other riders">👥 On</button>
         <button id="cp-tod" class="cp-tool cp-tod" aria-label="Time of day">🕒 Now</button>
         <button id="cp-wx" class="cp-tool cp-tod" aria-label="Weather">🌤️ Clear</button>
+        <button id="cp-descent-w" class="cp-tool cp-tod" aria-label="Downhills on the trainer">⛰️ Gentle</button>
         <button id="cp-zoom-out" class="cp-tool" aria-label="Zoom out">−</button>
         <button id="cp-zoom-in" class="cp-tool" aria-label="Zoom in">+</button>
         <button id="cp-layout" class="cp-tool cp-tod cp-full-only" aria-label="Arrange numbers">✎ Layout</button>
@@ -223,6 +225,7 @@
       <div class="muted small-text" id="cp-ahead-label">Next 2 km</div>
       <canvas id="cp-ahead" class="cp-ahead"></canvas>
     </div>
+    <div class="muted small-text" id="cp-descent-tip" hidden></div>
     <div class="muted small-text">Whole course</div>
     <canvas id="cp-profile" class="cp-profile"></canvas>
     <div class="player-controls">
@@ -232,6 +235,7 @@
         <span>Difficulty <span id="cp-difficulty"></span></span>
         <button id="cp-harder" class="secondary small">+</button>
       </span>
+      <button id="cp-descent" class="secondary small" title="How steep downhills feel on the trainer">Downhills: gentle</button>
       <button id="cp-end" class="danger">End</button>
     </div>
   </section>
@@ -336,6 +340,13 @@
         <select id="course-mode">
           <option value="sim">Simulation: trainer feels the hills</option>
           <option value="erg">ERG by grade: steady effort</option>
+        </select>
+      </label>
+      <label class="ftp" id="course-descent-wrap">Downhills
+        <select id="course-descent">
+          <option value="gentle">Gentle: half as steep, never past −2%</option>
+          <option value="real">Like the road (difficulty %)</option>
+          <option value="flat">Flat: feel like a flat road</option>
         </select>
       </label>
       <label class="ftp">Race pace <input id="course-pace" type="number" inputmode="numeric" min="50" max="600" placeholder="off"> W <span class="muted small-text" id="course-pace-if"></span></label>
@@ -630,7 +641,7 @@
   </section>
   </div>
 
-  <script type="module" src="js/app.js?v=1796819012"></script>
+  <script type="module" src="js/app.js?v=1796905544"></script>
   <div class="confirm-sheet share-sheet" id="share-sheet" hidden role="dialog" aria-modal="true" aria-label="Ride image">
     <div class="confirm-card share-card">
       <img id="share-img" class="share-img" alt="Ride summary image">

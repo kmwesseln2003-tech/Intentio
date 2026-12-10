@@ -1,8 +1,8 @@
 // Screens for aero.js: the "Outdoor speed" panel on the rider tab, the live
 // reference speeds under the interval card, and the card in the ride summary.
-import { loadAero, saveAero, positions, flatSpeed, splitTime, airDensity } from './aero.js?v=1796819012';
-import { loadProfile, speedText, speedUnit, KM_PER_MI, LB_PER_KG } from './profile.js?v=1796819012';
-import { formatTime } from './workouts.js?v=1796819012';
+import { loadAero, saveAero, positions, flatSpeed, splitTime, airDensity } from './aero.js?v=1796905544';
+import { loadProfile, speedText, speedUnit, KM_PER_MI, LB_PER_KG } from './profile.js?v=1796905544';
+import { formatTime } from './workouts.js?v=1796905544';
 
 const $ = (id) => document.getElementById(id);
 const FT_PER_M = 3.28084;

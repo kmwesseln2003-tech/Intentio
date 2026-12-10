@@ -1,7 +1,7 @@
 // GPX courses: parsing, elevation smoothing, grade, and riding a course.
 // Pure code, unit tested in Node.
-import { pacingWatts } from './race.js?v=1796819012';
-import { pushSamples } from './workouts.js?v=1796819012';
+import { pacingWatts } from './race.js?v=1796905544';
+import { pushSamples } from './workouts.js?v=1796905544';
 
 const R = 6371000; // earth radius, m
 function haversine(a, b) {
@@ -98,12 +98,31 @@ export function ergWattsForGrade(grade, baseWatts) {
   return Math.round(baseWatts * Math.max(0.55, Math.min(1.5, f)));
 }
 
+// Downhills on the trainer. A wheel-off trainer in simulation sets resistance from the
+// grade and your flywheel speed (your gear), so a steep virtual descent unloads it
+// until even the hardest gear spins out. These settings soften what the trainer is
+// sent for negative grades only; climbs, virtual speed and pacing still use the road.
+export const DESCENTS = {
+  gentle: { label: 'Gentle: half as steep, never past −2%', scale: 0.5, floor: -2 },
+  real: { label: 'Like the road (difficulty %)', scale: 1, floor: -20 },
+  flat: { label: 'Flat: downhills feel like a flat road', scale: 0, floor: 0 },
+};
+export const DESCENT_DEFAULT = 'gentle';
+
+/** Grade (%) to send the trainer: difficulty scales it; downhills follow the descent setting. */
+export function trainerGrade(grade, difficulty = 1, descent = DESCENT_DEFAULT) {
+  const g = grade * difficulty;
+  if (g >= 0) return Math.round(g * 10) / 10;
+  const d = DESCENTS[descent] ?? DESCENTS[DESCENT_DEFAULT];
+  return Math.round(Math.max(d.floor, g * d.scale) * 10) / 10 || 0;
+}
+
 export const LAP_M = { km: 10000, mi: 8046.72 }; // auto laps every 10 km or 5 mi
 
 // Rides a course: distance from the trainer's speed, grade at that position.
 export class CourseRun {
-  constructor(course, { difficulty = 0.5, mode = 'sim', ftp = 200, effort = 0.7, units = 'km', pace = null } = {}) {
-    Object.assign(this, { course, difficulty, mode, ftp, effort, units, pace });
+  constructor(course, { difficulty = 0.5, mode = 'sim', ftp = 200, effort = 0.7, units = 'km', pace = null, descent = DESCENT_DEFAULT } = {}) {
+    Object.assign(this, { course, difficulty, mode, ftp, effort, units, pace, descent: DESCENTS[descent] ? descent : DESCENT_DEFAULT });
     this.distance = 0;
     this.elapsed = 0;
     this.paused = false;
@@ -114,6 +133,8 @@ export class CourseRun {
   get done() { return this.distance >= this.course.distance; }
   get grade() { return gradeAt(this.course, this.distance); }
   get effectiveGrade() { return Math.round(this.grade * this.difficulty * 10) / 10; }
+  // What the trainer is sent in simulation: like effectiveGrade, with softer downhills.
+  get trainerGrade() { return trainerGrade(this.grade, this.difficulty, this.descent); }
   get remaining() { return Math.max(0, this.course.distance - this.distance); }
   get climbed() { return gainUpTo(this.course, this.distance); }
   get altitude() { return elevationAt(this.course, this.distance); }
