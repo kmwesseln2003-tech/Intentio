@@ -1,7 +1,7 @@
 // GPX courses: parsing, elevation smoothing, grade, and riding a course.
 // Pure code, unit tested in Node.
-import { pacingWatts } from './race.js?v=1796906890';
-import { pushSamples } from './workouts.js?v=1796906890';
+import { pacingWatts } from './race.js?v=1796908954';
+import { pushSamples } from './workouts.js?v=1796908954';
 
 const R = 6371000; // earth radius, m
 function haversine(a, b) {
@@ -55,15 +55,26 @@ export function buildCourse({ name, points }, { smoothM = 100 } = {}) {
     lon.push(Math.round((pts[j].lon + (pts[j + 1].lon - pts[j].lon) * t) * 1e6) / 1e6);
   }
 
-  // centred moving average
+  // GPS / barometric elevation has spikes (a bridge, a tunnel, one bad fix). A
+  // 50 m running median drops those first, so the average below can't smear one
+  // spike into a fake 100 m ramp up and down. Then a centred moving average.
+  const med = medianFilter(raw, 2);
   const half = Math.max(1, Math.round(smoothM / STEP_M / 2));
-  const ele = raw.map((_, i) => {
+  const ele = med.map((_, i) => {
     let s = 0, n = 0;
-    for (let k = Math.max(0, i - half); k <= Math.min(raw.length - 1, i + half); k++) { s += raw[k]; n++; }
+    for (let k = Math.max(0, i - half); k <= Math.min(med.length - 1, i + half); k++) { s += med[k]; n++; }
     return Math.round((s / n) * 10) / 10;
   });
 
   return { name, step: STEP_M, ele, lat, lon, distance: Math.round(total), gain: Math.round(gainOf(ele)) };
+}
+
+// Running median over ±half samples (window shrinks at the ends).
+export function medianFilter(values, half) {
+  return values.map((_, i) => {
+    const w = values.slice(Math.max(0, i - half), Math.min(values.length, i + half + 1)).sort((a, b) => a - b);
+    return w.length % 2 ? w[(w.length - 1) / 2] : (w[w.length / 2 - 1] + w[w.length / 2]) / 2;
+  });
 }
 
 function gainOf(ele, from = 0, to = ele.length - 1) {

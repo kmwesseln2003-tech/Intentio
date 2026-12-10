@@ -36,17 +36,21 @@ export function ftmsSetTargetPower(watts) {
   return new Uint8Array(buf.buffer);
 }
 
-// Set Indoor Bike Simulation Parameters: a flat road with typical rolling and
-// wind resistance. Used for "ERG off" so the bike feels like free riding.
+// Set Indoor Bike Simulation Parameters: grade plus the road's rolling and wind
+// resistance. With no grade it's a flat road, used for "ERG off" so the bike
+// feels like free riding.
 // Fields: wind speed (sint16, 0.001 m/s), grade (sint16, 0.01 %),
-// rolling resistance (uint8, 0.0001), wind resistance (uint8, 0.01 kg/m).
+// rolling resistance Crr (uint8, 0.0001), wind resistance Cw (uint8, 0.01 kg/m).
+// Cw = CdA × air density (FE-C definition; 0.51 is the usual default). Values
+// are clamped to what the fields can hold, so a bad setting can't wrap around.
 export function ftmsFlatRoad({ grade = 0, crr = 0.004, cw = 0.51 } = {}) {
   const buf = new DataView(new ArrayBuffer(7));
+  const fit = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(v)));
   buf.setUint8(0, FTMS_OP.SET_SIMULATION);
   buf.setInt16(1, 0, true);
-  buf.setInt16(3, Math.round(grade * 100), true);
-  buf.setUint8(5, Math.round(crr * 10000));
-  buf.setUint8(6, Math.round(cw * 100));
+  buf.setInt16(3, fit((Number(grade) || 0) * 100, -4000, 4000), true);
+  buf.setUint8(5, fit((Number.isFinite(crr) ? crr : 0.004) * 10000, 0, 255));
+  buf.setUint8(6, fit((Number.isFinite(cw) ? cw : 0.51) * 100, 0, 255));
   return new Uint8Array(buf.buffer);
 }
 
