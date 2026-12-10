@@ -754,3 +754,112 @@ body.running .metrics:has(#kcal-tile:not([hidden])) { grid-template-columns: rep
 /* Test app (published from the test branch): make it obvious which app is open. */
 .test-badge { background: #f59e0b; color: #111; font-weight: 800; font-size: 0.7rem; letter-spacing: 0.08em; padding: 2px 7px; border-radius: 6px; margin-left: 8px; align-self: center; }
 body.test-app header { box-shadow: inset 0 -3px 0 #f59e0b; }
+
+/* ---- Layout cleanup (Dec 2026) ---- */
+/* World options folded into one View menu */
+.tool-menu { position: relative; display: flex; }
+.tm-pop { display: none; position: absolute; top: calc(100% + 6px); right: 0; flex-direction: column; gap: 6px; padding: 6px; border-radius: 12px; background: rgba(11, 14, 20, 0.85); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); z-index: 6; min-width: 170px; }
+.tool-menu.open .tm-pop { display: flex; }
+.tm-pop .cp-tool { justify-content: flex-start; text-align: left; width: 100% !important; }
+.tool-menu.open .tm-toggle { background: var(--accent); }
+/* Full-screen course: End beside Pause, route map up top so it never sits under the numbers */
+.cp-m-end { background: rgba(185, 28, 28, 0.85) !important; color: #fff; }
+.hud-btn-tile .cp-m-end { height: 100%; min-height: 64px; }
+.hud-s.hud-btn-tile .cp-m-end { min-height: 44px; font-size: 0.85rem; } .hud-l.hud-btn-tile .cp-m-end { min-height: 96px; font-size: 1.3rem; padding: 0 28px; }
+body.hud-editing .hud-btn-tile .cp-m-end { pointer-events: none; }
+.cp-minimap { top: calc(max(10px, env(safe-area-inset-top)) + 56px); bottom: auto; }
+body.pw-full .pw-mets { flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 20px); }
+/* Pause / End stay on screen in the Numbers-only players too */
+#player .player-controls, #course-player .player-controls { position: sticky; bottom: 0; z-index: 5; padding: 10px 0 max(10px, env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--card) 14px); }
+
+/* Ride start screen: devices, then Workout / Course / Free ride, then one list */
+#tab-setup { gap: 14px; }
+.devices { grid-template-columns: 1fr 1fr; gap: 10px; }
+.devices .device { padding: 10px 12px 10px 16px; box-shadow: none; }
+.devices .device-title { font-size: 0.95rem; }
+.devices .device-status { font-size: 0.85rem; }
+.devices .device button { min-height: 40px; padding: 8px 18px; }
+@media (max-width: 600px) { .devices { grid-template-columns: 1fr; } }
+.bt-help-link { margin-top: -6px; text-decoration: none; }
+.ride-kind { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; padding: 4px; gap: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+.ride-kind button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 16px; text-align: left; border-radius: 12px; min-height: 64px; }
+.ride-kind button b { font-size: 1.05rem; color: var(--text); }
+.ride-kind button span { font-size: 0.8rem; color: var(--muted); font-weight: 400; }
+.ride-kind button.on { background: #1f2a40; box-shadow: inset 0 0 0 2px var(--accent); }
+.ride-kind button[data-kind="free"] b::after { content: ' ▶'; color: var(--accent); font-size: 0.85rem; }
+body[data-pick="courses"] #workout-picker, body[data-pick="workouts"] #courses { display: none; }
+/* Workout categories */
+.wl-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { min-height: 36px; padding: 6px 14px; border-radius: 999px; background: #12151b; color: var(--muted); border: 1px solid var(--line); font-size: 0.9rem; font-weight: 600; box-shadow: none !important; }
+.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.wl-note { font-weight: 400; margin-top: 0; }
+/* Lists use the page's own scroll (no box scrolling inside the page) */
+.workout-list { max-height: none; overflow: visible; }
+.workout-item { gap: 8px; }
+.wi-head { align-items: flex-start; }
+.wi-name { line-height: 1.25; }
+.wi-time { white-space: nowrap; font-size: 0.85rem; text-align: right; }
+.wi-actions { display: flex; gap: 14px; justify-content: flex-end; margin-top: auto; }
+.wi-actions:empty { display: none; }
+/* Sticky start bar: the picked workout or course and its Start button stay in reach */
+#workout-picker .picker-actions, #courses .picker-actions { position: sticky; bottom: 0; z-index: 4; margin: 0 -16px -14px; padding: 12px 16px max(12px, env(safe-area-inset-bottom)); background: rgba(26, 29, 36, 0.94); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border-top: 1px solid var(--line); border-radius: 0 0 var(--radius) var(--radius); align-items: center; }
+#start-workout:disabled, #start-course:disabled { opacity: 0.45; box-shadow: none; }
+#courses:not(.picked) .settings { display: none; }
+/* Course folders: tight rows */
+.cl-folder { margin-top: 0; }
+.cl-folder .cl-toggle { min-height: 48px; height: auto; padding: 8px 12px; align-items: center; border-radius: 12px; background: #12151b !important; border: 1px solid var(--line); }
+.cl-folder .cl-toggle .cl-arrow { order: 3; margin-left: auto; color: var(--muted); }
+.chip { min-width: 0; }
+
+/* Header: one line, version lives in Settings › App */
+header #version { display: none; }
+header { flex-wrap: nowrap; align-items: center; }
+header .tabs { flex: none; }
+.mode-badge { padding: 2px 8px; border-radius: 6px; background: #1e3a5f; color: #93c5fd; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+@media (max-width: 900px) {
+  header { gap: 8px; }
+  header h1 { font-size: 1.2rem; }
+  .tab-btn { min-width: 0; padding: 8px 12px; }
+  #rider-chip-name { display: none; }
+  .conn { font-size: 0.8rem; white-space: nowrap; }
+}
+/* Progress: Fitness | Rides */
+.pg-views { grid-column: 1 / -1; justify-self: start; align-self: start; }
+body[data-pg="rides"] #tab-progress > section:not(#history), body[data-pg="fitness"] #tab-progress > #history { display: none !important; }
+@media (orientation: landscape) and (min-width: 900px) {
+  #tab-progress > #progress { grid-row: 2 / span 2; }
+  body[data-pg="rides"] #tab-progress > #history { grid-row: 2; }
+}
+/* Ride list: tap a ride to open it, ⋯ for Export / Delete */
+.ride { flex-wrap: nowrap; }
+.ride .ride-actions { display: none; }
+.ride.menu-open { flex-wrap: wrap; }
+.ride.menu-open .ride-actions { display: flex; width: 100%; justify-content: flex-end; }
+.ride-more { min-width: 44px; min-height: 40px; padding: 0 12px; font-size: 1.2rem; line-height: 1; }
+.ride-info::after { content: none; }
+/* Settings groups */
+.set-group { margin: 10px 2px -4px; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 700; }
+#tab-settings > .set-group:first-child { margin-top: 0; }
+/* Rider page: foldable panels */
+.panel.collapsible > .picker-head { cursor: pointer; }
+.panel.collapsible > .picker-head .device-title::after { content: '▾'; display: inline-block; margin-left: 8px; color: var(--muted); transition: transform 0.2s; }
+.panel.collapsible.folded > .picker-head .device-title::after { transform: rotate(-90deg); }
+.panel.collapsible.folded > :not(.picker-head) { display: none !important; }
+/* One style for form controls */
+select { background: #0f1115; color: var(--text); border: 1px solid #2b303b; border-radius: 10px; padding: 8px 10px; font: inherit; font-size: 0.95rem; }
+input[type="checkbox"] { -webkit-appearance: none; appearance: none; flex: none; width: 44px; height: 26px; border-radius: 13px; background: #2b303b; position: relative; cursor: pointer; transition: background-color 0.2s; margin: 0; vertical-align: middle; }
+input[type="checkbox"]::before { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform 0.2s; }
+input[type="checkbox"]:checked { background: var(--accent); }
+input[type="checkbox"]:checked::before { transform: translateX(18px); }
+.pf-switch { width: 44px; height: 26px; }
+label.row-gap, label.check { display: flex; align-items: center; gap: 10px; }
+/* Profile tiles line up: label, value and unit on the same lines in every tile */
+.pf-card { align-items: flex-start; }
+.pf-in input[type=number] { width: 5.5ch; }
+#aero-tri, #aero-road, #aero-crr, #aero-bike { width: 6.5ch !important; }
+.erg-controls { flex-wrap: nowrap; }
+.erg-controls .step { min-width: 0; flex: 1; padding-left: 6px; padding-right: 6px; }
+/* Power profile: keep each best on its own line without wrapping the date */
+.pp-row { grid-template-columns: 96px 1fr minmax(150px, auto); }
+.pp-val { white-space: nowrap; }
+.pp-val .muted, .pp-val small { white-space: normal; }

@@ -51,7 +51,7 @@ in small steps to keep your heart rate in that zone.
 
 ### Courses (GPX)
 
-Setup → Courses → **Import .gpx** loads any course with elevation: export the GPX from a Strava route,
+Ride → Course → **Import .gpx** loads any course with elevation: export the GPX from a Strava route,
 Ride with GPS, Garmin Connect course, or a race website. Elevation is resampled every 10 m and smoothed
 over 100 m, then the grade at your position drives the trainer:
 
@@ -101,10 +101,10 @@ mapping is in the description.
 
 - **Climbs** are found automatically. A banner counts down to the next one ("Climb 2 of 5 in 0.6 mi: 1.1 mi
   at 4.5%") and shows progress to the top while you're on it. Orange marks on the profiles show where they are.
-- **Race pace** (Setup → Courses): enter the watts you'd hold on the flat (about 75% of FTP for a 70.3).
+- **Race pace** (Ride → Course): enter the watts you'd hold on the flat (about 75% of FTP for a 70.3).
   The plan adds up to 15% on climbs and eases off on descents. The watts tile is coloured against it, ERG mode
   follows it, and the ride shows a predicted finish time. The course list shows climbs and a predicted time.
-  Set your weight in Setup for better predictions.
+  Set your weight in your rider profile for better predictions.
 - **Ghost:** your fastest earlier ride of the same course rides along (grey dot on the map and profiles),
   with the time gap shown.
 - **Riders** (Setup → Riders, or tap the name in the header): each rider has their own settings, workouts,
@@ -116,7 +116,7 @@ mapping is in the description.
 
 The **Progress** tab shows fitness (CTL), fatigue (ATL) and form (TSB) from the TSS of your rides, weekly
 TSS, power bests (5 s to 60 min, all time and last 6 weeks), an FTP estimate from your best 20 minutes,
-FTP history, and the ride history. **Setup → Backup** saves everything (rides, courses you imported,
+FTP history, and the ride history. **Settings → Backup** saves everything (rides, courses you imported,
 workouts, settings) to one file you can keep in Files or iCloud Drive, and restores it on any device.
 
 ### Offline

@@ -1,20 +1,20 @@
 // Courses: GPX import, course list in Setup, and the course ride screen.
-import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796906890';
-import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796906890';
-import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796906890';
-import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796906890';
-import { formatTime } from './workouts.js?v=1796906890';
-import { showEnergy, confirmEnd } from './ui.js?v=1796906890';
-import { saveCheckpoint, clearCheckpoint, saveCheckpointCourse, loadCheckpointCourse } from './recovery.js?v=1796906890';
-import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796906890';
-import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796906890';
-import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796906890';
-import { unlock, say, beep } from './audio.js?v=1796906890';
-import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796906890';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796906890';
-import { setupHud } from './hud.js?v=1796906890';
-import { loadKit } from './kit.js?v=1796906890';
-import { courseSegments, segmentBoard, liveGap, segmentTime, segmentResult } from './segments.js?v=1796906890';
+import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796907567';
+import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796907567';
+import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796907567';
+import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796907567';
+import { formatTime } from './workouts.js?v=1796907567';
+import { showEnergy, confirmEnd } from './ui.js?v=1796907567';
+import { saveCheckpoint, clearCheckpoint, saveCheckpointCourse, loadCheckpointCourse } from './recovery.js?v=1796907567';
+import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796907567';
+import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796907567';
+import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796907567';
+import { unlock, say, beep } from './audio.js?v=1796907567';
+import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796907567';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796907567';
+import { setupHud } from './hud.js?v=1796907567';
+import { loadKit } from './kit.js?v=1796907567';
+import { courseSegments, segmentBoard, liveGap, segmentTime, segmentResult } from './segments.js?v=1796907567';
 
 const $ = (id) => document.getElementById(id);
 const OPTS_KEY = 'intentio.courseOptions';
@@ -149,7 +149,8 @@ export function setupCourses(deps) {
     }
     $('start-course').disabled = !selected || !!selected.pending;
     loadPending(wanted);
-    $('start-course').textContent = selected ? `Ride ${selected.name}` : 'Pick a course';
+    $('start-course').textContent = selected ? `▶ Ride ${selected.name}` : 'Pick a course';
+    $('courses').classList.toggle('picked', !!selected); // difficulty, mode and pacing show once there's a course
   }
 
   function courseItem(c, units, ownFolders) {
@@ -234,7 +235,9 @@ export function setupCourses(deps) {
     }
     renderList();
   }
-  $('refresh-library').addEventListener('click', () => refreshLibrary(true));
+  // The library refreshes itself the first time Courses is opened in a session (no "Check library" button).
+  let checked = false;
+  window.addEventListener('intentio:pick-kind', (e) => { if (e.detail === 'courses' && !checked) { checked = true; refreshLibrary(true); } });
 
   $('import-gpx-btn').addEventListener('click', () => $('import-gpx').click());
   $('import-gpx').addEventListener('change', async (e) => {
@@ -383,6 +386,7 @@ export function setupCourses(deps) {
   });
   $('cp-zoom-out').addEventListener('click', () => view?.zoomBy(-0.5));
   $('cp-m-pause').addEventListener('click', () => $('cp-pause').click());
+  $('cp-m-end').addEventListener('click', () => $('cp-end').click());
 
   // Mirror the main number tiles (already smoothed and coloured) into the overlay.
   const MIRROR = [['power', 'cp-m-power'], ['cadence', 'cp-m-cadence'], ['heartRate', 'cp-m-hr'], ['speed', 'cp-m-speed'], ['speed-unit', 'cp-m-speed-unit']];

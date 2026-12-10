@@ -2,7 +2,7 @@
 // The rider picks which numbers show, drags them anywhere, and sets their size.
 // Tiles copy their values from the course player's own elements (kept up to date
 // by courses.js), so this file only owns the layout. Saved per rider.
-import { store } from './users.js?v=1796906890';
+import { store } from './users.js?v=1796907567';
 
 const KEY = 'intentio.hudLayout';
 
@@ -23,6 +23,7 @@ export const HUD_TILES = {
   finish:  { name: 'Finish time',  src: 'cp-o-finish',  unit: 'finish', rowSrc: 'cp-o-finish-row' },
   ghost:   { name: 'Ghost gap',    src: 'cp-o-ghost',   unit: 'ghost', rowSrc: 'cp-o-ghost-row' },
   pause:   { name: 'Pause button', button: 'cp-m-pause' },
+  end:     { name: 'End button',   button: 'cp-m-end' },
 };
 
 export const HUD_PANELS = {
@@ -33,7 +34,7 @@ export const HUD_PANELS = {
 };
 
 const DEFAULT = () => ({
-  tiles: ['power', 'cadence', 'hr', 'speed', 'time', 'kcal', 'pause'].map((id) => ({ id, size: 'm', x: null, y: null })),
+  tiles: ['power', 'cadence', 'hr', 'speed', 'time', 'kcal', 'pause', 'end'].map((id) => ({ id, size: 'm', x: null, y: null })),
   panels: { figs: true, ahead: true, chart: true, map: true },
 });
 
@@ -42,7 +43,7 @@ export function loadHud() {
     const l = JSON.parse(store.get(KEY));
     if (l && Array.isArray(l.tiles)) {
       const tiles = l.tiles.filter((t) => HUD_TILES[t.id]);
-      if (!tiles.some((t) => t.id === 'pause')) tiles.push({ id: 'pause', size: 'm', x: null, y: null });
+      for (const id of ['pause', 'end']) if (!tiles.some((t) => t.id === id)) tiles.push({ id, size: 'm', x: null, y: null });
       return { tiles, panels: { ...DEFAULT().panels, ...l.panels } };
     }
   } catch { /* default */ }
@@ -105,8 +106,7 @@ export function setupHud(wrap) {
 
   function render() {
     // Keep the real pause button safe while tiles are rebuilt.
-    const pause = $('cp-m-pause');
-    if (pause) wrap.querySelector('.cp-metrics')?.append(pause);
+    for (const id of ['cp-m-pause', 'cp-m-end']) { const b = $(id); if (b) wrap.querySelector('.cp-metrics')?.append(b); }
     for (const el of els.values()) el.remove();
     els.clear();
     for (const t of layout.tiles) {

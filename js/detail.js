@@ -1,18 +1,18 @@
 // Post-ride summary screen: stats, power/HR graph, time in zones, lap table.
-import { drawLive } from './chart.js?v=1796906890';
-import { formatTime, kcalFromKj } from './workouts.js?v=1796906890';
-import { timeInPowerZones, lapStats, POWER_ZONES, getCourse, listRidesFull } from './rides.js?v=1796906890';
-import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796906890';
-import { distanceText, elevText } from './profile.js?v=1796906890';
-import { detectClimbs } from './race.js?v=1796906890';
-import { hrDrift } from './drift.js?v=1796906890';
-import { targetCompliance, climbEfforts } from './review.js?v=1796906890';
-import { createCourseView, hasCoordinates } from './courseview.js?v=1796906890';
-import { drawShareImage, shareFilename } from './shareimage.js?v=1796906890';
-import { courseSegments, segmentBoard, segmentResult, segmentTime } from './segments.js?v=1796906890';
-import { checkFtp, dismissFtp } from './progressview.js?v=1796906890';
-import { METHOD_LABEL } from './ftpdetect.js?v=1796906890';
-import { renderRideSpeeds } from './aeroview.js?v=1796906890';
+import { drawLive } from './chart.js?v=1796907567';
+import { formatTime, kcalFromKj } from './workouts.js?v=1796907567';
+import { timeInPowerZones, lapStats, POWER_ZONES, getCourse, listRidesFull } from './rides.js?v=1796907567';
+import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796907567';
+import { distanceText, elevText } from './profile.js?v=1796907567';
+import { detectClimbs } from './race.js?v=1796907567';
+import { hrDrift } from './drift.js?v=1796907567';
+import { targetCompliance, climbEfforts } from './review.js?v=1796907567';
+import { createCourseView, hasCoordinates } from './courseview.js?v=1796907567';
+import { drawShareImage, shareFilename } from './shareimage.js?v=1796907567';
+import { courseSegments, segmentBoard, segmentResult, segmentTime } from './segments.js?v=1796907567';
+import { checkFtp, dismissFtp } from './progressview.js?v=1796907567';
+import { METHOD_LABEL } from './ftpdetect.js?v=1796907567';
+import { renderRideSpeeds } from './aeroview.js?v=1796907567';
 
 const $ = (id) => document.getElementById(id);
 
@@ -86,7 +86,7 @@ export function showRideDetail(ride, { note = '', profile = {}, onExport, onSetF
     try {
       const c = await onRideRoute(ride);
       routeBtn.textContent = 'Added to your courses';
-      $('rd-note').textContent = `“${c.name}” is in Setup › Courses now: ${distanceText(c.distance / 1000, profile.units)}, ${elevText(c.gain, profile.units)} of climbing.`;
+      $('rd-note').textContent = `“${c.name}” is in Ride › Course now: ${distanceText(c.distance / 1000, profile.units)}, ${elevText(c.gain, profile.units)} of climbing.`;
     } catch (err) {
       routeBtn.disabled = false;
       $('rd-note').textContent = `Couldn't make a course from this ride: ${err.message}`;
@@ -249,9 +249,9 @@ async function setupReview(ride, profile) {
     cur.style.left = `${(r.i / (n - 1)) * 100}%`;
     const bits = [formatTime(Math.round(r.i))];
     if (s.distance != null) bits.push(distanceText(s.distance / 1000, profile.units));
-    if (s.power != null) bits.push(`${s.power} W`);
-    if (s.heartRate) bits.push(`${s.heartRate} bpm`);
-    if (s.cadence) bits.push(`${s.cadence} rpm`);
+    if (s.power != null) bits.push(`${Math.round(s.power)} W`);
+    if (s.heartRate) bits.push(`${Math.round(s.heartRate)} bpm`);
+    if (s.cadence) bits.push(`${Math.round(s.cadence)} rpm`);
     $('rd-at').textContent = bits.join(' · ');
     if (r.view && s.distance != null) r.view.update(s.distance, 0);
   };

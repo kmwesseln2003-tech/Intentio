@@ -1,5 +1,5 @@
 // Small UI helpers for a smoother feel: gliding numbers and flashes.
-import { energyOf } from './workouts.js?v=1796906890';
+import { energyOf } from './workouts.js?v=1796907567';
 
 const state = new WeakMap(); // el -> { from, to, start, raf, decimals }
 const ease = (t) => 1 - (1 - t) ** 3;
