@@ -1,7 +1,7 @@
 // Course racing helpers: climb detection, pacing targets, finish-time
 // prediction, and ghost riders from earlier rides. Pure functions, no DOM.
 
-import { G, ROAD } from './speed.js?v=1796908954';
+import { G, ROAD } from './speed.js?v=1796909026';
 
 // ---- Climbs ----
 

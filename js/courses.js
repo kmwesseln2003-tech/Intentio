@@ -1,21 +1,22 @@
 // Courses: GPX import, course list in Setup, and the course ride screen.
-import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt } from './course.js?v=1796908954';
-import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796908954';
-import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize } from './rides.js?v=1796908954';
-import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796908954';
-import { formatTime } from './workouts.js?v=1796908954';
-import { showEnergy, confirmEnd } from './ui.js?v=1796908954';
-import { saveCheckpoint, clearCheckpoint, saveCheckpointCourse, loadCheckpointCourse } from './recovery.js?v=1796908954';
-import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796908954';
-import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796908954';
-import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796908954';
-import { unlock, say, beep } from './audio.js?v=1796908954';
-import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796908954';
-import { store, listUsers, currentUser, userLook } from './users.js?v=1796908954';
-import { setupHud } from './hud.js?v=1796908954';
-import { loadKit } from './kit.js?v=1796908954';
-import { courseSegments, segmentBoard, liveGap, segmentTime, segmentResult } from './segments.js?v=1796908954';
-import { loadAero, virtualRoad, airDensity } from './aero.js?v=1796908954';
+import { parseGpx, buildCourse, CourseRun, STEP_M, elevationAt, DESCENTS, DESCENT_DEFAULT } from './course.js?v=1796909026';
+import { drawProfile, gradeColor, drawPowerHr } from './chart.js?v=1796909026';
+import { saveCourse, listCourses, deleteCourse, getCourse, saveRide, listRidesFull, lapsFromSamples, summarize, savePhotos } from './rides.js?v=1796909026';
+import { loadProfile, distanceText, elevText, systemMass, KM_PER_MI } from './profile.js?v=1796909026';
+import { formatTime } from './workouts.js?v=1796909026';
+import { showEnergy, confirmEnd } from './ui.js?v=1796909026';
+import { saveCheckpoint, clearCheckpoint, saveCheckpointCourse, loadCheckpointCourse } from './recovery.js?v=1796909026';
+import { listRepoCourses, loadRepoCourse, repoCourseId } from './repo-courses.js?v=1796909026';
+import { createWorldView, TIMES, TIME_LABELS, WEATHERS, WEATHER_LABELS } from './worldview.js?v=1796909026';
+import { detectClimbs, climbStatus, predictTime, pacingWatts, pickGhost, ghostDistanceAt, ghostTimeAt } from './race.js?v=1796909026';
+import { unlock, say, beep } from './audio.js?v=1796909026';
+import { hrZoneRanges, timeInZones, hrEfficiency, effortZone } from './zones.js?v=1796909026';
+import { store, listUsers, currentUser, userLook } from './users.js?v=1796909026';
+import { setupHud } from './hud.js?v=1796909026';
+import { loadKit } from './kit.js?v=1796909026';
+import { courseSegments, segmentBoard, liveGap, segmentTime, segmentResult } from './segments.js?v=1796909026';
+import { createMomentTracker } from './moments.js?v=1796909026';
+import { loadAero, virtualRoad, airDensity } from './aero.js?v=1796909026';
 
 const $ = (id) => document.getElementById(id);
 const OPTS_KEY = 'intentio.courseOptions';
@@ -42,6 +43,7 @@ export function setupCourses(deps) {
   let view = null, viewMode = 'profile', full = false;
   const hud = setupHud(document.getElementById('cp-map-wrap')); // movable ride numbers (full screen)
   let climbs = [], ghost = null, cued = new Set(), finishEta = null, etaAt = 0;
+  let moments = createMomentTracker(() => null); // best-moment photos (moments.js)
   let segs = [], board = null, segFlash = null; // segment PBs: board = { segId: efforts fastest first }
   const viewPrefs = (() => { try { return { view: 'world', base: 'satellite', ...JSON.parse(store.get(VIEW_KEY)) }; } catch { return { view: 'world', base: 'satellite' }; } })();
   // Two ride visuals now: the World, or no world (just the numbers and the profile).
@@ -49,7 +51,7 @@ export function setupCourses(deps) {
   if (viewPrefs.view !== 'profile') viewPrefs.view = 'world';
   const saveViewPrefs = () => store.set(VIEW_KEY, JSON.stringify(viewPrefs));
 
-  const opts = { difficulty: 0.5, mode: 'sim', effort: 0.7, pace: null, ...(JSON.parse(store.get(OPTS_KEY) || '{}')) };
+  const opts = { difficulty: 0.5, mode: 'sim', effort: 0.7, pace: null, descent: DESCENT_DEFAULT, ...(JSON.parse(store.get(OPTS_KEY) || '{}')) };
   const saveOpts = () => store.set(OPTS_KEY, JSON.stringify(opts));
 
   // ---- Setup panel ----
@@ -57,6 +59,8 @@ export function setupCourses(deps) {
     $('course-difficulty').value = Math.round(opts.difficulty * 100);
     $('course-difficulty-v').textContent = `${Math.round(opts.difficulty * 100)}%`;
     $('course-mode').value = opts.mode;
+    $('course-descent').value = DESCENTS[opts.descent] ? opts.descent : DESCENT_DEFAULT;
+    $('course-descent-wrap').hidden = opts.mode !== 'sim';
     $('course-effort').value = Math.round(opts.effort * 100);
     $('course-effort-wrap').hidden = opts.mode !== 'erg' || !!opts.pace;
     $('course-pace').value = opts.pace ?? '';
@@ -65,6 +69,7 @@ export function setupCourses(deps) {
     $('course-difficulty-wrap').hidden = false;
   }
   $('course-difficulty').addEventListener('input', () => { opts.difficulty = Number($('course-difficulty').value) / 100; saveOpts(); renderOptions(); });
+  $('course-descent').addEventListener('change', () => { opts.descent = $('course-descent').value; saveOpts(); renderOptions(); });
   $('course-mode').addEventListener('change', () => { opts.mode = $('course-mode').value; saveOpts(); renderOptions(); });
   $('course-pace').addEventListener('change', () => {
     const v = Number($('course-pace').value);
@@ -152,7 +157,8 @@ export function setupCourses(deps) {
     }
     $('start-course').disabled = !selected || !!selected.pending;
     loadPending(wanted);
-    $('start-course').textContent = selected ? `Ride ${selected.name}` : 'Pick a course';
+    $('start-course').textContent = selected ? `▶ Ride ${selected.name}` : 'Pick a course';
+    $('courses').classList.toggle('picked', !!selected); // difficulty, mode and pacing show once there's a course
   }
 
   function courseItem(c, units, ownFolders) {
@@ -237,7 +243,9 @@ export function setupCourses(deps) {
     }
     renderList();
   }
-  $('refresh-library').addEventListener('click', () => refreshLibrary(true));
+  // The library refreshes itself the first time Courses is opened in a session (no "Check library" button).
+  let checked = false;
+  window.addEventListener('intentio:pick-kind', (e) => { if (e.detail === 'courses' && !checked) { checked = true; refreshLibrary(true); } });
 
   $('import-gpx-btn').addEventListener('click', () => $('import-gpx').click());
   $('import-gpx').addEventListener('change', async (e) => {
@@ -272,7 +280,7 @@ export function setupCourses(deps) {
       if (lastSent !== `w${w}`) { deps.trainer.set(w); lastSent = `w${w}`; }
       deps.onTarget(w);
     } else {
-      const g = run.effectiveGrade;
+      const g = run.trainerGrade;
       if (lastSent !== `g${g}`) { deps.trainer.setGrade(g); lastSent = `g${g}`; }
       deps.onTarget(run.paceTarget); // colours the watts tile against the pacing plan
     }
@@ -386,6 +394,7 @@ export function setupCourses(deps) {
   });
   $('cp-zoom-out').addEventListener('click', () => view?.zoomBy(-0.5));
   $('cp-m-pause').addEventListener('click', () => $('cp-pause').click());
+  $('cp-m-end').addEventListener('click', () => $('cp-end').click());
 
   // Mirror the main number tiles (already smoothed and coloured) into the overlay.
   const MIRROR = [['power', 'cp-m-power'], ['cadence', 'cp-m-cadence'], ['heartRate', 'cp-m-hr'], ['speed', 'cp-m-speed'], ['speed-unit', 'cp-m-speed-unit']];
@@ -497,11 +506,15 @@ export function setupCourses(deps) {
     const units = loadProfile().units;
     showEnergy(run.samples);
     deps.setGrade?.(run.grade, run.altitude); // virtual speed follows the real road grade (and its altitude, for air density)
-    const g = run.effectiveGrade;
-    $('cp-grade').textContent = `${g > 0 ? '' : ''}${g.toFixed(1)}%`;
+    const g = run.mode === 'sim' ? run.trainerGrade : run.effectiveGrade;
+    $('cp-grade').textContent = `${g.toFixed(1)}%`;
     $('cp-grade').style.color = gradeColor(g);
+    const softened = run.mode === 'sim' && run.grade < 0 && g !== run.effectiveGrade;
     $('cp-grade-label').textContent = run.mode === 'erg'
-      ? `grade · ERG ${run.target} W` : `grade (${Math.round(run.difficulty * 100)}% of real ${run.grade.toFixed(1)}%)`;
+      ? `grade · ERG ${run.target} W`
+      : softened ? `grade (real ${run.grade.toFixed(1)}%, ${run.descent} downhill)`
+        : `grade (${Math.round(run.difficulty * 100)}% of real ${run.grade.toFixed(1)}%)`;
+    renderDescent();
     $('cp-done').textContent = distanceText(run.distance / 1000, units);
     $('cp-left').textContent = distanceText(run.remaining / 1000, units);
     $('cp-climbed').textContent = `${elevText(run.climbed, units)} / ${elevText(course.gain, units)}`;
@@ -552,7 +565,7 @@ export function setupCourses(deps) {
     if (!course) return false;
     const p = loadProfile();
     const o = resumeFrom?.opts ?? opts;
-    run = new CourseRun(course, { difficulty: o.difficulty, mode: o.mode, ftp: resumeFrom?.ftp ?? p.ftp, effort: o.effort, units: p.units, pace: o.pace });
+    run = new CourseRun(course, { difficulty: o.difficulty, mode: o.mode, ftp: resumeFrom?.ftp ?? p.ftp, effort: o.effort, units: p.units, pace: o.pace, descent: o.descent ?? opts.descent });
     if (resumeFrom) {
       run.samples = resumeFrom.samples;
       run.distance = resumeFrom.distance ?? 0;
@@ -570,6 +583,7 @@ export function setupCourses(deps) {
     saveCheckpointCourse(course);
     climbs = detectClimbs(course); cued = new Set(); finishEta = null; etaAt = 0;
     ghost = null;
+    moments = createMomentTracker(() => (viewMode === 'world' ? view : null));
     segs = courseSegments(course, climbs); board = null; segFlash = null;
     listRidesFull().then((rides) => {
       if (run?.course !== course) return;
@@ -594,6 +608,7 @@ export function setupCourses(deps) {
       if (!moving) idleSince ??= now; else idleSince = null;
       autoPaused = idleSince !== null && now - idleSince > 3000;
       if (!autoPaused) run.tick(dt, { at: Date.now(), power: r.power, cadence: r.cadence, heartRate: r.heartRate, speed: r.speed });
+      moments.sample({ t: run.samples.length, power: r.power, speed: r.speed, heartRate: r.heartRate, cadence: r.cadence, grade: run.grade, distance: run.distance, moving: !autoPaused && !run.paused });
       sendToTrainer();
       render();
       if (run.samples.length - lastCheckpoint >= 5) checkpoint();
@@ -610,14 +625,20 @@ export function setupCourses(deps) {
     saveCheckpoint({
       kind: 'course', user: currentUser(), name: course.name, startedAt, ftp: run.ftp, courseId: course.id,
       distance: run.distance, elapsed: run.elapsed, climbed: run.climbed, samples: run.samples,
-      opts: { difficulty: run.difficulty, mode: run.mode, effort: run.effort, pace: run.pace },
+      opts: { difficulty: run.difficulty, mode: run.mode, effort: run.effort, pace: run.pace, descent: run.descent },
     });
   }
   window.addEventListener('intentio:checkpoint', checkpoint);
 
   async function finish() {
+    if (!run || run.finishing) return;
+    run.finishing = true;
     clearInterval(timer); timer = null;
     deps.trainer.off();
+    // A photo as you cross the line, then whatever best moments were caught.
+    const last = run.samples[run.samples.length - 1] ?? {};
+    if (run.done) moments.finish({ t: run.samples.length, title: 'Course complete', stats: { power: last.power, speed: last.speed, heartRate: last.heartRate, cadence: last.cadence, distance: run.distance } });
+    const caught = await moments.result();
     const p = loadProfile();
     const samples = run.samples;
     const sum = summarize(samples, run.ftp);
@@ -630,11 +651,13 @@ export function setupCourses(deps) {
       ascent: Math.round(run.climbed), course: course.id, difficulty: run.difficulty,
       lapLabels: laps.map((l) => { const n = samples[l.startIndex].iv; return `${p.units === 'mi' ? 'Mile' : 'Km'} ${n * lapLen}–${(n + 1) * lapLen}`; }),
     };
+    if (caught.moments.length) ride.moments = caught.moments;
     const done = run.done;
     close({ keepCheckpoint: true }); // until the ride is safely saved
     if (samples.length < 60) { clearCheckpoint(); deps.onFinished(ride, 'Under a minute, so not saved.', false); return; }
     try {
       await saveRide(ride);
+      await savePhotos(ride.id, caught.photos).catch((err) => console.warn('Moment photos not saved', err));
       clearCheckpoint();
       deps.onFinished(ride, done ? 'Course complete! Saved to Ride history.' : 'Saved to Ride history.', true);
     } catch (err) {
@@ -658,6 +681,33 @@ export function setupCourses(deps) {
   $('start-course').addEventListener('click', () => start());
   window.addEventListener('intentio:pause-ride', () => { if (run && !run.paused) $('cp-pause').click(); });
   $('cp-pause').addEventListener('click', () => { run.paused = !run.paused; run.resumed = false; sendToTrainer(); render(); });
+  // Downhills button on the ride screen: cycles gentle → real → flat, and a tip while descending.
+  const DESC_ORDER = ['gentle', 'real', 'flat'];
+  const DESC_SHORT = { gentle: 'gentle', real: 'real', flat: 'flat' };
+  function renderDescent() {
+    if (!run) return;
+    $('cp-descent').hidden = run.mode !== 'sim';
+    $('cp-descent').textContent = `Downhills: ${DESC_SHORT[run.descent]}`;
+    $('cp-descent-w').hidden = run.mode !== 'sim';
+    $('cp-descent-w').textContent = `⛰️ ${DESC_SHORT[run.descent][0].toUpperCase()}${DESC_SHORT[run.descent].slice(1)}`;
+    // Coaching tip on real descents (sim only): what to do with the gears.
+    const tip = run.mode === 'sim' && run.grade <= -3
+      ? (run.descent === 'flat' ? 'Downhill: the trainer stays like a flat road, so keep your flat-road gear.'
+        : 'Downhill: shift up only as far as feels natural, then soft-pedal or coast. Your speed comes from the hill, not the gear.')
+      : '';
+    $('cp-descent-tip').textContent = tip;
+    $('cp-descent-tip').hidden = !tip;
+    $('cp-o-tip').textContent = tip;
+    $('cp-o-tip').hidden = !tip;
+  }
+  const cycleDescent = () => {
+    if (!run) return;
+    run.descent = DESC_ORDER[(DESC_ORDER.indexOf(run.descent) + 1) % DESC_ORDER.length];
+    opts.descent = run.descent; saveOpts(); renderOptions();
+    sendToTrainer(); render();
+  };
+  $('cp-descent').addEventListener('click', cycleDescent);
+  $('cp-descent-w').addEventListener('click', cycleDescent);
   $('cp-easier').addEventListener('click', () => { run.adjustDifficulty(-0.1); sendToTrainer(); render(); });
   $('cp-harder').addEventListener('click', () => { run.adjustDifficulty(0.1); sendToTrainer(); render(); });
   $('cp-end').addEventListener('click', async () => {

@@ -1,18 +1,20 @@
 // Post-ride summary screen: stats, power/HR graph, time in zones, lap table.
-import { drawLive } from './chart.js?v=1796908954';
-import { formatTime, kcalFromKj } from './workouts.js?v=1796908954';
-import { timeInPowerZones, lapStats, POWER_ZONES, getCourse, listRidesFull } from './rides.js?v=1796908954';
-import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796908954';
-import { distanceText, elevText } from './profile.js?v=1796908954';
-import { detectClimbs } from './race.js?v=1796908954';
-import { hrDrift } from './drift.js?v=1796908954';
-import { targetCompliance, climbEfforts } from './review.js?v=1796908954';
-import { createCourseView, hasCoordinates } from './courseview.js?v=1796908954';
-import { drawShareImage, shareFilename } from './shareimage.js?v=1796908954';
-import { courseSegments, segmentBoard, segmentResult, segmentTime } from './segments.js?v=1796908954';
-import { checkFtp, dismissFtp } from './progressview.js?v=1796908954';
-import { METHOD_LABEL } from './ftpdetect.js?v=1796908954';
-import { renderRideSpeeds } from './aeroview.js?v=1796908954';
+import { drawLive } from './chart.js?v=1796909026';
+import { formatTime, kcalFromKj } from './workouts.js?v=1796909026';
+import { timeInPowerZones, lapStats, POWER_ZONES, getCourse, listRidesFull } from './rides.js?v=1796909026';
+import { HR_ZONES, timeInZones, hrZoneRanges } from './zones.js?v=1796909026';
+import { distanceText, elevText } from './profile.js?v=1796909026';
+import { detectClimbs } from './race.js?v=1796909026';
+import { hrDrift } from './drift.js?v=1796909026';
+import { targetCompliance, climbEfforts } from './review.js?v=1796909026';
+import { createCourseView, hasCoordinates } from './courseview.js?v=1796909026';
+import { drawShareImage, shareFilename } from './shareimage.js?v=1796909026';
+import { courseSegments, segmentBoard, segmentResult, segmentTime } from './segments.js?v=1796909026';
+import { checkFtp, dismissFtp } from './progressview.js?v=1796909026';
+import { METHOD_LABEL } from './ftpdetect.js?v=1796909026';
+import { renderRideSpeeds } from './aeroview.js?v=1796909026';
+import { drawMomentImage, momentText, momentFilename } from './moments.js?v=1796909026';
+import { getPhotos } from './rides.js?v=1796909026';
 
 const $ = (id) => document.getElementById(id);
 
@@ -38,28 +40,101 @@ function zoneTable(el, seconds, names) {
 
 let current = null;
 
-// Ride picture to share: shown big so it can be long-pressed into Photos,
-// with the system share sheet where the browser has one, and a Save link.
-let shareUrl = null;
-function openShare(ride, profile) {
+// Ride pictures to share: the summary image plus the best-moment photos, shown big
+// so each can be long-pressed into Photos, with thumbnails to flip between them,
+// the system share sheet where the browser has one, and a Save link.
+let sheetUrls = [];
+const toBlob = (canvas, type, q) => new Promise((resolve) => canvas.toBlob(resolve, type, q));
+
+function summaryItem(ride, profile) {
   const canvas = document.createElement('canvas');
   drawShareImage(canvas, ride, profile);
-  canvas.toBlob((blob) => {
-    if (!blob) return;
-    if (shareUrl) URL.revokeObjectURL(shareUrl);
-    shareUrl = URL.createObjectURL(blob);
-    const name = shareFilename(ride);
-    const file = new File([blob], name, { type: 'image/png' });
-    $('share-img').src = shareUrl;
-    $('share-save').href = shareUrl;
-    $('share-save').download = name;
-    const canShare = !!navigator.canShare?.({ files: [file] });
+  return toBlob(canvas, 'image/png').then((blob) => blob && { blob, name: shareFilename(ride), alt: 'Ride summary image', label: '📊 Summary' });
+}
+
+async function openShare(ride, profile, start = 0) {
+  const summary = await summaryItem(ride, profile);
+  const items = [summary, ...(momentItems.rideId === ride.id ? momentItems.items : [])].filter(Boolean);
+  if (!items.length) return;
+  for (const u of sheetUrls) URL.revokeObjectURL(u);
+  sheetUrls = items.map((it) => URL.createObjectURL(it.blob));
+  const files = items.map((it) => new File([it.blob], it.name, { type: it.blob.type }));
+  const show = (i) => {
+    $('share-img').src = sheetUrls[i];
+    $('share-img').alt = items[i].alt;
+    $('share-save').href = sheetUrls[i];
+    $('share-save').download = items[i].name;
+    const canShare = !!navigator.canShare?.({ files: [files[i]] });
     $('share-go').hidden = !canShare;
-    $('share-go').onclick = () => navigator.share({ files: [file], title: ride.name }).catch(() => {});
-    $('share-close').onclick = () => { $('share-sheet').hidden = true; };
-    $('share-sheet').onclick = (e) => { if (e.target === $('share-sheet')) $('share-sheet').hidden = true; };
-    $('share-sheet').hidden = false;
-  }, 'image/png');
+    $('share-go').onclick = () => navigator.share({ files: [files[i]], title: ride.name }).catch(() => {});
+    for (const [k, b] of [...$('share-thumbs').children].entries()) b.classList.toggle('on', k === i);
+  };
+  $('share-thumbs').hidden = items.length < 2;
+  $('share-thumbs').innerHTML = '';
+  items.forEach((it, i) => {
+    const b = document.createElement('button');
+    b.className = 'share-thumb';
+    b.innerHTML = `<img alt=""><span></span>`;
+    b.querySelector('img').src = sheetUrls[i];
+    b.querySelector('span').textContent = it.label;
+    b.addEventListener('click', () => show(i));
+    $('share-thumbs').append(b);
+  });
+  // Everything at once (e.g. into a Strava post), where the browser can share several files.
+  const canShareAll = items.length > 1 && !!navigator.canShare?.({ files });
+  $('share-all').hidden = !canShareAll;
+  $('share-all').onclick = () => navigator.share({ files, title: ride.name }).catch(() => {});
+  $('share-close').onclick = () => { $('share-sheet').hidden = true; };
+  $('share-sheet').onclick = (e) => { if (e.target === $('share-sheet')) $('share-sheet').hidden = true; };
+  show(Math.min(start, items.length - 1));
+  $('share-sheet').hidden = false;
+}
+
+// Best moments (see moments.js): the photos this device took, with the numbers drawn on.
+let momentItems = { rideId: null, items: [] };
+async function renderMoments(ride, profile) {
+  const box = $('rd-moments'), row = $('rd-moment-row');
+  for (const it of momentItems.items) URL.revokeObjectURL(it.url);
+  momentItems = { rideId: ride.id, items: [] };
+  box.hidden = true; row.innerHTML = '';
+  if (!ride.moments?.length) return;
+  const photos = await getPhotos(ride.id).catch(() => ({}));
+  const items = [];
+  for (const m of ride.moments) {
+    if (!photos[m.kind]) continue;
+    try {
+      const img = await loadImage(photos[m.kind]);
+      const canvas = document.createElement('canvas');
+      drawMomentImage(canvas, img, m, ride, profile);
+      const blob = await toBlob(canvas, 'image/jpeg', 0.9);
+      const t = momentText(m, { units: profile.units, weight: profile.weight });
+      if (blob) items.push({ blob, url: URL.createObjectURL(blob), name: momentFilename(ride, m.kind), alt: `${t.label}: ${t.value}`, label: `${t.icon} ${t.label}`, value: t.value });
+    } catch (err) { console.warn('Moment photo', err); }
+  }
+  if (current?.ride !== ride) { for (const it of items) URL.revokeObjectURL(it.url); return; }
+  momentItems = { rideId: ride.id, items };
+  if (!items.length) return;
+  items.forEach((it, i) => {
+    const b = document.createElement('button');
+    b.className = 'rd-moment';
+    b.innerHTML = '<img alt="">'; // the numbers are already on the picture
+    b.querySelector('img').src = it.url;
+    b.querySelector('img').alt = it.alt;
+    b.setAttribute('aria-label', it.alt);
+    b.addEventListener('click', () => openShare(ride, profile, i + 1));
+    row.append(b);
+  });
+  box.hidden = false;
+}
+
+function loadImage(blob) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Bad photo')); };
+    img.src = url;
+  });
 }
 
 // ride: a saved ride (with samples). opts: { note, profile, onExport }
@@ -86,7 +161,7 @@ export function showRideDetail(ride, { note = '', profile = {}, onExport, onSetF
     try {
       const c = await onRideRoute(ride);
       routeBtn.textContent = 'Added to your courses';
-      $('rd-note').textContent = `“${c.name}” is in Setup › Courses now: ${distanceText(c.distance / 1000, profile.units)}, ${elevText(c.gain, profile.units)} of climbing.`;
+      $('rd-note').textContent = `“${c.name}” is in Ride › Course now: ${distanceText(c.distance / 1000, profile.units)}, ${elevText(c.gain, profile.units)} of climbing.`;
     } catch (err) {
       routeBtn.disabled = false;
       $('rd-note').textContent = `Couldn't make a course from this ride: ${err.message}`;
@@ -152,6 +227,7 @@ export function showRideDetail(ride, { note = '', profile = {}, onExport, onSetF
 
   $('rd-share').hidden = !(ride.samples?.length > 1);
   $('rd-share').onclick = () => openShare(ride, profile);
+  renderMoments(ride, profile);
   $('rd-export').hidden = !onExport;
   $('rd-export').onclick = () => onExport?.(ride);
   renderTarget(ride);
@@ -249,9 +325,9 @@ async function setupReview(ride, profile) {
     cur.style.left = `${(r.i / (n - 1)) * 100}%`;
     const bits = [formatTime(Math.round(r.i))];
     if (s.distance != null) bits.push(distanceText(s.distance / 1000, profile.units));
-    if (s.power != null) bits.push(`${s.power} W`);
-    if (s.heartRate) bits.push(`${s.heartRate} bpm`);
-    if (s.cadence) bits.push(`${s.cadence} rpm`);
+    if (s.power != null) bits.push(`${Math.round(s.power)} W`);
+    if (s.heartRate) bits.push(`${Math.round(s.heartRate)} bpm`);
+    if (s.cadence) bits.push(`${Math.round(s.cadence)} rpm`);
     $('rd-at').textContent = bits.join(' · ');
     if (r.view && s.distance != null) r.view.update(s.distance, 0);
   };

@@ -1,15 +1,15 @@
 // Test app extras: a TEST badge so it's never mistaken for the live app, and a button
 // that copies rides and settings over from the live app (see env.js for why the two
 // keep separate storage on the same site).
-import { TEST, TEST_PREFIX, dbName, raw } from './env.js?v=1796908954';
+import { TEST, TEST_PREFIX, dbName, raw } from './env.js?v=1796909026';
+import { DB_VERSION, DB_STORES as STORES } from './rides.js?v=1796909026';
 
 // Sync bookkeeping belongs to the live app's gists; the test app makes its own.
 const SKIP = new Set(['intentio.sync.gist', 'intentio.sync.meta', 'intentio.sync.last', 'intentio.sync.base', 'intentio.sync.progress']);
-const STORES = ['rides', 'courses', 'streams'];
 
 function openDb(name, { create }) {
   return new Promise((resolve, reject) => {
-    const req = create ? indexedDB.open(name, 3) : indexedDB.open(name);
+    const req = create ? indexedDB.open(name, DB_VERSION) : indexedDB.open(name);
     req.onupgradeneeded = (e) => {
       if (!create && e.oldVersion === 0) { req.transaction.abort(); return; } // no live database: nothing to copy
       const db = req.result;

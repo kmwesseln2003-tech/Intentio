@@ -5,9 +5,9 @@
 // Same physics as the rest of the app (race.js speedForPower): rolling
 // resistance + air drag, steady state. Trainer watts are measured at the hub,
 // after the chain, so no drivetrain loss is taken off.
-import { store } from './users.js?v=1796908954';
-import { speedForPower } from './race.js?v=1796908954';
-import { ROAD } from './speed.js?v=1796908954';
+import { store } from './users.js?v=1796909026';
+import { speedForPower } from './race.js?v=1796909026';
+import { ROAD } from './speed.js?v=1796909026';
 
 const KEY = 'intentio.aero';
 

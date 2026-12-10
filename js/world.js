@@ -109,6 +109,11 @@ export function buildPath(course) {
     }
   }
   for (let i = 0; i < n; i++) y[i] = course.ele[i];
+  // Out-and-back courses: a round turnaround at each U-turn, and any road ridden again
+  // (the way back, or a second lap) laid exactly on the first pass, so there's one road.
+  const dup = new Float32Array(n), low = new Uint8Array(n);
+  const turns = geo ? shapeUTurns(x, z, n, dup, low) : [];
+  if (geo) mergeRepeats(x, y, z, n, step, dup, { keep: (i) => turns.some((t) => i >= t.s0 && i <= t.s1) });
   // Unit tangent (direction of travel) from neighbours two points either side.
   const tx = new Float32Array(n), tz = new Float32Array(n);
   for (let i = 0; i < n; i++) {
@@ -119,7 +124,131 @@ export function buildPath(course) {
   }
   let minY = Infinity, maxY = -Infinity;
   for (let i = 0; i < n; i++) { minY = Math.min(minY, y[i]); maxY = Math.max(maxY, y[i]); }
-  return { n, step, x, y, z, tx, tz, geo, proj, seed, distance: course.distance, minY, maxY };
+  return { n, step, x, y, z, tx, tz, geo, proj, seed, distance: course.distance, minY, maxY, dup, low, turns };
+}
+
+// ---- U-turns ----
+export const TURN_R = 7;   // turnaround loop radius (m), road centre line
+const TURN_D = 2 * TURN_R; // neck to loop centre
+const MERGED = 6;          // legs closer than this (m) are the same road
+
+/**
+ * Finds out-and-back U-turns (the road reverses and comes back on itself) and redraws
+ * each as a teardrop loop: straight out, round a small circle to the left, straight back
+ * on the same line. The GPS line just doubles back on itself at a point, so the road and
+ * the rider used to fold and spin there. Course distance per point is unchanged.
+ * Marks points on the way back that lie on the way out (dup = 1, not drawn twice) and the
+ * second half of the loop (low = 1, drawn a touch lower where it meets the first half).
+ */
+export function shapeUTurns(x, z, n, dup, low) {
+  const turns = [];
+  let last = -1;
+  for (let i = 8; i < n - 8; i++) {
+    if (i <= last) continue;
+    // Direction in and out over 30 m either side, reversed?
+    const ax = x[i - 3] - x[i - 6], az = z[i - 3] - z[i - 6], bx = x[i + 6] - x[i + 3], bz = z[i + 6] - z[i + 3];
+    const la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+    if (la < 1 || lb < 1 || (ax * bx + az * bz) / (la * lb) > -0.85) continue;
+    // Apex: the point farthest out along the way in.
+    let a = i;
+    for (let k = i - 5; k <= i + 5; k++) {
+      const along = (x[k] - x[i - 6]) * ax + (z[k] - z[i - 6]) * az;
+      if (along > (x[a] - x[i - 6]) * ax + (z[a] - z[i - 6]) * az) a = k;
+    }
+    // Smallest window whose way-back end is back on the way-in road.
+    const toWayIn = (p, from) => {
+      let best = Infinity;
+      for (let j = Math.max(0, from); j < a; j++) {
+        const sx = x[j + 1] - x[j], sz = z[j + 1] - z[j], L2 = sx * sx + sz * sz || 1;
+        const t = Math.min(1, Math.max(0, ((x[p] - x[j]) * sx + (z[p] - z[j]) * sz) / L2));
+        best = Math.min(best, Math.hypot(x[j] + sx * t - x[p], z[j] + sz * t - z[p]));
+      }
+      return best;
+    };
+    let m = 0;
+    for (let k = 4; k <= 14 && a - k >= 1 && a + k < n - 1; k++) if (toWayIn(a + k, a - 2 * k - 4) < MERGED) { m = k; break; }
+    if (!m) continue;
+    const s0 = a - m, s1 = a + m;
+    if (s0 <= last) continue;
+    let dx = x[a] - x[s0], dz = z[a] - z[s0];
+    const E = Math.hypot(dx, dz);
+    if (E < 5) continue;
+    dx /= E; dz /= E;
+    const rx = -dz, rz = dx; // right of the way in
+    // The shape in (u along, v right) from the start of the window.
+    const Lin = Math.max(2, E - TURN_D - TURN_R);
+    const al = Math.acos(TURN_R / TURN_D);
+    const pts = [[0, 0], [Lin, 0]];
+    // Around the circle (centre at Lin + TURN_D) from the right-hand tangent point the long way, turning left.
+    const steps = 48;
+    for (let k = 0; k <= steps; k++) {
+      const ph = (Math.PI - al) - (k / steps) * 2 * (Math.PI - al);
+      pts.push([Lin + TURN_D + TURN_R * Math.cos(ph), TURN_R * Math.sin(ph)]);
+    }
+    // Back down the same line to where the way back carries on.
+    const uEnd = Math.min(Lin - 1, (x[s1] - x[s0]) * dx + (z[s1] - z[s0]) * dz);
+    pts.push([Lin, 0], [uEnd, 0]);
+    const cum = [0];
+    for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
+    const total = cum[cum.length - 1], backFrom = cum[cum.length - 2]; // last straight starts here
+    const loopMid = cum[2 + steps / 2];
+    const ox = x[s0], oz = z[s0];
+    let seg = 0;
+    for (let k = 0; k <= 2 * m; k++) {
+      const want = (k / (2 * m)) * total;
+      while (seg < cum.length - 2 && cum[seg + 1] < want) seg++;
+      const t = (want - cum[seg]) / (cum[seg + 1] - cum[seg] || 1);
+      const u = pts[seg][0] + (pts[seg + 1][0] - pts[seg][0]) * t, v = pts[seg][1] + (pts[seg + 1][1] - pts[seg][1]) * t;
+      const j = s0 + k;
+      x[j] = ox + dx * u + rx * v; z[j] = oz + dz * u + rz * v;
+      if (want > backFrom + 0.5) dup[j] = 1;
+      else if (want > loopMid) low[j] = 1;
+    }
+    const cx = ox + dx * (Lin + TURN_D), cz = oz + dz * (Lin + TURN_D);
+    turns.push({ i: a, s0, s1, x: cx, z: cz, dx, dz });
+    last = s1;
+  }
+  return turns;
+}
+
+/**
+ * Lays road ridden a second time (the way back on an out-and-back, or another lap) onto
+ * the first pass, blending in and out where the two lines meet and part. Sets dup to how
+ * much each point is on earlier road (0..1). Changes x, y, z in place.
+ */
+export function mergeRepeats(x, y, z, n, step, dup, { near = 9, full = MERGED, lag = 8, lapGap = 100, keep = () => false } = {}) {
+  const ox = Float32Array.from(x), oz = Float32Array.from(z); // directions from the original lines
+  const C = 16, grid = new Map();
+  const key = (cx, cz) => (cx + 50000) * 100000 + (cz + 50000);
+  const add = (j) => {
+    const k = key(Math.floor((x[j] + x[j + 1]) / 2 / C), Math.floor((z[j] + z[j + 1]) / 2 / C));
+    let a = grid.get(k); if (!a) grid.set(k, (a = [])); a.push(j);
+  };
+  for (let i = 1; i < n - 1; i++) {
+    if (i - lag - 1 >= 0) add(i - lag - 1);
+    if (dup[i] >= 1 || keep(i)) continue; // already placed (turnaround)
+    let mx = ox[i + 1] - ox[i - 1], mz = oz[i + 1] - oz[i - 1];
+    const ml = Math.hypot(mx, mz); if (ml < 0.5) continue;
+    mx /= ml; mz /= ml;
+    const cx = Math.floor(x[i] / C), cz = Math.floor(z[i] / C);
+    let best = null, bd = near * near;
+    for (let a = cx - 1; a <= cx + 1; a++) for (let b = cz - 1; b <= cz + 1; b++) {
+      const list = grid.get(key(a, b)); if (!list) continue;
+      for (const j of list) {
+        const sx = x[j + 1] - x[j], sz = z[j + 1] - z[j];
+        const L2 = sx * sx + sz * sz; if (L2 < 0.01) continue;
+        const L = Math.sqrt(L2), dot = (sx * mx + sz * mz) / L;
+        if (!(dot < -0.6 || (dot > 0.6 && i - j > lapGap))) continue;
+        const t = Math.min(1, Math.max(0, ((x[i] - x[j]) * sx + (z[i] - z[j]) * sz) / L2));
+        const qx = x[j] + sx * t, qz = z[j] + sz * t, d2 = (qx - x[i]) ** 2 + (qz - z[i]) ** 2;
+        if (d2 < bd) { bd = d2; best = { qx, qz, qy: y[j] + (y[j + 1] - y[j]) * t }; }
+      }
+    }
+    if (!best) continue;
+    const w = smoothstep(near, full, Math.sqrt(bd));
+    x[i] += (best.qx - x[i]) * w; z[i] += (best.qz - z[i]) * w; y[i] += (best.qy - y[i]) * w;
+    dup[i] = Math.max(dup[i], w);
+  }
 }
 
 /** Point on the path at course distance s, `side` meters to the right of the centre line. */
